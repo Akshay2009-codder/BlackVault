@@ -144,13 +144,14 @@ function loadCrewmate(scene) {
     if (bootStatus) bootStatus.textContent = m;
   };
 
-  setBoot(18, "Initializing Three.js PBR renderer…");
+  setBoot(18, "Initializing high-FPS Three.js renderer…");
   const canvas = document.getElementById("scene");
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: false, powerPreference: "high-performance" });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -158,18 +159,32 @@ function loadCrewmate(scene) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x9ec0e0);
   scene.fog = new THREE.FogExp2(0xc4d5e6, 0.0020);
-  scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  pmrem.dispose();
 
   const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.15, 620);
   scene.add(new THREE.HemisphereLight(0xd9ecff, 0x6b6458, 0.94));
   const sun = new THREE.DirectionalLight(0xfff4df, 1.9);
   sun.position.set(54, 70, -60); sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.near = 10; sun.shadow.camera.far = 230;
   sun.shadow.camera.left = -78; sun.shadow.camera.right = 78;
   sun.shadow.camera.top = 78; sun.shadow.camera.bottom = -78;
-  sun.shadow.bias = -0.0005;
+  sun.shadow.bias = -0.0006;
   scene.add(sun);
+
+  // Single movable PointLight tracking active floor (5x cheaper PBR shader than 5 static lights!)
+  const activeRoomLight = new THREE.PointLight(0xfff3dc, 1.35, 38, 1.5);
+  const syncFloorLight = (fl) => {
+    activeRoomLight.position.set(0, (fl - 1) * FLOOR_H + FLOOR_H - 0.85, 0);
+    activeRoomLight.color.setHex(fl === 4 ? 0xffd2cc : 0xfff3dc);
+  };
+  syncFloorLight(state.currentFloor);
+  scene.add(activeRoomLight);
+
+  // Start GLB download IN PARALLEL while procedural materials & 5-floor HQ build!
+  const crewmatePromise = loadCrewmate(scene);
 
   setBoot(42, "Building 5-floor HQ & campus…");
   const mats = createHQMaterials();
@@ -178,8 +193,20 @@ function loadCrewmate(scene) {
   buildCampusSurroundings(scene, mats);
   buildBuildingExterior(scene, mats);
 
-  setBoot(68, "Constructing 20 accessible rooms & lift lobbies…");
+  setBoot(68, "Constructing & batching 20 rooms & lift lobbies…");
   const floors = buildAllFloors(scene, mats);
+  const roomDoorList = Object.values(floors.roomDoors);
+  const liftSecList = Object.values(floors.liftSecDoors);
+  const terminalList = Object.values(floors.terminals);
+  const clueList = Object.values(floors.clues);
+  const syncFloorVisibility = (showAll) => {
+    for (let f = 1; f <= FLOOR_COUNT; f++) {
+      if (floors.floorGroups[f]) {
+        floors.floorGroups[f].visible = showAll || f === state.currentFloor;
+      }
+    }
+  };
+  syncFloorVisibility(true);
 
   // Restore saved unlocked states & open doors
   state.solvedFloors.forEach((fl) => {
@@ -193,8 +220,9 @@ function loadCrewmate(scene) {
     if (d) { d.isOpen = true; d.progress = 1; d.leaf.position.z = d.baseZ + 3.45; }
   });
 
-  setBoot(86, "Loading crewmate character model…");
-  const { playerRoot, anims } = await loadCrewmate(scene);
+  setBoot(86, "Finalizing animated crewmate…");
+  const { playerRoot, anims } = await crewmatePromise;
+  renderer.shadowMap.needsUpdate = true;
 
   // DOM refs
   const introBar = document.getElementById("drone-intro-bar");
@@ -241,6 +269,8 @@ function loadCrewmate(scene) {
   const startIntro = () => {
     state.introActive = true; state.introU = 0; state.paused = false;
     playerRoot.visible = true;
+    syncFloorVisibility(true);
+    renderer.shadowMap.needsUpdate = true;
     document.body.classList.add("drone-active");
     introBar?.classList.remove("hidden");
     document.getElementById("pause-menu")?.classList.add("hidden");
@@ -250,6 +280,9 @@ function loadCrewmate(scene) {
     if (!state.introActive) return;
     state.introActive = false; state.introU = 1;
     playerRoot.visible = true;
+    syncFloorVisibility(false);
+    syncFloorLight(state.currentFloor);
+    renderer.shadowMap.needsUpdate = true;
     document.body.classList.remove("drone-active");
     introBar?.classList.add("hidden");
     state.pos.set(0, (state.currentFloor - 1) * FLOOR_H, -10.0);
@@ -268,6 +301,9 @@ function loadCrewmate(scene) {
       return;
     }
     state.currentFloor = targetFloor;
+    syncFloorVisibility(false);
+    syncFloorLight(targetFloor);
+    renderer.shadowMap.needsUpdate = true;
     state.pos.set(0, (targetFloor - 1) * FLOOR_H, 14.2);
     state.velX = 0; state.velZ = 0; state.velY = 0; state.grounded = true;
     state.yaw = Math.PI; state.camYaw = Math.PI;
@@ -330,6 +366,7 @@ function loadCrewmate(scene) {
     mapOverlay?.classList.toggle("hidden", !state.mapOpen);
     const title = document.getElementById("hq-fullmap-title");
     if (title) title.textContent = `${getFloorSpec(state.currentFloor).code} · ${getFloorSpec(state.currentFloor).dept}`;
+    if (state.mapOpen) updateFloorMaps(miniCanvas, fullCanvas, state.currentFloor, state.pos, state.camYaw, state);
   };
 
   // Wire UI Events
@@ -375,7 +412,8 @@ function loadCrewmate(scene) {
 
   const getNearRoomDoor = () => {
     let best = null, bd = 3.6;
-    for (const d of Object.values(floors.roomDoors)) {
+    for (let i = 0; i < roomDoorList.length; i++) {
+      const d = roomDoorList[i];
       if (d.floor !== state.currentFloor) continue;
       const dist = Math.hypot(state.pos.x - d.x, state.pos.z - d.z);
       if (dist < bd) { bd = dist; best = d; }
@@ -439,44 +477,55 @@ function loadCrewmate(scene) {
     renderer.setSize(window.innerWidth, window.innerHeight);
   });
 
-  setBoot(100, "Launching cinematic drone introduction…");
+  setBoot(100, "Entering Kestrel Dynamics HQ…");
   updateHud();
-  setTimeout(() => { bootOverlay?.classList.add("boot-done"); startIntro(); }, 380);
+  bootOverlay?.classList.add("boot-done");
+  startIntro();
 
   const clock = new THREE.Clock();
-  const tmpD = new THREE.Vector3(), tmpL = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpT = new THREE.Vector3();
-  let fpsTimer = 0, frames = 0;
+  const tmpL = new THREE.Vector3(), tmpC = new THREE.Vector3(), tmpP = new THREE.Vector3(), tmpT = new THREE.Vector3();
+  let fpsTimer = 0, frames = 0, frameCount = 0;
+  let minimapTimer = 0, lastRoomText = "", lastPromptHtml = "";
 
   function animate() {
     requestAnimationFrame(animate);
     const dt = Math.min(0.05, clock.getDelta());
     const t = clock.elapsedTime;
+    frameCount++;
     sky.mat.uniforms.uTime.value = t;
 
-    // Animate room doors & Lift Security Doors smoothly
-    Object.values(floors.roomDoors).forEach((d) => {
+    // Zero-allocation door & prop animation loops
+    for (let i = 0; i < roomDoorList.length; i++) {
+      const d = roomDoorList[i];
+      if (!state.introActive && d.floor !== state.currentFloor) continue;
       const target = d.isOpen ? 1 : 0;
       if (Math.abs(d.progress - target) > 0.005) {
         d.progress += (target - d.progress) * Math.min(1, dt * 7);
         d.leaf.position.z = d.baseZ + d.progress * 3.45;
       }
-    });
-    Object.values(floors.liftSecDoors).forEach((sd) => {
+    }
+    for (let i = 0; i < liftSecList.length; i++) {
+      const sd = liftSecList[i];
+      if (!state.introActive && sd.floor !== state.currentFloor) continue;
       const target = sd.unlocked ? 1 : 0;
       if (Math.abs(sd.progress - target) > 0.005) {
         sd.progress += (target - sd.progress) * Math.min(1, dt * 4.5);
         sd.leafL.position.x = -1.22 - sd.progress * 2.35;
         sd.leafR.position.x = 1.22 + sd.progress * 2.35;
       }
-    });
-    Object.values(floors.terminals).forEach((tm) => {
+    }
+    for (let i = 0; i < terminalList.length; i++) {
+      const tm = terminalList[i];
+      if (!state.introActive && tm.floor !== state.currentFloor) continue;
       tm.diamond.rotation.y += dt * 1.9;
       tm.diamond.position.y = (tm.floor - 1) * FLOOR_H + 2.45 + Math.sin(t * 2.5 + tm.floor) * 0.14;
-    });
-    Object.values(floors.clues).forEach((cl) => {
+    }
+    for (let i = 0; i < clueList.length; i++) {
+      const cl = clueList[i];
+      if (!state.introActive && cl.floor !== state.currentFloor) continue;
       cl.orb.rotation.y += dt * 1.6;
       cl.orb.position.y = (cl.floor - 1) * FLOOR_H + 1.38 + Math.sin(t * 3.0 + cl.floor) * 0.08;
-    });
+    }
 
     if (state.introActive) {
       state.introU += dt / state.introDuration;
@@ -536,7 +585,8 @@ function loadCrewmate(scene) {
           if (!state.visitedRooms.has(rk)) { state.visitedRooms.add(rk); persistSave(); }
         }
       }
-      if (hudRoomEl) hudRoomEl.textContent = getRoomNameAt(f, nx, nz);
+      const roomText = getRoomNameAt(f, nx, nz);
+      if (hudRoomEl && roomText !== lastRoomText) { lastRoomText = roomText; hudRoomEl.textContent = roomText; }
 
       const spd = Math.hypot(state.velX, state.velZ);
       if (spd > 0.25) {
@@ -545,6 +595,9 @@ function loadCrewmate(scene) {
         while (d > Math.PI) d -= Math.PI * 2;
         while (d < -Math.PI) d += Math.PI * 2;
         state.yaw += d * Math.min(1, dt * 14);
+        if (frameCount % 3 === 0) renderer.shadowMap.needsUpdate = true;
+      } else if (!state.grounded && frameCount % 3 === 0) {
+        renderer.shadowMap.needsUpdate = true;
       }
       playerRoot.position.copy(state.pos);
       playerRoot.rotation.y = state.yaw;
@@ -581,24 +634,32 @@ function loadCrewmate(scene) {
       const nearSec = Math.hypot(nx, nz - LIFT_LOBBY_BOUNDS.minZ) < 3.8;
       const inLift = nz >= LIFT_LOBBY_BOUNDS.minZ && Math.abs(nx) < 6;
 
+      let nextPrompt = "";
       if (term && state.pos.distanceTo(term.pos) < 3.6) {
-        promptEl.innerHTML = `<kbd>E</kbd><span>Access Terminal (${term.solved ? "Solved" : "Puzzle"})</span>`;
-        promptEl.classList.remove("hidden");
+        nextPrompt = `<kbd>E</kbd><span>Access Terminal (${term.solved ? "Solved" : "Puzzle"})</span>`;
       } else if (clue && state.pos.distanceTo(clue.pos) < 3.2) {
-        promptEl.innerHTML = `<kbd>E</kbd><span>Inspect Clue</span>`;
-        promptEl.classList.remove("hidden");
+        nextPrompt = `<kbd>E</kbd><span>Inspect Clue</span>`;
       } else if (nearSec || inLift) {
-        promptEl.innerHTML = sec?.unlocked ? `<kbd>E</kbd><span>Use Elevator</span>` : `<span>Complete the Floor Challenge</span>`;
-        promptEl.classList.remove("hidden");
+        nextPrompt = sec?.unlocked ? `<kbd>E</kbd><span>Use Elevator</span>` : `<span>Complete the Floor Challenge</span>`;
       } else if (rd) {
-        promptEl.innerHTML = `<kbd>E</kbd><span>${rd.isOpen ? "Close" : "Open"} ${rd.roomName}</span>`;
-        promptEl.classList.remove("hidden");
-      } else {
-        promptEl?.classList.add("hidden");
+        nextPrompt = `<kbd>E</kbd><span>${rd.isOpen ? "Close" : "Open"} ${rd.roomName}</span>`;
+      }
+      if (nextPrompt !== lastPromptHtml) {
+        lastPromptHtml = nextPrompt;
+        if (nextPrompt && promptEl) {
+          promptEl.innerHTML = nextPrompt;
+          promptEl.classList.remove("hidden");
+        } else {
+          promptEl?.classList.add("hidden");
+        }
       }
 
-      // Live Architectural Minimap & Full Floor Map
-      updateFloorMaps(miniCanvas, fullCanvas, f, state.pos, state.camYaw, state);
+      // Throttle 2D minimap redraws to ~12 Hz (full map draws immediately in toggleMap)
+      minimapTimer += dt;
+      if (minimapTimer >= 0.08) {
+        minimapTimer = 0;
+        updateFloorMaps(miniCanvas, null, f, state.pos, state.camYaw, state);
+      }
     }
 
     renderer.render(scene, camera);

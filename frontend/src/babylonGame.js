@@ -8,6 +8,8 @@ import { initGuardVoice, onPuzzlePassed, onPuzzleFailed } from "./guardVoice.js"
 import { triggerFinale } from "./finale.js";
 import { updateTimerRing, maybeShowAchievement } from "./hud.js";
 import { ICON_STAR_FILLED, starSvgs } from "./icons.js";
+import { buildBlackVaultExterior, sampleBuildingIntro } from "./babylonExterior.js";
+import { buildFloorRoomSuites, updateRoomAnimations, getRoomLabelAt, makeFloorBiomeMaterial, makeWallBiomeMaterial } from "./babylonRooms.js";
 import {
   createStudioEnvironment,
   makeLightShaftMaterial,
@@ -53,31 +55,43 @@ import {
 const B = window.BABYLON;
 const canvas = document.getElementById("scene");
 
-// ── Tower Blueprint ───────────────────────────────────────────────────────
+// ── 5-Floor Vertical Tower Blueprint ──────────────────────────────────────
 const TOWER_W = 28;
 const TOWER_Z0 = -8;
-const TOWER_Z1 = 172;
+const TOWER_Z1 = 30;
+const LIFT_Z = 22.8;
+const FLOOR_H = 8.4;
+const FLOOR_Y = (floorNum) => (floorNum - 1) * FLOOR_H;
+
 const ROOMS = [
-  { key: "classification", label: "Room 1 — Classification Lab", short: "CLASS", z0: -8,  z1: 26,  h: 11.2, color: "#FFD400" },
-  { key: "regression",     label: "Room 2 — Regression Lab",     short: "REGR",  z0: 26,  z1: 56,  h: 9.0,  color: "#F59E0B" },
-  { key: "clustering",     label: "Room 3 — Clustering Hub",     short: "CLUST", z0: 56,  z1: 86,  h: 9.5,  color: "#38BDF8" },
-  { key: "anomaly",        label: "Room 4 — Anomaly Wing",       short: "ANOM",  z0: 86,  z1: 116, h: 9.5,  color: "#F43F5E" },
-  { key: "mystery",        label: "Room 5 — The Vault",          short: "VAULT", z0: 116, z1: 172, h: 14.5, color: "#A855F7" },
+  { key: "classification", floor: 1, code: "1F", label: "1F — Classification Lab", short: "1F CLASS", h: 8.4,  color: "#FFD400" },
+  { key: "regression",     floor: 2, code: "2F", label: "2F — Regression Lab",     short: "2F REGR",  h: 8.4,  color: "#F59E0B" },
+  { key: "clustering",     floor: 3, code: "3F", label: "3F — Clustering Hub",     short: "3F CLUST", h: 8.4,  color: "#38BDF8" },
+  { key: "anomaly",        floor: 4, code: "4F", label: "4F — Anomaly Wing",       short: "4F ANOM",  h: 8.4,  color: "#F43F5E" },
+  { key: "mystery",        floor: 5, code: "5F", label: "5F — The Vault",          short: "5F VAULT", h: 11.6, color: "#A855F7" },
 ];
 
 // ── Game State ────────────────────────────────────────────────────────────
 const state = {
   activeIdx: 0,
+  currentFloor: 1,
+  maxUnlockedFloor: 1,
   cleared: [],
   stars: {},
   times: {},
+  xp: 0,
+  intelByFloor: { 1: new Set(), 2: new Set(), 3: new Set(), 4: new Set(), 5: new Set() },
+  gpuOverclocked: false,
+  hintsUnlocked: {},
   cameraMode: "third-person",
   camDist: 4.1,
   isPaused: false,
   isTerminalOpen: false,
+  isLiftOpen: false,
+  isLiftTraveling: false,
   lockoutUntil: 0,
-  maxZ: 24.8,
-  yaw: 0,        // 0 = facing +Z straight into the office tower
+  maxZ: TOWER_Z1 - 1.15,
+  yaw: 0,        // 0 = facing +Z straight into the floor
   pitch: 0.18,
   pos: new B.Vector3(0, 0, -2.8),
   velX: 0,
@@ -96,14 +110,28 @@ const state = {
   victoryTimer: 0,
   doorFocusTimer: 0,
   doorFocusTarget: null,
+  introActive: false,
+  introU: 0,
+  introDuration: 10.2,
+  introElapsed: 0,
+  landingDip: 0,
+  landingDipVel: 0,
+  camRoll: 0,
+  prevYaw: 0,
+  shakeTimer: 0,
+  fovKick: 0,
 };
+const activeShockwaves = [];
 
 const moveKeys = { f: false, b: false, l: false, r: false, shift: false };
 const doors = {};
 let doorList = [];
+const floorRoots = {};
+const collidersByFloor = { 1: [], 2: [], 3: [], 4: [], 5: [] };
+let currentBuildFloor = 1;
 const animSpinners = [];
-const colliders = [];
-const officeInteractables = []; // Chairs, sofa, espresso bar, research log plinths
+const customRoomAnims = [];
+const officeInteractables = []; // Tagged with .floor (1..5)
 const shadowCastersStatic = new Set();
 const matCache = new Map();
 let sharedSoftTex = null;
@@ -118,36 +146,42 @@ let landingRing = null;
 let landingRingLife = 0;
 
 function addCollider(minX, maxX, minZ, maxZ) {
-  colliders.push({ minX, maxX, minZ, maxZ });
+  (collidersByFloor[currentBuildFloor] || (collidersByFloor[currentBuildFloor] = [])).push({ minX, maxX, minZ, maxZ });
 }
 
-// Smooth axis-separated circle-vs-AABB sliding collision (zero snagging)
+// Smooth axis-separated circle-vs-AABB sliding collision scoped to the active floor
 function resolveColliders(curX, curZ, nextX, nextZ, r = 0.44) {
   const minBoundX = -TOWER_W / 2 + 1.05 + r;
   const maxBoundX =  TOWER_W / 2 - 1.05 - r;
   const minBoundZ = TOWER_Z0 + 1.15 + r;
-  const maxBoundZ = state.maxZ;
+  const maxBoundZ = TOWER_Z1 - 1.05 - r;
+  const cols = collidersByFloor[state.currentFloor] || [];
+  const room = ROOMS[state.currentFloor - 1];
+  const liftDoor = room ? doors[room.key] : null;
+  const liftBlocked = (px, pz) => liftDoor && !liftDoor.isOpen && Math.abs(px) < 2.65 && pz + r > LIFT_Z - 0.32 && pz - r < LIFT_Z + 0.32;
 
   let rx = Math.max(minBoundX, Math.min(maxBoundX, nextX));
   let rz = curZ;
-  for (let i = 0; i < colliders.length; i++) {
-    const c = colliders[i];
+  for (let i = 0; i < cols.length; i++) {
+    const c = cols[i];
     if (rx + r > c.minX && rx - r < c.maxX && rz + r > c.minZ && rz - r < c.maxZ) {
       if (curX <= c.minX) rx = c.minX - r;
       else if (curX >= c.maxX) rx = c.maxX + r;
       else rx = Math.abs(curX - c.minX) < Math.abs(curX - c.maxX) ? c.minX - r : c.maxX + r;
     }
   }
+  if (liftBlocked(rx, rz)) rx = curX;
 
   rz = Math.max(minBoundZ, Math.min(maxBoundZ, nextZ));
-  for (let i = 0; i < colliders.length; i++) {
-    const c = colliders[i];
+  for (let i = 0; i < cols.length; i++) {
+    const c = cols[i];
     if (rx + r > c.minX && rx - r < c.maxX && rz + r > c.minZ && rz - r < c.maxZ) {
       if (curZ <= c.minZ) rz = c.minZ - r;
       else if (curZ >= c.maxZ) rz = c.maxZ + r;
       else rz = Math.abs(curZ - c.minZ) < Math.abs(curZ - c.maxZ) ? c.minZ - r : c.maxZ + r;
     }
   }
+  if (liftBlocked(rx, rz)) rz = curZ;
 
   return { x: rx, z: rz };
 }
@@ -628,77 +662,25 @@ function createMaterials(scene) {
   };
 }
 
-// ── Real Office Furniture & Architecture Builders ─────────────────────────
+// Placeholder arrays filled during buildTower; real GLB models mount in parallel!
+const pcSetupPlacements = [];
+const plantPlacements = [];
+const plantAnimEntries = []; // { floor, groups } for active-floor-only animation!
+
+function queueGamingSetup(floor, x, z, rotY = 0, scale = 1.12, isTerminal = false) {
+  pcSetupPlacements.push({ floor, x, z, rotY, scale, isTerminal });
+  addCollider(x - 0.85, x + 0.85, z - 0.72, z + 0.72);
+}
+
+function queueIndoorPlant(floor, x, z, scale = 1.0) {
+  plantPlacements.push({ floor, x, z, scale });
+  addCollider(x - 0.45 * scale, x + 0.45 * scale, z - 0.45 * scale, z + 0.45 * scale);
+}
+
+// ── Real Office Furniture & Architecture Builders (powered by gaming_setup_opt.glb!) ──
 function buildOfficeDeskCluster(scene, mats, x, z, rotY = 0) {
-  const g = new B.TransformNode("officeDesk", scene);
-  g.position.set(x, 0, z);
-  g.rotation.y = rotY;
-
-  // Dual-sided modern desk top + modesty divider + aluminum legs
-  const top = B.MeshBuilder.CreateBox("odTop", { width: 3.2, height: 0.07, depth: 1.45 }, scene);
-  top.position.y = 0.76; top.material = mats.oakLight; top.parent = g;
-  const divider = B.MeshBuilder.CreateBox("odDiv", { width: 3.1, height: 0.42, depth: 0.05 }, scene);
-  divider.position.y = 0.99; divider.material = mats.glass; divider.parent = g;
-  [[-1.48, -0.62], [1.48, -0.62], [-1.48, 0.62], [1.48, 0.62]].forEach(([lx, lz]) => {
-    const leg = B.MeshBuilder.CreateBox("odLeg", { width: 0.06, height: 0.74, depth: 0.06 }, scene);
-    leg.position.set(lx, 0.37, lz); leg.material = mats.steel; leg.parent = g;
-  });
-
-  // Two opposing workstation monitors + keyboards + desk lamps + mugs + ergonomic chairs
-  [-0.8, 0.8].forEach((mx, idx) => {
-    const scr = B.MeshBuilder.CreateBox("odScr", { width: 0.92, height: 0.50, depth: 0.04 }, scene);
-    scr.position.set(mx, 1.12, -0.18); scr.material = mats.obsidian; scr.parent = g;
-    const face = B.MeshBuilder.CreatePlane("odFace", { width: 0.86, height: 0.44 }, scene);
-    face.position.set(mx, 1.12, -0.205); face.material = mats.codeScr; face.parent = g;
-    const stand = B.MeshBuilder.CreateBox("odSt", { width: 0.05, height: 0.22, depth: 0.05 }, scene);
-    stand.position.set(mx, 0.88, -0.16); stand.material = mats.chrome; stand.parent = g;
-    const kb = B.MeshBuilder.CreateBox("odKb", { width: 0.46, height: 0.02, depth: 0.16 }, scene);
-    kb.position.set(mx, 0.805, -0.45); kb.material = mats.obsidian; kb.parent = g;
-    const mug = B.MeshBuilder.CreateCylinder("odMug", { diameter: 0.08, height: 0.10 }, scene);
-    mug.position.set(mx + (idx === 0 ? -0.44 : 0.44), 0.84, -0.40); mug.material = mats.ceramic; mug.parent = g;
-
-    // Warm brass task lamp on left desk station
-    if (idx === 0) {
-      const lBase = B.MeshBuilder.CreateCylinder("dlB", { diameter: 0.14, height: 0.03 }, scene);
-      lBase.position.set(-1.32, 0.80, -0.22); lBase.material = mats.brass; lBase.parent = g;
-      const lStem = B.MeshBuilder.CreateCylinder("dlS", { diameter: 0.022, height: 0.44 }, scene);
-      lStem.position.set(-1.32, 1.02, -0.22); lStem.material = mats.brass; lStem.parent = g;
-      const lHead = B.MeshBuilder.CreateCylinder("dlH", { diameterTop: 0.08, diameterBottom: 0.16, height: 0.10 }, scene);
-      lHead.position.set(-1.24, 1.24, -0.22); lHead.rotation.z = 0.45; lHead.material = mats.brass; lHead.parent = g;
-    }
-
-    // Swivel mesh office chair with armrests
-    const cSeat = B.MeshBuilder.CreateBox("ocSeat", { width: 0.54, height: 0.08, depth: 0.52 }, scene);
-    cSeat.position.set(mx, 0.46, -1.02); cSeat.material = mats.fabric; cSeat.parent = g;
-    const cBack = B.MeshBuilder.CreateBox("ocBack", { width: 0.52, height: 0.58, depth: 0.08 }, scene);
-    cBack.position.set(mx, 0.80, -1.26); cBack.material = mats.fabric; cBack.parent = g;
-    [-0.29, 0.29].forEach((ax) => {
-      const arm = B.MeshBuilder.CreateBox("ocArm", { width: 0.05, height: 0.04, depth: 0.36 }, scene);
-      arm.position.set(mx + ax, 0.64, -1.04); arm.material = mats.obsidian; arm.parent = g;
-    });
-    const cPole = B.MeshBuilder.CreateCylinder("ocPole", { diameter: 0.06, height: 0.44 }, scene);
-    cPole.position.set(mx, 0.22, -1.02); cPole.material = mats.chrome; cPole.parent = g;
-    for (let sp = 0; sp < 5; sp++) {
-      const a = (sp / 5) * Math.PI * 2;
-      const spoke = B.MeshBuilder.CreateBox("ocSpoke", { width: 0.30, height: 0.03, depth: 0.045 }, scene);
-      spoke.position.set(mx + Math.cos(a) * 0.14, 0.055, -1.02 + Math.sin(a) * 0.14);
-      spoke.rotation.y = -a; spoke.material = mats.steel; spoke.parent = g;
-      const wheel = B.MeshBuilder.CreateCylinder("ocWh", { diameter: 0.055, height: 0.03, tessellation: 10 }, scene);
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(mx + Math.cos(a) * 0.28, 0.028, -1.02 + Math.sin(a) * 0.28);
-      wheel.material = mats.obsidian; wheel.parent = g;
-    }
-  });
-
-  // Hanging linear pendant light fixture above desk cluster
-  const bar = B.MeshBuilder.CreateBox("pLightBar", { width: 2.8, height: 0.06, depth: 0.12 }, scene);
-  bar.position.set(0, 3.2, 0); bar.material = mats.panelLight; bar.parent = g;
-  [-1.0, 1.0].forEach((rx) => {
-    const rod = B.MeshBuilder.CreateCylinder("pRod", { diameter: 0.018, height: 2.8 }, scene);
-    rod.position.set(rx, 4.6, 0); rod.material = mats.steel; rod.parent = g;
-  });
-
-  addCollider(x - 1.75, x + 1.75, z - 1.35, z + 0.82);
+  // Replace blocky procedural desks with sleek real gaming_setup_opt.glb computer rig!
+  queueGamingSetup(currentBuildFloor, x, z, rotY, 1.18, false);
 }
 
 function buildCoffeeBar(scene, mats, x, z) {
@@ -989,17 +971,20 @@ function buildServerRow(scene, mats, tex, x, zStart, count, spacing = 2.6) {
   }
 }
 
-function buildDoorStation(scene, mats, shadowGen, room, idx) {
-  const z = room.z1, h = room.h, doorW = 5.0, sideW = (TOWER_W - doorW) / 2;
+function buildDoorStation(scene, mats, shadowGen, room, idx, floorWallMat) {
+  const z = LIFT_Z, h = room.h, doorW = 4.8, sideW = (TOWER_W - doorW) / 2;
 
+  // Lift lobby divider walls separating active floor from the executive glass lift cab
   [-1, 1].forEach((side) => {
     const wall = B.MeshBuilder.CreateBox("dw", { width: sideW, height: h, depth: 0.6 }, scene);
     wall.position.set(side * (doorW / 2 + sideW / 2), h / 2, z);
-    wall.material = mats.wallStone; wall.receiveShadows = true;
+    wall.material = floorWallMat || mats.wallStone; wall.receiveShadows = true;
     const wain = B.MeshBuilder.CreateBox("dwWain", { width: sideW, height: 2.2, depth: 0.66 }, scene);
     wain.position.set(side * (doorW / 2 + sideW / 2), 1.1, z);
     wain.material = mats.walnut;
   });
+  addCollider(-TOWER_W / 2, -2.55, z - 0.35, z + 0.35);
+  addCollider(2.55, TOWER_W / 2, z - 0.35, z + 0.35);
 
   const hdrH = h - 4.56;
   if (hdrH > 0) {
@@ -1007,10 +992,35 @@ function buildDoorStation(scene, mats, shadowGen, room, idx) {
     hdr.position.set(0, 4.56 + hdrH / 2, z); hdr.material = mats.obsidian;
   }
 
+  // Executive Lift Cab Interior (z = LIFT_Z..TOWER_Z1)
+  const cabBack = B.MeshBuilder.CreateBox("liftBack", { width: 10.6, height: h, depth: 0.45 }, scene);
+  cabBack.position.set(0, h / 2, TOWER_Z1 - 0.15); cabBack.material = mats.glass;
+  const cabFloor = B.MeshBuilder.CreateBox("liftCabFl", { width: 10.2, height: 0.06, depth: 6.8 }, scene);
+  cabFloor.position.set(0, 0.03, z + 3.6); cabFloor.material = mats.obsidian;
+  const cabTrim = B.MeshBuilder.CreateBox("liftCabTrim", { width: 10.4, height: 0.08, depth: 7.0 }, scene);
+  cabTrim.position.set(0, 0.04, z + 3.6); cabTrim.material = mats.brass;
+  [-5.2, 5.2].forEach((lx) => {
+    const lSide = B.MeshBuilder.CreateBox("liftSide", { width: 0.35, height: h, depth: 7.2 }, scene);
+    lSide.position.set(lx, h / 2, z + 3.6); lSide.material = mats.obsidian;
+    const rail = B.MeshBuilder.CreateBox("liftRail", { width: 0.08, height: 0.08, depth: 5.4 }, scene);
+    rail.position.set(lx - Math.sign(lx) * 0.25, 1.05, z + 3.6); rail.material = mats.brass;
+  });
+  addCollider(-TOWER_W / 2, -5.0, z + 0.35, TOWER_Z1);
+  addCollider(5.0, TOWER_W / 2, z + 0.35, TOWER_Z1);
+  addCollider(-5.2, 5.2, TOWER_Z1 - 0.45, TOWER_Z1 + 0.4);
+
+  // Lift floor display plaque right inside the cab facing out
+  const cabSign = B.MeshBuilder.CreatePlane("liftCabSign_" + room.key, { width: 3.8, height: 0.95 }, scene);
+  cabSign.position.set(0, 3.6, TOWER_Z1 - 0.52);
+  const cabSignMat = new B.StandardMaterial("lCabSMat_" + room.key, scene);
+  const csTex = makeDoorSignTexture(scene, `${room.code} LIFT LOBBY`, "SELECT FLOOR [E]", room.color);
+  cabSignMat.diffuseTexture = csTex; cabSignMat.emissiveTexture = csTex;
+  cabSignMat.emissiveColor = new B.Color3(0.92, 0.92, 0.92); cabSign.material = cabSignMat;
+
   const sign = B.MeshBuilder.CreatePlane("sign_" + room.key, { width: 5.2, height: 1.25 }, scene);
   sign.position.set(0, 5.25, z - 0.36);
   const signMat = new B.StandardMaterial("sMat_" + room.key, scene);
-  const sTex = makeDoorSignTexture(scene, `SECTOR 0${idx + 1}`, room.label.split("—")[1].trim().toUpperCase(), room.color);
+  const sTex = makeDoorSignTexture(scene, `${room.code} · LIFT ACCESS`, room.label.split("—")[1].trim().toUpperCase(), room.color);
   signMat.diffuseTexture = sTex; signMat.emissiveTexture = sTex;
   signMat.emissiveColor = new B.Color3(0.92, 0.92, 0.92); sign.material = signMat;
 
@@ -1020,28 +1030,28 @@ function buildDoorStation(scene, mats, shadowGen, room, idx) {
 
   buildSectorPortalArch(scene, mats, accentMat, z, h);
 
-  [-2.64, 2.64].forEach((px) => {
+  [-2.54, 2.54].forEach((px) => {
     const post = B.MeshBuilder.CreateBox("dPost", { width: 0.30, height: 4.50, depth: 0.78 }, scene);
     post.position.set(px, 2.25, z); post.material = mats.steel;
   });
-  const topBar = B.MeshBuilder.CreateBox("dTop", { width: 5.58, height: 0.28, depth: 0.80 }, scene);
+  const topBar = B.MeshBuilder.CreateBox("dTop", { width: 5.38, height: 0.28, depth: 0.80 }, scene);
   topBar.position.set(0, 4.44, z); topBar.material = mats.steel;
 
   const leafMat = new B.PBRMaterial("leafMat_" + room.key, scene);
-  leafMat.albedoColor = B.Color3.FromHexString("#1A2636");
-  leafMat.metallic = 0.62; leafMat.roughness = 0.34;
-  leafMat.emissiveColor = B.Color3.FromHexString(room.color).scale(0.18);
+  leafMat.albedoColor = B.Color3.FromHexString("#161C26");
+  leafMat.metallic = 0.72; leafMat.roughness = 0.28;
+  leafMat.emissiveColor = B.Color3.FromHexString(room.color).scale(0.14);
 
   const leftLeaf = B.MeshBuilder.CreateBox("leafL_" + room.key, { width: doorW / 2 - 0.04, height: 4.35, depth: 0.24 }, scene);
   leftLeaf.position.set(-doorW / 4, 2.175, z); leftLeaf.material = leafMat;
   const rightLeaf = B.MeshBuilder.CreateBox("leafR_" + room.key, { width: doorW / 2 - 0.04, height: 4.35, depth: 0.24 }, scene);
   rightLeaf.position.set(doorW / 4, 2.175, z); rightLeaf.material = leafMat;
 
-  [-0.6, 0.6].forEach((rx) => {
-    const ribL = B.MeshBuilder.CreateBox("ribL", { width: 0.14, height: 3.9, depth: 0.28 }, scene);
-    ribL.position.set(rx, 0, 0); ribL.material = mats.steel; ribL.parent = leftLeaf;
-    const ribR = B.MeshBuilder.CreateBox("ribR", { width: 0.14, height: 3.9, depth: 0.28 }, scene);
-    ribR.position.set(rx, 0, 0); ribR.material = mats.steel; ribR.parent = rightLeaf;
+  [-0.55, 0.55].forEach((rx) => {
+    const ribL = B.MeshBuilder.CreateBox("ribL", { width: 0.12, height: 3.9, depth: 0.28 }, scene);
+    ribL.position.set(rx, 0, 0); ribL.material = mats.brass; ribL.parent = leftLeaf;
+    const ribR = B.MeshBuilder.CreateBox("ribR", { width: 0.12, height: 3.9, depth: 0.28 }, scene);
+    ribR.position.set(rx, 0, 0); ribR.material = mats.brass; ribR.parent = rightLeaf;
   });
 
   const sill = B.MeshBuilder.CreateBox("sill_" + room.key, { width: doorW + 0.5, height: 0.04, depth: 0.9 }, scene);
@@ -1050,288 +1060,344 @@ function buildDoorStation(scene, mats, shadowGen, room, idx) {
   const seamMat = new B.PBRMaterial("seam_" + room.key, scene);
   seamMat.albedoColor = B.Color3.FromHexString("#F43F5E");
   seamMat.emissiveColor = B.Color3.FromHexString("#F43F5E").scale(1.15);
-  const seam = B.MeshBuilder.CreateBox("seam", { width: 0.06, height: 4.2, depth: 0.28 }, scene);
+  const seam = B.MeshBuilder.CreateBox("seam", { width: 0.08, height: 4.2, depth: 0.28 }, scene);
   seam.position.set(0, 2.1, z); seam.material = seamMat;
 
-  // Interactive Terminal Desk
-  const tx = 3.8, tz = z - 2.1;
-  const tDesk = B.MeshBuilder.CreateBox("tDesk", { width: 1.55, height: 0.92, depth: 0.74 }, scene);
-  tDesk.position.set(tx, 0.46, tz); tDesk.material = mats.obsidian;
-  shadowGen.addShadowCaster(tDesk);
-  shadowCastersStatic.add(tDesk);
-  const tTrim = B.MeshBuilder.CreateBox("tTrim", { width: 1.58, height: 0.04, depth: 0.78 }, scene);
-  tTrim.position.set(tx, 0.92, tz); tTrim.material = accentMat;
-  const tScreen = B.MeshBuilder.CreateBox("tScr", { width: 1.22, height: 0.72, depth: 0.06 }, scene);
-  tScreen.position.set(tx, 1.40, tz + 0.14); tScreen.rotation.x = -0.18;
-  const tScrTex = makeChartScreenTexture(scene, room.short.toLowerCase(), room.color);
-  const tScrMat = new B.StandardMaterial("tScrMat_" + room.key, scene);
-  tScrMat.diffuseTexture = tScrTex; tScrMat.emissiveTexture = tScrTex;
-  tScrMat.emissiveColor = new B.Color3(0.86, 0.86, 0.86); tScreen.material = tScrMat;
-  addCollider(tx - 0.85, tx + 0.85, tz - 0.48, tz + 0.48);
+  // Interactive Floor Call Strip above the sliding lift doors (switches RED -> GREEN when stage solved!)
+  const ledBar = B.MeshBuilder.CreateBox("liftLed_" + room.key, { width: 4.8, height: 0.18, depth: 0.44 }, scene);
+  ledBar.position.set(0, 4.18, z - 0.26); ledBar.material = seamMat;
 
+  // Interactive Floor Terminal powered by real gaming_setup_opt.glb rig right beside the Lift Doors!
+  const tx = 4.0, tz = z - 2.5;
+  queueGamingSetup(room.floor, tx, tz, Math.PI, 1.12, true);
+  // Crisp glowing floor ring marking this floor's challenge PC
+  const tBaseRing = B.MeshBuilder.CreateTorus("tBaseRing_" + room.key, { diameter: 2.35, thickness: 0.045, tessellation: 32 }, scene);
+  tBaseRing.position.set(tx, 0.03, tz); tBaseRing.material = accentMat;
+
+  const floorY = FLOOR_Y(room.floor);
   doors[room.key] = {
-    key: room.key, idx, z, h, room, leftLeaf, rightLeaf, leafMat, seam, seamMat, accentMat, tScrMat,
-    terminalPos: new B.Vector3(tx, 1.4, tz), isOpen: false, openProgress: 0,
+    key: room.key, idx, floor: room.floor, floorY, z, h, room,
+    leftLeaf, rightLeaf, leafMat, seam, seamMat, ledBar, accentMat,
+    terminalPos: new B.Vector3(tx, floorY + 1.35, tz), isOpen: false, openProgress: 0,
   };
 }
 
-function buildTower(scene, mats, shadowGen, auroraMat) {
-  const totalLen = TOWER_Z1 - TOWER_Z0;
-  const midZ = (TOWER_Z0 + TOWER_Z1) / 2;
-
-  const floor = B.MeshBuilder.CreateGround("floor", { width: TOWER_W, height: totalLen }, scene);
-  floor.position.set(0, 0, midZ); floor.material = mats.floor; floor.receiveShadows = true;
-
-  [-1, 1].forEach((side) => {
-    const x = side * (TOWER_W / 2);
-    const upper = B.MeshBuilder.CreateBox("sideU", { width: 0.4, height: 15, depth: totalLen }, scene);
-    upper.position.set(x, 7.5, midZ); upper.material = mats.wallStone; upper.receiveShadows = true;
-    const lower = B.MeshBuilder.CreateBox("sideL", { width: 0.48, height: 2.3, depth: totalLen }, scene);
-    lower.position.set(x, 1.15, midZ); lower.material = mats.walnut;
-    const rail = B.MeshBuilder.CreateBox("sideR", { width: 0.54, height: 0.08, depth: totalLen }, scene);
-    rail.position.set(x, 2.32, midZ); rail.material = mats.brass;
-    for (let pz = -4; pz < TOWER_Z1; pz += 14) {
-      const col = B.MeshBuilder.CreateBox("pil", { width: 0.65, height: 15, depth: 0.55 }, scene);
-      col.position.set(x - side * 0.25, 7.5, pz); col.material = mats.steel;
+// Per-floor static mesh batcher so each floor renders independently in ~18 draw calls!
+function mergeFloorMeshes(scene, startIdx, floorRoot, isDynamicMesh) {
+  const buckets = new Map();
+  for (let i = startIdx; i < scene.meshes.length; i++) {
+    const m = scene.meshes[i];
+    if (!m || !m.material || m.getTotalVertices() === 0) continue;
+    if (isDynamicMesh(m) || shadowCastersStatic.has(m)) continue;
+    if (m.material.getClassName && m.material.getClassName() === "ShaderMaterial") continue;
+    if (!m.isVerticesDataPresent || !m.isVerticesDataPresent(B.VertexBuffer.UVKind)) continue;
+    if (m.name === "floor" || m.name === "lobbyRunner" || m.name === "spawnMedallion" || m.name === "auroraWin" || m.name === "vaultSky" || m.name === "atriumSky") continue;
+    let p = m.parent;
+    const chain = [];
+    while (p && p !== floorRoot) { chain.push(p); p = p.parent; }
+    for (let k = chain.length - 1; k >= 0; k--) chain[k].computeWorldMatrix(true);
+    m.computeWorldMatrix(true);
+    const isTrans = (m.material.alpha !== undefined && m.material.alpha < 0.99) || m.material.alphaMode === B.Engine.ALPHA_ADD;
+    const key = `${m.material.uniqueId}|${m.receiveShadows ? 1 : 0}|${isTrans ? 1 : 0}`;
+    let list = buckets.get(key);
+    if (!list) { list = []; buckets.set(key, list); }
+    list.push(m);
+  }
+  let groups = 0, collapsed = 0;
+  buckets.forEach((list) => {
+    if (list.length < 2) return;
+    const mat = list[0].material;
+    const rxShadow = list[0].receiveShadows;
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].parent) list[i].setParent(null);
+      list[i].computeWorldMatrix(true);
+    }
+    try {
+      const merged = B.Mesh.MergeMeshes(list, true, true, undefined, false, false);
+      if (merged) {
+        merged.name = `flMerged_${mat.name}`;
+        merged.material = mat;
+        merged.receiveShadows = rxShadow;
+        merged.isPickable = false;
+        merged.parent = floorRoot;
+        merged.freezeWorldMatrix();
+        groups++;
+        collapsed += list.length - 1;
+      }
+    } catch {
+      list.forEach((m) => { if (!m.parent) m.parent = floorRoot; });
     }
   });
+  return { groups, collapsed };
+}
 
-  const backW = B.MeshBuilder.CreateBox("backW", { width: TOWER_W, height: 12, depth: 0.5 }, scene);
-  backW.position.set(0, 6, TOWER_Z0); backW.material = mats.walnut;
+function buildTower(scene, mats, shadowGen, auroraMat) {
+  const floorLen = TOWER_Z1 - TOWER_Z0;
+  const midZ = (TOWER_Z0 + TOWER_Z1) / 2;
 
-  [-1.6, 1.6].forEach((gx) => {
-    const strip = B.MeshBuilder.CreateBox("guide", { width: 0.06, height: 0.02, depth: totalLen - 6 }, scene);
-    strip.position.set(gx, 0.01, midZ); strip.material = mats.brass;
-  });
-
-  buildArchitecturalSkirting(scene, mats, TOWER_Z0, TOWER_Z1, TOWER_W);
-
-  // Shared twilight city skyline curtain-wall glass material
   const cityTex = makeCityWindowTexture(scene);
   const cityMat = new B.StandardMaterial("cityWinMat", scene);
-  cityMat.diffuseTexture = cityTex;
-  cityMat.emissiveTexture = cityTex;
+  cityMat.diffuseTexture = cityTex; cityMat.emissiveTexture = cityTex;
   cityMat.emissiveColor = new B.Color3(0.76, 0.78, 0.84);
   cityMat.backFaceCulling = false;
 
-  // Architectural up/down wall sconces on pilasters down the entire tower
-  [-1, 1].forEach((side) => {
-    const sx = side * (TOWER_W / 2 - 0.64);
-    for (let pz = 4; pz < 152; pz += 14) {
-      buildWallSconce(scene, mats, sx, 3.25, pz, side);
-    }
-  });
+  const rackAmber = makeServerRackTexture(scene, "#F59E0B");
+  const rackSky   = makeServerRackTexture(scene, "#38BDF8");
+  const rackCoral = makeServerRackTexture(scene, "#F43F5E");
 
-  // Recessed twilight city skyline curtain walls across Lobby mezzanine + Rooms 2–4
-  [-1, 1].forEach((side) => {
-    buildWindowCurtainWall(scene, mats, cityMat, side, -3.5, 22.5, 7.65, 2.75, 6.2, 8.8);
-    buildWindowCurtainWall(scene, mats, cityMat, side, 30, 52, 4.35, 2.55, 6.6, 10.6);
-    buildWindowCurtainWall(scene, mats, cityMat, side, 60, 82, 4.45, 2.55, 6.6, 10.6);
-    buildWindowCurtainWall(scene, mats, cityMat, side, 90, 112, 4.45, 2.55, 6.6, 10.6);
-  });
-
-  ROOMS.forEach((room) => {
-    const rLen = room.z1 - room.z0, rMid = (room.z0 + room.z1) / 2;
-    if (room.key === "classification") {
-      // Split Lobby ceiling into left/right soffits framing the open glass skylight!
-      [-10.5, 10.5].forEach((cx) => {
-        const soffit = B.MeshBuilder.CreateBox("ceilSoff_" + cx, { width: 7.0, height: 0.44, depth: rLen }, scene);
-        soffit.position.set(cx, room.h, rMid); soffit.material = mats.ceiling;
-      });
-      const frontDeck = B.MeshBuilder.CreateBox("ceilFront", { width: 14.2, height: 0.44, depth: 4.2 }, scene);
-      frontDeck.position.set(0, room.h, -6.0); frontDeck.material = mats.ceiling;
-      const backDeck = B.MeshBuilder.CreateBox("ceilBack", { width: 14.2, height: 0.44, depth: 4.2 }, scene);
-      backDeck.position.set(0, room.h, 24.0); backDeck.material = mats.ceiling;
-    } else {
-      const ceil = B.MeshBuilder.CreateBox("ceil_" + room.key, { width: TOWER_W, height: 0.4, depth: rLen }, scene);
-      ceil.position.set(0, room.h, rMid); ceil.material = mats.ceiling;
-    }
-    const lmKey = "lm_" + room.key;
-    let lm = matCache.get(lmKey);
-    if (!lm) {
-      lm = new B.PBRMaterial(lmKey, scene);
-      lm.albedoColor = B.Color3.FromHexString(room.color);
-      lm.emissiveColor = B.Color3.FromHexString(room.color).scale(1.0);
-      matCache.set(lmKey, lm);
-    }
-    for (let tz = room.z0 + 5; tz < room.z1 - 2; tz += 9) {
-      const beam = B.MeshBuilder.CreateBox("beam", { width: TOWER_W - 0.6, height: 0.34, depth: 0.28 }, scene);
-      beam.position.set(0, room.h - 0.35, tz); beam.material = mats.steel;
-      const led = B.MeshBuilder.CreateBox("led", { width: 10, height: 0.06, depth: 0.14 }, scene);
-      led.position.set(0, room.h - 0.52, tz);
-      led.material = lm;
-    }
-  });
-
-  // ── Room 1: Executive Modern AI Research HQ Lobby ──
   const runnerMat = new B.PBRMaterial("runnerMat", scene);
   runnerMat.albedoTexture = makeRunnerTexture(scene);
   runnerMat.roughness = 0.88; runnerMat.metallic = 0.04;
-  const runner = B.MeshBuilder.CreateBox("lobbyRunner", { width: 2.95, height: 0.02, depth: 15.6 }, scene);
-  runner.position.set(0, 0.012, 1.4); runner.material = runnerMat; runner.receiveShadows = true;
 
-  const auroraWall = B.MeshBuilder.CreatePlane("auroraWin", { width: 20, height: 6.4 }, scene);
-  auroraWall.position.set(0, 8.1, 25.5); auroraWall.material = auroraMat;
-  [-10.05, 10.05].forEach((mx) => {
-    const m = B.MeshBuilder.CreateBox("awS", { width: 0.24, height: 6.64, depth: 0.24 }, scene);
-    m.position.set(mx, 8.1, 25.44); m.material = mats.brass;
-  });
-  [4.85, 11.32].forEach((my) => {
-    const m = B.MeshBuilder.CreateBox("awB", { width: 20.34, height: 0.24, depth: 0.24 }, scene);
-    m.position.set(0, my, 25.44); m.material = mats.brass;
-  });
-  [-5.0, 0, 5.0].forEach((mx) => {
-    const m = B.MeshBuilder.CreateBox("awM", { width: 0.14, height: 6.4, depth: 0.18 }, scene);
-    m.position.set(mx, 8.1, 25.46); m.material = mats.brass;
-  });
-
-  buildEntranceFeatureWall(scene, mats, addCollider, -7.65);
-  buildAtriumSkylight(scene, mats, auroraMat, -4.0, 22.0, 11.12, 14.0);
-  buildCeilingBaffles(scene, mats, -4.0, 22.0, 10.72, 3.2);
-  buildCeilingLightGrid(scene, mats, -2.0, 23.0, 10.75, 6.8);
-  buildAtriumMezzanine(scene, mats, -6.0, 24.5, 5.45);
-  buildMezzanineBridge(scene, mats, 19.2, 5.45);
-  buildFeatureStaircase(scene, mats, addCollider, -12.0, -2.4, 5.45);
-  buildAtriumChandelier(scene, mats, 0, 8.2, 4.2);
-  buildFocusPod(scene, mats, addCollider, -12.0, 21.6, -1);
-  buildFocusPod(scene, mats, addCollider,  12.0, 21.6,  1);
-  buildSpawnMedallion(scene, mats, 0, -2.8);
-  buildAtriumBranding(scene, mats, 0, 6.45, 15.0);
-  buildWalkwayPlinth(scene, mats, addCollider, -4.6, 2.4, "#14B8A6");
-  buildWalkwayPlinth(scene, mats, addCollider,  4.6, 2.4, "#F59E0B");
-  buildGlassWhiteboard(scene, mats, addCollider, -4.9, 17.6, -0.35, "clean");
-  buildWaterStation(scene, mats, addCollider, 12.4, 12.2);
-  buildPrinterCredenza(scene, mats, addCollider, 12.4, 16.5, Math.PI / 2);
-  buildFloorTree(scene, mats, addCollider, -6.8, 24.3, 1.08);
-  buildFloorTree(scene, mats, addCollider,  6.8, 24.3, 1.08);
-  officeInteractables.push(
-    { id: "plinth_l", kind: "log", label: "Read data cleaning log", pos: new B.Vector3(-4.6, 0, 2.4), radius: 2.5, note: "LAB LOG 01 · Always strip strings, clamp negatives, and drop None rows before training." },
-    { id: "plinth_r", kind: "log", label: "Read tower memo", pos: new B.Vector3(4.6, 0, 2.4), radius: 2.5, note: "MEMO · Espresso at the Brew Bar boosts sprint speed. Try sitting at any desk chair with E!" },
-    { id: "water_1", kind: "log", label: "Sip sparkling water", pos: new B.Vector3(11.6, 0, 12.2), radius: 2.4, note: "Hydrated! Stay sharp — Sector 01 terminal is straight ahead on the right." }
-  );
-
-  buildCommandIsland(scene, mats, shadowGen, 0, 11.2);
-  buildLounge(scene, mats, shadowGen, -8.5, 4.0);
-  buildCoffeeBar(scene, mats, 12.2, 8.2);
-  buildOfficeDeskCluster(scene, mats, -8.2, 16.5, 0);
-  buildOfficeDeskCluster(scene, mats,  8.2, 16.5, 0);
-  buildBotanicalPlanter(scene, mats, addCollider, -4.8, 11.2, 1.5, 0.85, 0);
-  buildBotanicalPlanter(scene, mats, addCollider,  4.8, 11.2, 1.5, 0.85, 1);
-  buildBotanicalPlanter(scene, mats, addCollider, -8.8, -3.5, 3.0, 0.85, 2);
-  buildBotanicalPlanter(scene, mats, addCollider,  8.8, -3.5, 3.0, 0.85, 3);
-  buildBookshelf(scene, mats, -13.1, 10.0, Math.PI / 2);
-  buildWallArt(scene, mats, -13.7, 4.5, 11.5, Math.PI / 2, 0);
-  buildGalleryLight(scene, mats, -13.7, 4.5, 11.5, Math.PI / 2);
-  buildWallArt(scene, mats,  13.7, 4.5, 11.5, -Math.PI / 2, 1);
-  buildGalleryLight(scene, mats,  13.7, 4.5, 11.5, -Math.PI / 2);
-  buildWallArt(scene, mats, -7.8, 3.65, 25.58, 0, 1);
-  buildWallArt(scene, mats,  7.8, 3.65, 25.58, 0, 0);
-  buildHoloPedestal(scene, mats, shadowGen, -7.2, 1.8, "#F59E0B");
-  buildHoloPedestal(scene, mats, shadowGen,  7.2, 1.8, "#14B8A6");
-
-  // Soft architectural god-ray shafts (additive, zero grain)
-  const tealShaftMat = makeLightShaftMaterial(scene, "#FFD400", 0.052);
+  const tealShaftMat = makeLightShaftMaterial(scene, "#FFD400", 0.050);
   const amberShaftMat = makeLightShaftMaterial(scene, "#FDE68A", 0.055);
-  const vaultShaftMat = makeLightShaftMaterial(scene, "#C084FC", 0.075);
-  buildLightShafts(scene, tealShaftMat, [
-    { x: 0, y: 5.5, z: 11.2, rx: -0.22, top: 2.2, bot: 6.4, h: 11.0 },
-    { x: 0, y: 4.5, z: 38.0, rx: 0,     top: 1.4, bot: 4.8, h: 9.0 },
-  ]);
-  buildLightShafts(scene, amberShaftMat, [
-    { x: -8.5, y: 4.8, z: 4.0, rx: 0.14, top: 1.4, bot: 4.6, h: 9.5 },
-  ]);
-  buildLightShafts(scene, vaultShaftMat, [
-    { x: 0, y: 7.2, z: 154, rx: 0, top: 2.8, bot: 8.8, h: 14.2 },
-  ]);
+  const vaultShaftMat = makeLightShaftMaterial(scene, "#C084FC", 0.078);
 
-  // ── Room 2: Regression Office Lab & Conference Pod ──
-  const rackAmber = makeServerRackTexture(scene, "#F59E0B");
-  const rackSky = makeServerRackTexture(scene, "#38BDF8");
-  const rackCoral = makeServerRackTexture(scene, "#F43F5E");
-  buildCeilingBaffles(scene, mats, 29, 53, 8.65, 2.4);
-  buildCeilingLightGrid(scene, mats, 30, 52, 8.78, 7.2);
-  buildServerRow(scene, mats, rackAmber, -12.6, 31, 6, 3.4);
-  buildCableTray(scene, mats, -12.6, 30, 50, 3.05);
-  buildTelemetryWall(scene, mats, -13.52, 6.4, 41.0, -Math.PI / 2, "SECTOR 02 · REGRESSION CLUSTER");
-  buildConferencePod(scene, mats, 9.8, 41, 1);
-  buildOfficeDeskCluster(scene, mats, -6.5, 42, 0);
-  buildGlassWhiteboard(scene, mats, addCollider, -7.2, 47.4, -0.35, "gradient");
-  buildPrinterCredenza(scene, mats, addCollider, 11.8, 49.6, Math.PI / 2);
-  buildFloorTree(scene, mats, addCollider, -6.8, 54.3, 1.0);
-  buildFloorTree(scene, mats, addCollider,  6.8, 54.3, 1.0);
-  buildHoloPedestal(scene, mats, shadowGen, 0, 38, "#F59E0B");
-  buildBotanicalPlanter(scene, mats, addCollider, -9.0, 30, 2.6, 0.85, 4);
+  const isDynamicMesh = (m) =>
+    m === objectiveDiamond || m === activeFloorPad || m === contactShadow || m === landingRing ||
+    (m.parent && m.parent.name && m.parent.name.startsWith("anim")) ||
+    /^(anim|ndBeam$|liftDot_|leafL_|leafR_|seam$|liftLed_|hpOct|hpOrb|vR|vCore$|cs$|ribL$|ribR$|scBar$|sbNeedle$|loCol$|eqBar_|fanBl_|fanHub$|lsOrb$|wrHalo$|wrGlow$|hlx|ag|af|gp|ct|rd|vcIn|vcG|ar|am|qt)/.test(m.name);
 
-  // ── Room 3: Clustering Hub ──
-  const clusterPivot = new B.TransformNode("clusterSculpt", scene);
-  clusterPivot.position.set(0, 3.2, 71);
-  [["#14B8A6", -2.2, 0.2, 0], ["#38BDF8", 2.1, -0.3, 1.2], ["#F59E0B", 0.2, 0.8, -1.9]].forEach(([col, cx, cy, cz]) => {
-    const cm = new B.PBRMaterial("cm_" + col, scene);
-    cm.albedoColor = B.Color3.FromHexString(col); cm.emissiveColor = B.Color3.FromHexString(col).scale(1.0);
-    for (let i = 0; i < 6; i++) {
-      const s = B.MeshBuilder.CreateSphere("cs", { diameter: 0.28 + Math.random() * 0.20 }, scene);
-      s.position.set(cx + (Math.random() - 0.5) * 1.5, cy + (Math.random() - 0.5) * 1.3, cz + (Math.random() - 0.5) * 1.5);
-      s.material = cm; s.parent = clusterPivot;
+  let totalCollapsed = 0;
+
+  ROOMS.forEach((room, idx) => {
+    const f = room.floor;
+    const fY = FLOOR_Y(f);
+    currentBuildFloor = f;
+    const startMeshes = scene.meshes.length;
+    const startNodes = scene.transformNodes.length;
+    const startInteracts = officeInteractables.length;
+    const startSpinners = animSpinners.length;
+
+    const floorRoot = new B.TransformNode(`floorRoot_${f}F`, scene);
+    floorRoots[f] = floorRoot;
+
+    // ── Floor Structural Shell (Bespoke Biome Floor Slab, Walls, Curtain Walls, Ceiling) ──
+    const floorMat = makeFloorBiomeMaterial(scene, f);
+    const wallMat = makeWallBiomeMaterial(scene, f);
+    const slab = B.MeshBuilder.CreateGround("floor", { width: TOWER_W, height: floorLen }, scene);
+    slab.position.set(0, 0, midZ); slab.material = floorMat; slab.receiveShadows = true;
+
+    const ceil = B.MeshBuilder.CreateBox("ceil_" + room.key, { width: TOWER_W, height: 0.40, depth: floorLen }, scene);
+    ceil.position.set(0, room.h, midZ); ceil.material = mats.ceiling;
+
+    [-1, 1].forEach((side) => {
+      const x = side * (TOWER_W / 2);
+      const upper = B.MeshBuilder.CreateBox("sideU", { width: 0.4, height: room.h + 0.4, depth: floorLen }, scene);
+      upper.position.set(x, room.h / 2, midZ); upper.material = wallMat; upper.receiveShadows = true;
+      const lower = B.MeshBuilder.CreateBox("sideL", { width: 0.48, height: 2.3, depth: floorLen }, scene);
+      lower.position.set(x, 1.15, midZ); lower.material = mats.walnut;
+      const rail = B.MeshBuilder.CreateBox("sideR", { width: 0.54, height: 0.08, depth: floorLen }, scene);
+      rail.position.set(x, 2.32, midZ); rail.material = mats.brass;
+      for (let pz = -4; pz < TOWER_Z1; pz += 11) {
+        const col = B.MeshBuilder.CreateBox("pil", { width: 0.65, height: room.h, depth: 0.55 }, scene);
+        col.position.set(x - side * 0.25, room.h / 2, pz); col.material = mats.steel;
+        buildWallSconce(scene, mats, x - side * 0.64, 3.15, pz, side);
+      }
+      buildWindowCurtainWall(scene, mats, cityMat, side, -3.5, 20.5, 4.35, 2.55, 6.0, 9.6);
+    });
+
+    const backW = B.MeshBuilder.CreateBox("backW", { width: TOWER_W, height: room.h + 0.4, depth: 0.5 }, scene);
+    backW.position.set(0, room.h / 2, TOWER_Z0); backW.material = mats.walnut;
+    [-1.6, 1.6].forEach((gx) => {
+      const strip = B.MeshBuilder.CreateBox("guide", { width: 0.06, height: 0.02, depth: LIFT_Z - TOWER_Z0 - 2.0 }, scene);
+      strip.position.set(gx, 0.01, (TOWER_Z0 + LIFT_Z) / 2); strip.material = mats.brass;
+    });
+
+    // Subtle colored floor accent beam ceiling strips
+    const lm = new B.PBRMaterial(`lm_${room.key}`, scene);
+    lm.albedoColor = B.Color3.FromHexString(room.color);
+    lm.emissiveColor = B.Color3.FromHexString(room.color).scale(1.0);
+    for (let tz = -1; tz < LIFT_Z - 1; tz += 8.5) {
+      const beam = B.MeshBuilder.CreateBox("beam", { width: TOWER_W - 0.6, height: 0.30, depth: 0.26 }, scene);
+      beam.position.set(0, room.h - 0.30, tz); beam.material = mats.steel;
+      const led = B.MeshBuilder.CreateBox("led", { width: 9.5, height: 0.06, depth: 0.14 }, scene);
+      led.position.set(0, room.h - 0.46, tz); led.material = lm;
     }
+
+    // ── Floor-Specific Multi-Room Architectural Suites (4 unique glass rooms + Grand Spine + Intel!) ──
+    buildFloorRoomSuites(scene, mats, addCollider, customRoomAnims, f, room.color, room.h, officeInteractables);
+
+    if (f === 1) {
+      // 1F: Sunlit Flagship Corporate Atrium — 100% unobstructed 6m express walkway straight to the Lift!
+      const runner = B.MeshBuilder.CreateBox("lobbyRunner", { width: 3.4, height: 0.02, depth: 27.6 }, scene);
+      runner.position.set(0, 0.012, 7.6); runner.material = runnerMat; runner.receiveShadows = true;
+      buildEntranceFeatureWall(scene, mats, addCollider, -7.65);
+      // Coffered bright daylight sky ceiling above the grand central atrium spine
+      const dayCeilMat = new B.StandardMaterial("dayAtriumSky", scene);
+      dayCeilMat.emissiveColor = new B.Color3(0.84, 0.91, 0.98);
+      dayCeilMat.diffuseColor = new B.Color3(0.76, 0.86, 0.96);
+      const skylight = B.MeshBuilder.CreatePlane("atriumSky", { width: 8.6, height: 24.0 }, scene);
+      skylight.rotation.x = Math.PI / 2; skylight.position.set(0, 8.12, 7.5); skylight.material = dayCeilMat;
+      buildCeilingBaffles(scene, mats, -4.0, 20.0, 7.92, 3.4);
+      buildCeilingLightGrid(scene, mats, -2.0, 21.0, 8.05, 7.2);
+      buildAtriumChandelier(scene, mats, 0, 5.8, 4.6);
+      buildSpawnMedallion(scene, mats, 0, -2.8);
+      // Sleek flanking rigged indoor plants tucked well clear of the ±3.5m express Lift promenade
+      queueIndoorPlant(f, -4.35, 8.1, 1.08);
+      queueIndoorPlant(f,  4.35, 8.1, 1.08);
+      officeInteractables.push(
+        { id: "water_1", kind: "log", label: "Sip sparkling water", pos: new B.Vector3(11.6, 0, 12.2), radius: 2.4, note: "Hydrated! Walk straight down the sunlit atrium to the 1F terminal & Lift." }
+      );
+      // 4 Cleanly Arranged Dedicated Side Rooms:
+      // SW: Executive Lounge | NW: Data Cleaning Lab | SE: Espresso Brew Bar | NE: Operations Command Suite
+      buildLounge(scene, mats, shadowGen, -9.2, 2.2);
+      buildCoffeeBar(scene, mats, 12.2, 4.2);
+      buildOfficeDeskCluster(scene, mats, -9.6, 15.2, Math.PI / 2);
+      buildOfficeDeskCluster(scene, mats, -9.6, 11.4, Math.PI / 2);
+      buildOfficeDeskCluster(scene, mats,  9.6, 15.2, -Math.PI / 2);
+      buildGlassWhiteboard(scene, mats, addCollider, -10.2, 19.8, 0, "clean");
+      buildWaterStation(scene, mats, addCollider, 12.4, 12.2);
+      buildPrinterCredenza(scene, mats, addCollider, 12.0, 19.6, 0);
+      queueIndoorPlant(f, -12.2, 20.8, 0.96);
+      queueIndoorPlant(f,  12.2, 20.8, 0.96);
+      queueIndoorPlant(f, -12.2, -5.0, 0.92);
+      queueIndoorPlant(f,  12.2, -5.0, 0.92);
+      buildLightShafts(scene, amberShaftMat, [
+        { x: 0, y: 4.1, z: 3.5, rx: -0.10, top: 2.4, bot: 6.2, h: 8.1 },
+        { x: 0, y: 4.1, z: 14.5, rx: 0.08, top: 2.0, bot: 5.6, h: 8.1 },
+      ]);
+    } else if (f === 2) {
+      // 2F: Open central Modeling Gallery — zero obstacles blocking path to Lift!
+      buildCeilingBaffles(scene, mats, -3.5, 20.0, 8.02, 2.8);
+      buildCeilingLightGrid(scene, mats, -2.0, 21.0, 8.15, 7.2);
+      buildServerRow(scene, mats, rackAmber, -12.6, -4.2, 4, 3.2);
+      buildCableTray(scene, mats, -12.6, -4.8, 6.2, 3.05);
+      buildTelemetryWall(scene, mats, -13.52, 5.2, 1.0, -Math.PI / 2, "2F · GPU COMPUTE FARM");
+      buildConferencePod(scene, mats, 9.6, 1.0, 1);
+      buildOfficeDeskCluster(scene, mats, -9.6, 14.2, Math.PI / 2);
+      buildOfficeDeskCluster(scene, mats, 10.6, 11.4, -Math.PI / 2);
+      buildGlassWhiteboard(scene, mats, addCollider, -10.0, 19.8, 0, "gradient");
+      buildHoloPedestal(scene, mats, shadowGen, 9.6, 14.6, "#F59E0B");
+      buildPrinterCredenza(scene, mats, addCollider, 10.2, 19.4, 0);
+      queueIndoorPlant(f, 8.8, 10.0, 0.92);
+      queueIndoorPlant(f, -12.2, 20.8, 0.94);
+      queueIndoorPlant(f,  12.2, 20.8, 0.94);
+    } else if (f === 3) {
+      // 3F: Open central promenade — K-Means sculpture suspended HIGH overhead so you walk right beneath!
+      const clusterPivot = new B.TransformNode("clusterSculpt", scene);
+      clusterPivot.position.set(0, 4.75, 7.5);
+      [["#14B8A6", -1.9, 0.2, 0], ["#38BDF8", 1.9, -0.3, 1.1], ["#F59E0B", 0.2, 0.8, -1.6]].forEach(([col, cx, cy, cz]) => {
+        const cm = new B.PBRMaterial("cm_" + col, scene);
+        cm.albedoColor = B.Color3.FromHexString(col); cm.emissiveColor = B.Color3.FromHexString(col).scale(1.0);
+        for (let i = 0; i < 6; i++) {
+          const s = B.MeshBuilder.CreateSphere("cs", { diameter: 0.28 + Math.random() * 0.20 }, scene);
+          s.position.set(cx + (Math.random() - 0.5) * 1.4, cy + (Math.random() - 0.5) * 1.2, cz + (Math.random() - 0.5) * 1.4);
+          s.material = cm; s.parent = clusterPivot;
+        }
+      });
+      animSpinners.push({ pivot: clusterPivot, oct: null, orb1: null, orb2: null, baseY: 4.75, phase: 1.0, isCluster: true, floor: f });
+      const caRug = B.MeshBuilder.CreateCylinder("caRug", { diameter: 6.4, height: 0.02, tessellation: 36 }, scene);
+      caRug.position.set(0, 0.01, 7.5); caRug.material = mats.rug;
+      const caRing = B.MeshBuilder.CreateTorus("caRing", { diameter: 6.5, thickness: 0.05, tessellation: 36 }, scene);
+      caRing.position.set(0, 0.02, 7.5); caRing.material = mats.brass;
+      const caHalo = B.MeshBuilder.CreateTorus("caHalo", { diameter: 6.2, thickness: 0.16, tessellation: 36 }, scene);
+      caHalo.position.set(0, 6.8, 7.5); caHalo.material = mats.glowTeal;
+      buildCeilingLightGrid(scene, mats, -2.0, 21.0, 8.15, 7.2);
+      buildServerRow(scene, mats, rackSky, 12.6, -4.2, 4, 3.2);
+      buildCableTray(scene, mats, 12.6, -4.8, 6.2, 3.05);
+      buildTelemetryWall(scene, mats, 13.52, 5.2, 1.0, Math.PI / 2, "3F · K-MEANS TELEMETRY");
+      buildConferencePod(scene, mats, -9.6, 1.0, -1);
+      buildGlassWhiteboard(scene, mats, addCollider, 9.8, 19.8, 0, "kmeans");
+      buildWaterStation(scene, mats, addCollider, -12.2, 19.8);
+      buildOfficeDeskCluster(scene, mats, 9.6, 14.2, -Math.PI / 2);
+      queueIndoorPlant(f, -12.2, 20.8, 0.94);
+      queueIndoorPlant(f,  12.2, 20.8, 0.94);
+    } else if (f === 4) {
+      // 4F: Open Cyber Defense Spine beneath steel arches — zero center obstacles!
+      for (let az = 0; az <= 18; az += 9) {
+        const arch = B.MeshBuilder.CreateTorus("anomArch", { diameter: 9.2, thickness: 0.24, tessellation: 32 }, scene);
+        arch.position.set(0, 0.2, az); arch.material = mats.steel;
+      }
+      buildCeilingLightGrid(scene, mats, -2.0, 21.0, 8.15, 7.2);
+      buildServerRow(scene, mats, rackCoral, -12.6, -4.2, 4, 3.2);
+      buildServerRow(scene, mats, rackCoral,  12.6, -4.2, 4, 3.2);
+      buildCableTray(scene, mats, -12.6, -4.8, 6.2, 3.05);
+      buildCableTray(scene, mats,  12.6, -4.8, 6.2, 3.05);
+      buildTelemetryWall(scene, mats, -13.52, 5.2, 1.0, -Math.PI / 2, "4F · ANOMALY MONITOR");
+      buildHoloPedestal(scene, mats, shadowGen, -9.6, 19.2, "#F43F5E");
+      buildOfficeDeskCluster(scene, mats, -9.6, 14.2, Math.PI / 2);
+      buildPrinterCredenza(scene, mats, addCollider, -12.0, 19.8, 0);
+      queueIndoorPlant(f, -12.2, 20.8, 0.94);
+      queueIndoorPlant(f,  12.2, 20.8, 0.94);
+    } else {
+      // 5F: Vault Cathedral — Giant spinning astrolabe suspended majestically overhead, flush walkable floor!
+      const vZ = 8.0;
+      const tier1 = B.MeshBuilder.CreateCylinder("vcT1", { diameter: 7.4, height: 0.03, tessellation: 36 }, scene);
+      tier1.position.set(0, 0.015, vZ); tier1.material = mats.obsidian;
+      const rRing1 = B.MeshBuilder.CreateTorus("vcR1", { diameter: 7.5, thickness: 0.06, tessellation: 44 }, scene);
+      rRing1.position.set(0, 0.03, vZ); rRing1.material = mats.brass;
+      for (let ci = 0; ci < 6; ci++) {
+        const a = (ci / 6) * Math.PI * 2 + Math.PI / 6;
+        const px = Math.cos(a) * 4.45, pz = vZ + Math.sin(a) * 4.45;
+        const col = B.MeshBuilder.CreateCylinder("vcCol", { diameterTop: 0.50, diameterBottom: 0.64, height: room.h - 0.5, tessellation: 10 }, scene);
+        col.position.set(px, (room.h - 0.5) / 2, pz); col.material = mats.obsidian;
+        const up = B.MeshBuilder.CreateTorus("vcUp", { diameter: 0.78, thickness: 0.04, tessellation: 16 }, scene);
+        up.position.set(px, 0.08, pz); up.material = ci % 2 === 0 ? mats.glowAmber : mats.glowTeal;
+      }
+      const oculus = B.MeshBuilder.CreateTorus("vcOc", { diameter: 9.2, thickness: 0.34, tessellation: 40 }, scene);
+      oculus.position.set(0, room.h - 0.45, vZ); oculus.material = mats.brass;
+
+      const vaultPivot = new B.TransformNode("vaultCore", scene);
+      vaultPivot.position.set(0, 5.4, vZ);
+      const vCoreMat = new B.PBRMaterial("vCoreMat", scene);
+      vCoreMat.albedoColor = B.Color3.FromHexString("#A855F7");
+      vCoreMat.emissiveColor = B.Color3.FromHexString("#A855F7").scale(1.45);
+      const vCore = B.MeshBuilder.CreatePolyhedron("vCore", { type: 2, size: 0.82 }, scene);
+      vCore.material = vCoreMat; vCore.parent = vaultPivot;
+      const vRing1 = B.MeshBuilder.CreateTorus("vR1", { diameter: 5.4, thickness: 0.14, tessellation: 52 }, scene);
+      vRing1.rotation.x = Math.PI / 3; vRing1.material = mats.brass; vRing1.parent = vaultPivot;
+      const vRing2 = B.MeshBuilder.CreateTorus("vR2", { diameter: 4.1, thickness: 0.10, tessellation: 44 }, scene);
+      vRing2.rotation.z = Math.PI / 4; vRing2.material = mats.glowTeal; vRing2.parent = vaultPivot;
+      const vRing3 = B.MeshBuilder.CreateTorus("vR3", { diameter: 2.7, thickness: 0.08, tessellation: 36 }, scene);
+      vRing3.rotation.x = -Math.PI / 5; vRing3.material = mats.glowAmber; vRing3.parent = vaultPivot;
+      animSpinners.push({ pivot: vaultPivot, oct: vCore, orb1: vRing1, orb2: vRing2, orb3: vRing3, baseY: 5.4, phase: 0, isVault: true, floor: f });
+
+      buildBookshelf(scene, mats, -12.6, 1.0, Math.PI / 2);
+      buildLounge(scene, mats, shadowGen, -8.8, 2.0);
+      queueIndoorPlant(f, -9.8, 12.2, 1.0);
+      buildOfficeDeskCluster(scene, mats, 9.6, 15.2, -Math.PI / 2);
+      const sky = B.MeshBuilder.CreatePlane("vaultSky", { width: 12, height: 12 }, scene);
+      sky.rotation.x = Math.PI / 2; sky.position.set(0, room.h - 0.25, vZ); sky.material = auroraMat;
+      buildLightShafts(scene, vaultShaftMat, [{ x: 0, y: 5.8, z: vZ, rx: 0, top: 2.4, bot: 6.8, h: room.h - 0.4 }]);
+      queueIndoorPlant(f, -12.2, 20.6, 1.02);
+      queueIndoorPlant(f,  12.2, 20.6, 1.02);
+    }
+
+    // Build this floor's Elevator Lobby, Sliding Security Doors & Python Terminal
+    buildDoorStation(scene, mats, shadowGen, room, idx, wallMat);
+
+    // Stamp floor tag & vertical offset on newly created interactables & spinners
+    for (let i = startInteracts; i < officeInteractables.length; i++) {
+      const it = officeInteractables[i];
+      it.floor = f;
+      if (it.pos) it.pos.y += fY;
+      if (it.seatPos) it.seatPos.y += fY;
+      if (it.returnPos) it.returnPos.y += fY;
+    }
+    for (let i = startSpinners; i < animSpinners.length; i++) {
+      animSpinners[i].floor = f;
+    }
+
+    // Merge all static meshes on this floor locally while floorRoot is at y = 0
+    const res = mergeFloorMeshes(scene, startMeshes, floorRoot, isDynamicMesh);
+    totalCollapsed += res.collapsed;
+
+    // Parent every remaining unparented mesh / TransformNode created on this floor into floorRoot
+    for (let i = startNodes; i < scene.transformNodes.length; i++) {
+      const tn = scene.transformNodes[i];
+      if (tn !== floorRoot && !tn.parent) tn.parent = floorRoot;
+    }
+    for (let i = startMeshes; i < scene.meshes.length; i++) {
+      const m = scene.meshes[i];
+      if (m && !m.parent) m.parent = floorRoot;
+    }
+
+    // Elevate the entire assembled floor into the vertical skyscraper!
+    floorRoot.position.y = fY;
   });
-  animSpinners.push({ pivot: clusterPivot, oct: null, orb1: null, orb2: null, baseY: 3.2, phase: 1.0, isCluster: true });
-  buildConferencePod(scene, mats, -9.8, 70, -1);
-  buildClusteringAmphitheater(scene, mats, 0, 71);
-  buildTelemetryWall(scene, mats, 13.52, 6.4, 70.0, Math.PI / 2, "SECTOR 03 · K-MEANS TELEMETRY");
-  buildOfficeDeskCluster(scene, mats, 8.2, 70, 0);
-  buildGlassWhiteboard(scene, mats, addCollider, 5.4, 65.0, 0.35, "kmeans");
-  buildWaterStation(scene, mats, addCollider, -11.8, 63.0);
-  buildCeilingLightGrid(scene, mats, 60, 82, 9.25, 7.2);
-  buildFloorTree(scene, mats, addCollider, -6.8, 84.3, 1.0);
-  buildFloorTree(scene, mats, addCollider,  6.8, 84.3, 1.0);
-  buildServerRow(scene, mats, rackSky, 12.6, 62, 5, 3.8);
-  buildCableTray(scene, mats, 12.6, 61, 80, 3.05);
 
-  // ── Room 4: Anomaly Wing ──
-  for (let az = 92; az <= 108; az += 8) {
-    const arch = B.MeshBuilder.CreateTorus("anomArch", { diameter: 10.5, thickness: 0.26, tessellation: 32 }, scene);
-    arch.position.set(0, 0.4, az); arch.material = mats.steel;
-  }
-  buildCeilingLightGrid(scene, mats, 90, 112, 9.25, 7.2);
-  buildServerRow(scene, mats, rackCoral, -12.6, 91, 5, 3.8);
-  buildServerRow(scene, mats, rackCoral,  12.6, 91, 5, 3.8);
-  buildCableTray(scene, mats, -12.6, 90, 108, 3.05);
-  buildCableTray(scene, mats,  12.6, 90, 108, 3.05);
-  buildHoloPedestal(scene, mats, shadowGen, -6.0, 100, "#F43F5E");
-  buildOfficeDeskCluster(scene, mats, 6.8, 101, 0);
-  buildFloorTree(scene, mats, addCollider, -6.8, 114.3, 1.0);
-  buildFloorTree(scene, mats, addCollider,  6.8, 114.3, 1.0);
-
-  // ── Room 5: Core Vault Cathedral ──
-  const vZ = 154;
-  buildVaultCathedral(scene, mats, vZ, 14.5);
-  const vPed = B.MeshBuilder.CreateCylinder("vPed", { diameterTop: 6.2, diameterBottom: 7.2, height: 0.5, tessellation: 8 }, scene);
-  vPed.position.set(0, 0.25, vZ); vPed.material = mats.obsidian;
-  addCollider(-3.6, 3.6, vZ - 3.6, vZ + 3.6);
-  const vPedRing = B.MeshBuilder.CreateTorus("vPedRing", { diameter: 6.6, thickness: 0.08, tessellation: 48 }, scene);
-  vPedRing.position.set(0, 0.52, vZ); vPedRing.material = mats.brass;
-
-  const vaultPivot = new B.TransformNode("vaultCore", scene);
-  vaultPivot.position.set(0, 4.4, vZ);
-  const vCoreMat = new B.PBRMaterial("vCoreMat", scene);
-  vCoreMat.albedoColor = B.Color3.FromHexString("#A855F7");
-  vCoreMat.emissiveColor = B.Color3.FromHexString("#A855F7").scale(1.35);
-  const vCore = B.MeshBuilder.CreatePolyhedron("vCore", { type: 2, size: 0.95 }, scene);
-  vCore.material = vCoreMat; vCore.parent = vaultPivot;
-  const vRing1 = B.MeshBuilder.CreateTorus("vR1", { diameter: 6.8, thickness: 0.14, tessellation: 56 }, scene);
-  vRing1.rotation.x = Math.PI / 3; vRing1.material = mats.brass; vRing1.parent = vaultPivot;
-  const vRing2 = B.MeshBuilder.CreateTorus("vR2", { diameter: 5.0, thickness: 0.10, tessellation: 48 }, scene);
-  vRing2.rotation.z = Math.PI / 4; vRing2.material = mats.glowTeal; vRing2.parent = vaultPivot;
-  const vRing3 = B.MeshBuilder.CreateTorus("vR3", { diameter: 3.4, thickness: 0.08, tessellation: 40 }, scene);
-  vRing3.rotation.x = -Math.PI / 5; vRing3.material = mats.glowAmber; vRing3.parent = vaultPivot;
-  animSpinners.push({ pivot: vaultPivot, oct: vCore, orb1: vRing1, orb2: vRing2, orb3: vRing3, baseY: 4.4, phase: 0, isVault: true });
-
-  const sky = B.MeshBuilder.CreatePlane("vaultSky", { width: 22, height: 22 }, scene);
-  sky.rotation.x = Math.PI / 2; sky.position.set(0, 14.3, vZ); sky.material = auroraMat;
-
-  ROOMS.forEach((room, i) => buildDoorStation(scene, mats, shadowGen, room, i));
-
-  // Floating Waypoint Diamond + Active Terminal Floor Target Pad
+  // Floating Waypoint Diamond + Active Terminal Floor Target Pad (world space, tracks active floor!)
   objectiveDiamond = B.MeshBuilder.CreatePolyhedron("objDiamond", { type: 1, size: 0.28 }, scene);
   objectiveDiamond.material = mats.glowAmber;
   activeFloorPad = B.MeshBuilder.CreateTorus("activePad", { diameter: 2.3, thickness: 0.06, tessellation: 40 }, scene);
@@ -1339,47 +1405,43 @@ function buildTower(scene, mats, shadowGen, auroraMat) {
   positionObjectiveDiamond();
   doorList = Object.values(doors);
 
-  // Merge hundreds of static office/prop meshes into ~25 draw calls for silky 120 FPS headroom!
-  const isDynamicMesh = (m) =>
-    m === objectiveDiamond || m === activeFloorPad || m === contactShadow || m === landingRing ||
-    m.name.startsWith("leafL_") || m.name.startsWith("leafR_") || m.name === "seam" ||
-    m.name.startsWith("hpOct") || m.name.startsWith("hpOrb") || m.name.startsWith("vR") ||
-    m.name === "vCore" || m.name === "cs" || m.name === "ribL" || m.name === "ribR";
-
-  const stats = mergeStaticMeshesByMaterial(scene, isDynamicMesh, shadowCastersStatic);
-  console.log(`[BlackVault Perf] Static mesh merge: ${stats.before} -> ${stats.after} meshes (${stats.collapsed} draw calls eliminated across ${stats.groups} batches)`);
+  console.log(`[BlackVault Perf] 5-Floor Vertical Tower built — ${totalCollapsed} static draw calls merged across 5 isolated floors.`);
   const dcEl = document.getElementById("mesh-count-readout");
-  if (dcEl) dcEl.textContent = `${stats.after} meshes`;
+  if (dcEl) dcEl.textContent = `5F · ${scene.meshes.length} meshes`;
 }
 
 function positionObjectiveDiamond() {
   const activeRoom = ROOMS[Math.min(state.activeIdx, ROOMS.length - 1)];
   const d = doors[activeRoom?.key];
+  const fY = FLOOR_Y(state.currentFloor);
   if (objectiveDiamond && d) {
-    objectiveDiamond.position.set(d.terminalPos.x, 3.05, d.terminalPos.z);
-    objectiveBaseY = 3.05;
+    objectiveDiamond.isVisible = (d.floor === state.currentFloor);
+    objectiveDiamond.position.set(d.terminalPos.x, fY + 3.05, d.terminalPos.z);
+    objectiveBaseY = fY + 3.05;
   }
   if (activeFloorPad && d) {
-    activeFloorPad.position.set(d.terminalPos.x, 0.03, d.terminalPos.z - 1.35);
+    activeFloorPad.isVisible = (d.floor === state.currentFloor);
+    activeFloorPad.position.set(d.terminalPos.x, fY + 0.03, d.terminalPos.z - 1.35);
   }
 }
 
 // ── GPU Particles (Subtle Motes + Unlock Sparks) ──────────────────────────
 function createAmbientMotes(scene) {
-  const ps = new B.ParticleSystem("motes", 72, scene);
+  const ps = new B.ParticleSystem("motes", 56, scene);
   ps.particleTexture = sharedSoftTex || (sharedSoftTex = makeSoftParticleTexture(scene));
-  ps.emitter = new B.Vector3(0, 3.5, 65);
-  ps.minEmitBox = new B.Vector3(-12, -2.5, -70);
-  ps.maxEmitBox = new B.Vector3(12, 5.5, 92);
-  ps.color1 = new B.Color4(1.0, 0.83, 0.0, 0.30);
-  ps.color2 = new B.Color4(0.95, 0.93, 0.89, 0.20);
+  ps.emitter = new B.Vector3(0, 3.0, 10);
+  ps.minEmitBox = new B.Vector3(-12, -2.0, -16);
+  ps.maxEmitBox = new B.Vector3(12, 4.5, 16);
+  ps.color1 = new B.Color4(1.0, 0.83, 0.0, 0.28);
+  ps.color2 = new B.Color4(0.95, 0.93, 0.89, 0.18);
   ps.colorDead = new B.Color4(0.1, 0.1, 0.1, 0.0);
   ps.minSize = 0.05; ps.maxSize = 0.12;
-  ps.minLifeTime = 6; ps.maxLifeTime = 12; ps.emitRate = 9;
+  ps.minLifeTime = 5; ps.maxLifeTime = 10; ps.emitRate = 8;
   ps.direction1 = new B.Vector3(-0.05, 0.10, -0.05);
-  ps.direction2 = new B.Vector3(0.05, 0.24, 0.05);
+  ps.direction2 = new B.Vector3(0.05, 0.22, 0.05);
   ps.blendMode = B.ParticleSystem.BLENDMODE_ADD;
   ps.start();
+  return ps;
 }
 
 function spawnFootDust(scene, pos, count = 12) {
@@ -1418,6 +1480,29 @@ function spawnUnlockSparks(scene, pos, hexColor) {
   ps.targetStopDuration = 0.30; ps.disposeOnStop = true;
   ps.blendMode = B.ParticleSystem.BLENDMODE_ADD;
   ps.start();
+}
+
+function spawnShockwave(scene, pos, hexColor = "#FFD400", maxScale = 4.6, dur = 0.55) {
+  const mat = new B.PBRMaterial("swMat_" + Date.now(), scene);
+  mat.albedoColor = B.Color3.FromHexString(hexColor);
+  mat.emissiveColor = B.Color3.FromHexString(hexColor).scale(1.65);
+  mat.alpha = 0.92;
+  const ring = B.MeshBuilder.CreateTorus("shockRing", { diameter: 1.0, thickness: 0.08, tessellation: 32 }, scene);
+  ring.position.set(pos.x, pos.y + 0.06, pos.z);
+  ring.material = mat;
+  ring.isPickable = false;
+  activeShockwaves.push({ mesh: ring, mat, life: 0, dur, maxScale });
+}
+
+function showXpPop(text, hexColor = "#FFD400") {
+  const layer = document.getElementById("bv-xp-layer");
+  if (!layer) return;
+  const el = document.createElement("div");
+  el.className = "bv-xp-pop";
+  el.style.setProperty("--xp-col", hexColor);
+  el.textContent = text;
+  layer.appendChild(el);
+  setTimeout(() => el.remove(), 1200);
 }
 
 // ── Perfect PBR Animated Model: among_us_perfect.glb ──────────────────────
@@ -1575,14 +1660,19 @@ function updateSukunaAnimations(dt, targetKey, curSpeed = 0) {
   if (!charLeanPivot) return;
   // Subtle secondary polish only (skeleton handles all leg/torso/backpack/hat animation!)
   let tPitch = 0, tRoll = 0, tY = 0, tScaleY = 1.0;
-  if (targetKey === "land") { tY = -0.05; tScaleY = 0.87; }
-  else if (targetKey === "jump") { tScaleY = 1.06; }
-  else if (targetKey === "fall") { tScaleY = 1.04; }
+  if (targetKey === "idle") {
+    tY = Math.sin(auAnimPhase * 2.1) * 0.018;
+    tScaleY = 1.0 + Math.sin(auAnimPhase * 2.1) * 0.014;
+  } else if (targetKey === "land") { tY = -0.06; tScaleY = 0.85; }
+  else if (targetKey === "jump") { tScaleY = 1.07; tPitch = -0.05; }
+  else if (targetKey === "fall") { tScaleY = 1.04; tPitch = 0.04; }
   else if (targetKey === "sit") { tY = 0.14; }
-  else if (targetKey === "sprint") { tPitch = 0.08; tRoll = Math.sin(auAnimPhase * 12.0) * 0.025; }
+  else if (targetKey === "walk") { tPitch = 0.03; tRoll = Math.sin(auAnimPhase * 6.5) * 0.018; }
+  else if (targetKey === "run") { tPitch = 0.06; tRoll = Math.sin(auAnimPhase * 9.5) * 0.024; }
+  else if (targetKey === "sprint") { tPitch = 0.10; tRoll = Math.sin(auAnimPhase * 12.0) * 0.032; }
   const tScaleXZ = 1.0 / Math.sqrt(tScaleY);
 
-  const k = 1 - Math.exp(-14.0 * dt);
+  const k = 1 - Math.exp(-15.0 * dt);
   charLeanPivot.rotation.x += (tPitch - charLeanPivot.rotation.x) * k;
   charLeanPivot.rotation.z += (tRoll - charLeanPivot.rotation.z) * k;
   charLeanPivot.position.y += (tY - charLeanPivot.position.y) * k;
@@ -1864,7 +1954,10 @@ async function openTerminal(doorKey) {
     exEl.classList.remove("hidden");
   }
   const hintEl = document.getElementById("terminal-hint");
-  if (hintEl) { hintEl.textContent = `Hint: ${task.hint}`; hintEl.classList.add("hidden"); }
+  if (hintEl) {
+    hintEl.textContent = `Hint: ${task.hint}`;
+    hintEl.classList.toggle("hidden", !state.hintsUnlocked[doorKey]);
+  }
 
   document.getElementById("terminal-attempts").textContent = `Trials: 3 / 3`;
   document.getElementById("dataset-stats").textContent = task.meta;
@@ -1928,34 +2021,62 @@ function submitCode(scene) {
     onPuzzlePassed(stars);
     maybeShowAchievement(key, stars);
 
-    if (!state.cleared.includes(key)) state.cleared.push(key);
+    if (!state.cleared.includes(key)) {
+      state.cleared.push(key);
+      state.xp += stars * 150;
+    }
     state.stars[key] = Math.max(state.stars[key] || 0, stars);
     state.times[key] = 600 - timeRemaining;
+    // Turn this floor's animated guide chevrons emerald green pointing right into the open Lift!
+    for (let ci = 0; ci < customRoomAnims.length; ci++) {
+      const ca = customRoomAnims[ci];
+      if (ca.kind === "chevrons" && ca.floor === d?.floor && ca.mat) {
+        ca.mat.albedoColor = B.Color3.FromHexString("#22C55E");
+        ca.mat.emissiveColor = B.Color3.FromHexString("#22C55E").scale(1.35);
+      }
+    }
 
     if (d && !d.isOpen) {
       d.isOpen = true;
-      d.seamMat.emissiveColor = B.Color3.FromHexString("#10B981").scale(1.3);
-      d.seamMat.albedoColor = B.Color3.FromHexString("#10B981");
-      if (scene) spawnUnlockSparks(scene, new B.Vector3(0, 2.2, d.z), "#10B981");
-      state.doorFocusTimer = 1.6;
-      state.doorFocusTarget = new B.Vector3(0, 2.2, d.z);
+      d.seamMat.emissiveColor = B.Color3.FromHexString("#22C55E").scale(1.6);
+      d.seamMat.albedoColor = B.Color3.FromHexString("#22C55E");
+      if (scene) {
+        spawnUnlockSparks(scene, new B.Vector3(-1.8, d.floorY + 2.0, LIFT_Z - 0.4), "#22C55E");
+        spawnUnlockSparks(scene, new B.Vector3( 1.8, d.floorY + 2.0, LIFT_Z - 0.4), "#22C55E");
+        spawnShockwave(scene, new B.Vector3(0, d.floorY, LIFT_Z - 0.5), "#22C55E", 9.5, 0.72);
+        spawnShockwave(scene, new B.Vector3(0, d.floorY, LIFT_Z - 0.5), "#FFD400", 6.2, 0.50);
+      }
+      state.fovKick = 0.08;
+      state.shakeTimer = 0.22;
+      state.doorFocusTimer = 1.65;
+      state.doorFocusTarget = new B.Vector3(0, d.floorY + 2.2, LIFT_Z);
     }
+    showXpPop(`+${stars * 150} XP · LIFT OPEN`, "#22C55E");
 
+    if (d && d.floor < 5) {
+      state.maxUnlockedFloor = Math.max(state.maxUnlockedFloor, d.floor + 1);
+    }
     const nextIdx = ROOMS.findIndex((r) => !state.cleared.includes(r.key));
     state.activeIdx = nextIdx === -1 ? ROOMS.length - 1 : nextIdx;
-    state.maxZ = d ? Math.max(state.maxZ, d.z + 28.5) : state.maxZ;
     positionObjectiveDiamond();
     updateHud();
-    try { setRoomAmbient(ROOMS[state.activeIdx].key); } catch {}
+    try { setRoomAmbient(ROOMS[state.currentFloor - 1].key); } catch {}
     state.victoryTimer = 2.8;
 
     setTimeout(() => {
       closeTerminal();
       const banner = document.getElementById("sector-cleared-banner");
       if (banner) {
-        document.getElementById("cleared-title").textContent = `CONGRATULATIONS — ${key.toUpperCase()} (${stars}/3 Stars)`;
+        const nextFloor = Math.min(5, (d?.floor || 1) + 1);
+        document.getElementById("cleared-title").textContent = d?.floor === 5
+          ? `VAULT CLEARED — ${stars}/3 Stars`
+          : `${d?.room?.code || ""} CLEARED — LIFT TO ${nextFloor}F OPEN!`;
+        const descEl = document.getElementById("cleared-desc");
+        if (descEl) descEl.textContent = d?.floor === 5
+          ? "All 5 floors mastered. Launching rooftop celebration!"
+          : `Head to the North Lift doors and press E to ride up to ${nextFloor}F.`;
         banner.classList.remove("hidden");
-        setTimeout(() => banner.classList.add("hidden"), 4000);
+        setTimeout(() => banner.classList.add("hidden"), 4600);
       }
       if (state.cleared.length >= ROOMS.length) {
         setTimeout(() => triggerFinale(() => showCompleteModal()), 1600);
@@ -1983,16 +2104,23 @@ function showCompleteModal() {
 }
 
 function updateHud() {
-  const room = ROOMS[Math.min(state.activeIdx, ROOMS.length - 1)];
+  const curRoom = ROOMS[state.currentFloor - 1] || ROOMS[0];
   const total = Object.values(state.stars).reduce((a, b) => a + b, 0);
   const rem = ROOMS.length - state.cleared.length;
-  document.getElementById("level-label").textContent = room.label;
+  const pill = document.getElementById("hud-floor-pill");
+  if (pill) pill.textContent = curRoom.code;
+  const intelSet = state.intelByFloor[state.currentFloor];
+  const intelPill = document.getElementById("hud-intel-pill");
+  if (intelPill) intelPill.textContent = `${intelSet ? intelSet.size : 0}/2 INTEL`;
+  const xpPill = document.getElementById("hud-xp-pill");
+  if (xpPill) xpPill.textContent = `${state.xp} XP`;
+  document.getElementById("level-label").textContent = curRoom.label;
   document.getElementById("stars-total").innerHTML = `${ICON_STAR_FILLED} ${total} / 15`;
-  document.getElementById("doors-remaining").textContent = rem === 0 ? "All rooms cleared!" : `Rooms remaining: ${rem}`;
+  document.getElementById("doors-remaining").textContent = rem === 0 ? "All 5 floors cleared!" : `Floors left: ${rem}`;
   document.querySelectorAll("#hud-room-track .room-seg").forEach((seg) => {
     const k = seg.dataset.room;
     seg.classList.toggle("cleared", state.cleared.includes(k));
-    seg.classList.toggle("active", !state.cleared.includes(k) && k === room.key);
+    seg.classList.toggle("active", k === curRoom.key);
   });
 }
 
@@ -2019,7 +2147,7 @@ function updateHud() {
   createStudioEnvironment(scene); // Zero-cost metallic PBR reflections + rim wrap!
 
   const camera = new B.FreeCamera("mainCam", new B.Vector3(0, 2.55, -6.55), scene);
-  camera.fov = 0.94; camera.minZ = 0.15; camera.maxZ = 280;
+  camera.fov = 0.94; camera.minZ = 0.15; camera.maxZ = 560;
 
   setBoot(32, "Calibrating studio IBL & tight ACES shadows…", 1);
   const hemi = new B.HemisphericLight("hemi", new B.Vector3(0, 1, 0), scene);
@@ -2047,23 +2175,92 @@ function updateHud() {
   const sm = shadowGen.getShadowMap();
   if (sm) sm.refreshRate = B.RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYTWOFRAMES;
 
-  // Single-pass native ACES Filmic grading (eliminates 2nd-scene GlowLayer + FP16 post-process overhead -> huge FPS leap!)
+  // Quarter-res selective GlowLayer gives luminous AAA bloom on signage, holograms & LEDs at <0.5ms!
+  const glowLayer = new B.GlowLayer("bvGlow", scene, { mainTextureRatio: 0.25, blurKernelSize: 28 });
+  glowLayer.intensity = 0.44;
+
+  // Low-range rim/specular fill following the crewmate so suit & visor always pop cinematically!
+  const playerFill = new B.PointLight("playerFill", new B.Vector3(0, 3.0, -4.0), scene);
+  playerFill.intensity = 0.62;
+  playerFill.range = 9.0;
+  playerFill.diffuse = new B.Color3(1.0, 0.96, 0.88);
+
+  const FLOOR_MOODS = {
+    0: { clear: [0.54, 0.72, 0.90], fog: [0.80, 0.87, 0.94], fogD: 0.0014, hemiD: [0.86, 0.93, 1.0], hemiG: [0.46, 0.44, 0.40], hemiI: 1.16, keyD: [1.0, 0.96, 0.88], keyI: 2.25, glow: 0.08 },
+    1: { clear: [0.16, 0.20, 0.26], fog: [0.76, 0.80, 0.85], fogD: 0.0018, hemiD: [1.0, 0.98, 0.94], hemiG: [0.56, 0.54, 0.50], hemiI: 1.16, keyD: [1.0, 0.95, 0.86], keyI: 1.82, glow: 0.24 },
+    2: { clear: [0.055, 0.038, 0.024], fog: [0.105, 0.072, 0.045], fogD: 0.0062, hemiD: [1.0, 0.82, 0.60], hemiG: [0.24, 0.16, 0.10], hemiI: 0.76, keyD: [1.0, 0.74, 0.36], keyI: 1.62, glow: 0.46 },
+    3: { clear: [0.030, 0.058, 0.085], fog: [0.048, 0.090, 0.135], fogD: 0.0052, hemiD: [0.84, 0.96, 1.0], hemiG: [0.20, 0.30, 0.38], hemiI: 0.88, keyD: [0.68, 0.92, 1.0], keyI: 1.48, glow: 0.44 },
+    4: { clear: [0.068, 0.024, 0.034], fog: [0.115, 0.038, 0.056], fogD: 0.0068, hemiD: [1.0, 0.74, 0.78], hemiG: [0.24, 0.10, 0.14], hemiI: 0.72, keyD: [1.0, 0.42, 0.50], keyI: 1.60, glow: 0.50 },
+    5: { clear: [0.042, 0.028, 0.082], fog: [0.068, 0.044, 0.135], fogD: 0.0058, hemiD: [0.92, 0.82, 1.0], hemiG: [0.22, 0.14, 0.34], hemiI: 0.82, keyD: [0.80, 0.62, 1.0], keyI: 1.68, glow: 0.54 },
+  };
+  const applyFloorMood = (floorOrZero) => {
+    const m = FLOOR_MOODS[floorOrZero] || FLOOR_MOODS[1];
+    scene.clearColor.set(m.clear[0], m.clear[1], m.clear[2], 1.0);
+    scene.fogColor.set(m.fog[0], m.fog[1], m.fog[2]);
+    scene.fogDensity = m.fogD;
+    hemi.diffuse.set(m.hemiD[0], m.hemiD[1], m.hemiD[2]);
+    hemi.groundColor.set(m.hemiG[0], m.hemiG[1], m.hemiG[2]);
+    hemi.intensity = m.hemiI;
+    keyLight.diffuse.set(m.keyD[0], m.keyD[1], m.keyD[2]);
+    keyLight.intensity = m.keyI;
+    glowLayer.intensity = m.glow;
+    playerFill.diffuse.set(m.keyD[0], m.keyD[1], m.keyD[2]);
+    const accent = floorOrZero > 0 && ROOMS[floorOrZero - 1] ? ROOMS[floorOrZero - 1].color : "#FFD400";
+    document.documentElement.style.setProperty("--bv-floor-accent", accent);
+  };
+
+  // Single-pass native ACES Filmic grading (keeps highlights rich & cinema crisp!)
   scene.imageProcessingConfiguration.toneMappingEnabled = true;
   scene.imageProcessingConfiguration.toneMappingType = B.ImageProcessingConfiguration.TONEMAPPING_ACES;
-  scene.imageProcessingConfiguration.exposure = 1.05;
-  scene.imageProcessingConfiguration.contrast = 1.08;
+  scene.imageProcessingConfiguration.exposure = 1.08;
+  scene.imageProcessingConfiguration.contrast = 1.12;
   scene.imageProcessingConfiguration.applyByPostProcess = false;
 
-  // START GLB DOWNLOAD IN PARALLEL while office geometry builds on the main thread!
+  // START BOTH GLB DOWNLOADS IN PARALLEL while office geometry & exterior build!
   const avatarPromise = loadSukuna(scene, shadowGen, (frac) => {
-    setBoot(52 + frac * 34, `Streaming animated crewmate… ${Math.round(frac * 100)}%`, 3);
+    setBoot(52 + frac * 26, `Streaming animated crewmate… ${Math.round(frac * 100)}%`, 3);
   });
+  const pcAssetPromise = B.SceneLoader.LoadAssetContainerAsync("assets/models/", "gaming_setup_opt.glb", scene)
+    .catch((err) => {
+      console.warn("[BlackVault] gaming_setup_opt.glb load skipped:", err);
+      return null;
+    });
+  const plantAssetPromise = B.SceneLoader.LoadAssetContainerAsync("assets/models/", "indoor_plant.glb", scene)
+    .catch((err) => {
+      console.warn("[BlackVault] indoor_plant.glb load skipped:", err);
+      return null;
+    });
 
   setBoot(48, "Assembling skylight atrium & 5 HQ wings…", 2);
   const mats = createMaterials(scene);
   const auroraMat = createAuroraShader(scene);
   buildTower(scene, mats, shadowGen, auroraMat);
-  createAmbientMotes(scene);
+  const motesPS = createAmbientMotes(scene);
+
+  const syncFloorVisibility = (activeFloorOrZero) => {
+    for (let f = 1; f <= ROOMS.length; f++) {
+      if (floorRoots[f]) floorRoots[f].setEnabled(activeFloorOrZero === f);
+    }
+    for (let i = 0; i < plantAnimEntries.length; i++) {
+      const pe = plantAnimEntries[i];
+      const active = pe.floor === activeFloorOrZero;
+      pe.groups.forEach((g) => {
+        if (active && !g.isPlaying) { g.speedRatio = pe.speed; g.play(true); }
+        else if (!active && g.isPlaying) g.pause();
+      });
+    }
+    const showHelpers = activeFloorOrZero > 0;
+    if (contactShadow) contactShadow.setEnabled(showHelpers);
+    if (landingRing) landingRing.setEnabled(showHelpers);
+    if (motesPS) {
+      if (showHelpers) {
+        motesPS.emitter.y = FLOOR_Y(activeFloorOrZero) + 3.0;
+        if (!motesPS.isStarted()) motesPS.start();
+      } else if (motesPS.isStarted()) {
+        motesPS.stop();
+      }
+    }
+  };
 
   // Soft grounded contact shadow decal & subtle expanding landing floor ring
   const cShadowMat = new B.StandardMaterial("cShadowMat", scene);
@@ -2087,18 +2284,176 @@ function updateHud() {
   landingRing.material = lRingMat;
   landingRing.isPickable = false;
 
-  setBoot(72, "Waiting for crewmate PBR stream…", 3);
-  await avatarPromise;
+  // Build isolated exterior campus & corporate tower wrapper (disabled after intro -> 0 FPS cost!)
+  const exterior = buildBlackVaultExterior(scene, mats);
+
+  setBoot(72, "Mounting computers & rigged animated plants across 5 floors…", 3);
+  const [, pcContainer, plantContainer] = await Promise.all([avatarPromise, pcAssetPromise, plantAssetPromise]);
+  if (pcContainer) {
+    // Apply live glowing BlackVault code texture onto the curved ultrawide Screen material (safe after mats init!)
+    const codeTex = mats.codeScr.diffuseTexture;
+    pcContainer.materials.forEach((m) => {
+      if ((m.name || "").toLowerCase().includes("screen")) {
+        if ("albedoTexture" in m) {
+          m.albedoTexture = codeTex; m.emissiveTexture = codeTex;
+          m.emissiveColor = new B.Color3(0.84, 0.88, 0.92); m.roughness = 0.14;
+        } else if ("diffuseTexture" in m) {
+          m.diffuseTexture = codeTex; m.emissiveTexture = codeTex;
+          m.emissiveColor = new B.Color3(0.84, 0.88, 0.92);
+        }
+      }
+    });
+    pcSetupPlacements.forEach((cfg, idx) => {
+      const fRoot = floorRoots[cfg.floor];
+      if (!fRoot) return;
+      const inst = pcContainer.instantiateModelsToScene((name) => `${name}_pc${idx}`, false, { doNotInstantiate: false });
+      const holder = new B.TransformNode(`gamingRig_${cfg.floor}_${idx}`, scene);
+      holder.parent = fRoot;
+      holder.position.set(cfg.x, 0, cfg.z);
+      holder.rotation.y = cfg.rotY;
+      holder.scaling.setAll(cfg.scale);
+      inst.rootNodes.forEach((rn) => {
+        rn.parent = holder;
+        rn.getChildMeshes(false).forEach((m) => {
+          m.isPickable = false;
+          m.receiveShadows = true;
+          if (cfg.isTerminal) shadowGen.addShadowCaster(m, false);
+        });
+      });
+    });
+    console.log(`[BlackVault] Mounted ${pcSetupPlacements.length} instanced gaming_setup_opt.glb rigs across 5 floors!`);
+  }
+  if (plantContainer) {
+    // Measure normalized height once from the container meshes so every plant stands ~2.2m tall at y = 0
+    let pMinY = Infinity, pMaxY = -Infinity;
+    plantContainer.meshes.forEach((m) => {
+      if (m.getTotalVertices() > 0) {
+        m.computeWorldMatrix(true);
+        m.refreshBoundingInfo(true);
+        const bb = m.getBoundingInfo().boundingBox;
+        pMinY = Math.min(pMinY, bb.minimumWorld.y);
+        pMaxY = Math.max(pMaxY, bb.maximumWorld.y);
+      }
+    });
+    const rawH = pMaxY - pMinY;
+    const baseScale = isFinite(rawH) && rawH > 0.1 ? 2.25 / rawH : 0.33;
+    const baseOffsetY = isFinite(pMinY) ? -pMinY * baseScale : 0;
+
+    plantPlacements.forEach((cfg, idx) => {
+      const fRoot = floorRoots[cfg.floor];
+      if (!fRoot) return;
+      const inst = plantContainer.instantiateModelsToScene((name) => `${name}_pl${idx}`, false, { doNotInstantiate: true });
+      const holder = new B.TransformNode(`indoorPlant_${cfg.floor}_${idx}`, scene);
+      holder.parent = fRoot;
+      const s = baseScale * cfg.scale;
+      holder.position.set(cfg.x, baseOffsetY * cfg.scale, cfg.z);
+      holder.rotation.y = (idx * 1.9) % (Math.PI * 2);
+      holder.scaling.setAll(s);
+      inst.rootNodes.forEach((rn) => {
+        rn.parent = holder;
+        rn.getChildMeshes(false).forEach((m) => {
+          m.isPickable = false;
+          m.receiveShadows = true;
+          m.alwaysSelectAsActiveMesh = false;
+        });
+      });
+      const speed = 0.55 + (idx % 4) * 0.10;
+      const groups = inst.animationGroups || [];
+      groups.forEach((g) => {
+        g.start(true, speed);
+        const span = Math.max(1, g.to - g.from);
+        g.goToFrame(g.from + ((idx * 0.27) % 1) * span);
+        g.pause();
+      });
+      plantAnimEntries.push({ floor: cfg.floor, speed, groups });
+    });
+    console.log(`[BlackVault] Mounted ${plantPlacements.length} rigged animated indoor_plant.glb plants across 5 floors!`);
+  }
 
   setBoot(94, "Freezing static materials & lighting…", 4);
   updateHud();
   // Freeze all static materials for maximum FPS!
   scene.materials.forEach((m) => {
-    const keepDynamic = m === auroraMat || m === lRingMat || m.name.startsWith("seam_");
+    const keepDynamic = m === auroraMat || m === lRingMat || m === exterior.skyMat || m.name.startsWith("seam_") || m.name.startsWith("chevMat_") || m.name === "extBeaconDay";
     if (!keepDynamic && typeof m.freeze === "function") m.freeze();
   });
   scene.blockMaterialDirtyMechanism = true;
   document.addEventListener("click", () => { initAmbient(); setRoomAmbient("classification"); }, { once: true });
+
+  // Cinematic building intro controls
+  const introBar = document.getElementById("drone-intro-bar");
+  const introProgressBar = document.getElementById("intro-progress-bar");
+  const introVeil = document.getElementById("intro-transition-veil");
+  const introKicker = document.getElementById("intro-kicker");
+  const introTitle = document.getElementById("intro-title");
+  const introAltEl = document.getElementById("intro-alt-readout");
+  const introPosOut = new B.Vector3();
+  const introLookOut = new B.Vector3();
+  const INTERIOR_FOG_DENSITY = scene.fogDensity;
+  let lastIntroChapter = -1;
+  let lastIntroAlt = -1;
+
+  const INTRO_CHAPTERS = [
+    { u: 0.00, kicker: "SUNLIT RESEARCH CAMPUS",         title: 'BLACK<span class="bv-yellow">VAULT</span> HQ' },
+    { u: 0.28, kicker: "FIVE VERTICAL SECTORS",          title: '1F ATRIUM <span class="bv-yellow">→</span> 5F VAULT' },
+    { u: 0.56, kicker: "PANORAMA GLASS ELEVATOR",        title: 'EXPRESS ACCESS <span class="bv-yellow">EVERY</span> FLOOR' },
+    { u: 0.82, kicker: "SECTOR 01 · FLAGSHIP LOBBY",     title: 'ENTERING <span class="bv-yellow">BLACKVAULT</span>' },
+  ];
+
+  const startBuildingIntro = () => {
+    state.introActive = true;
+    state.introU = 0;
+    state.introElapsed = 0;
+    state.isPaused = false;
+    state.isLiftOpen = false;
+    lastIntroChapter = -1;
+    lastIntroAlt = -1;
+    document.getElementById("bv-lift-overlay")?.classList.add("hidden");
+    document.getElementById("pause-menu")?.classList.add("hidden");
+    document.body.classList.add("drone-active");
+    introBar?.classList.remove("hidden");
+    if (introProgressBar) introProgressBar.style.transform = "scaleX(0)";
+    if (introVeil) introVeil.style.opacity = "0";
+    syncFloorVisibility(0);
+    if (objectiveDiamond) objectiveDiamond.isVisible = false;
+    if (activeFloorPad) activeFloorPad.isVisible = false;
+    exterior.setEnabled(true);
+    applyFloorMood(0);
+    keyLight.position.set(42, 62, -40);
+    const s0 = sampleBuildingIntro(0, introPosOut, introLookOut);
+    camera.fov = s0.fov;
+    camera.position.copyFrom(introPosOut);
+    camera.setTarget(introLookOut);
+    camera.rotation.z = 0;
+  };
+
+  const finishBuildingIntro = (instant = false) => {
+    if (!state.introActive) return;
+    state.introActive = false;
+    state.introU = 1;
+    exterior.setEnabled(false);
+    syncFloorVisibility(state.currentFloor);
+    positionObjectiveDiamond();
+    applyFloorMood(state.currentFloor);
+    document.body.classList.remove("drone-active");
+    introBar?.classList.add("hidden");
+    if (introProgressBar) introProgressBar.style.transform = "scaleX(1)";
+    camera.fov = 0.94;
+    camera.rotation.z = 0;
+    camera.position.set(state.pos.x, state.pos.y + 3.05, state.pos.z - 5.2);
+    camera.setTarget(new B.Vector3(state.pos.x, state.pos.y + 1.58, state.pos.z));
+    if (playerRoot) playerRoot.setEnabled(true);
+    keyLight.position.set(state.pos.x + 12, state.pos.y + 24, state.pos.z - 10);
+    if (introVeil) {
+      if (instant) {
+        introVeil.style.opacity = "0";
+      } else {
+        introVeil.style.transition = "opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1)";
+        introVeil.style.opacity = "0";
+        setTimeout(() => { if (introVeil) introVeil.style.transition = ""; }, 360);
+      }
+    }
+  };
 
   // Defer Monaco IDE + WARDEN voice initialization off the critical boot path for instant entry!
   const warmBackground = () => {
@@ -2108,16 +2463,131 @@ function updateHud() {
   if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(warmBackground, { timeout: 1200 });
   else setTimeout(warmBackground, 180);
 
+  // ── 5-Floor Executive Lift Controls (Up & Down gated by stage clear) ──
+  const liftOverlay = document.getElementById("bv-lift-overlay");
+  const liftListEl = document.getElementById("bv-lift-list");
+  const liftTransitEl = document.getElementById("bv-lift-transit");
+  const liftTransitArrow = document.getElementById("bv-lt-arrow");
+  const liftTransitLabel = document.getElementById("bv-lt-label");
+
+  const playLiftChime = (goingUp) => {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC();
+      const notes = goingUp ? [440, 587.3, 659.2] : [587.3, 493.8, 392.0];
+      notes.forEach((hz, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine"; osc.frequency.value = hz;
+        const st = ctx.currentTime + i * 0.08;
+        g.gain.setValueAtTime(0.06, st);
+        g.gain.exponentialRampToValueAtTime(0.001, st + 0.22);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(st); osc.stop(st + 0.24);
+      });
+    } catch {}
+  };
+
+  const closeLiftPanel = () => {
+    state.isLiftOpen = false;
+    liftOverlay?.classList.add("hidden");
+  };
+
+  const travelToFloor = (targetFloor) => {
+    if (state.isLiftTraveling) return;
+    if (targetFloor === state.currentFloor) { closeLiftPanel(); return; }
+    if (targetFloor > state.maxUnlockedFloor) {
+      showQuickNotice(`Locked! Complete ${state.maxUnlockedFloor}F terminal challenge first to unlock ${targetFloor}F.`);
+      return;
+    }
+    const fromFloor = state.currentFloor;
+    const goingUp = targetFloor > fromFloor;
+    const steps = Math.abs(targetFloor - fromFloor);
+    const barEl = document.getElementById("bv-lt-bar");
+    closeLiftPanel();
+    state.isLiftTraveling = true;
+    playLiftChime(goingUp);
+    if (liftTransitArrow) liftTransitArrow.textContent = goingUp ? "▲" : "▼";
+    if (liftTransitLabel) liftTransitLabel.textContent = `${fromFloor}F → ${targetFloor}F`;
+    const streaksEl = document.getElementById("bv-lt-streaks");
+    if (streaksEl) streaksEl.classList.toggle("down", !goingUp);
+    if (barEl) barEl.style.transform = "scaleX(0.08)";
+    liftTransitEl?.classList.remove("hidden");
+    if (introVeil) {
+      introVeil.style.transition = "opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1)";
+      introVeil.style.opacity = "0.95";
+    }
+    // Smoothly tick through each passed floor with ping animation!
+    for (let s = 1; s <= steps; s++) {
+      const midF = fromFloor + (goingUp ? s : -s);
+      setTimeout(() => {
+        if (liftTransitLabel) liftTransitLabel.textContent = s === steps ? `${targetFloor}F · ARRIVED` : `${midF}F`;
+        if (barEl) barEl.style.transform = `scaleX(${(s / steps).toFixed(3)})`;
+      }, s * 170);
+    }
+    const swapMs = Math.max(260, steps * 170 + 80);
+    setTimeout(() => {
+      state.currentFloor = targetFloor;
+      const fY = FLOOR_Y(targetFloor);
+      state.pos.set(0, fY, 17.6);
+      state.velX = 0; state.velZ = 0; state.velY = 0; state.grounded = true;
+      state.yaw = Math.PI; state.prevYaw = Math.PI; state.camRoll = 0; state.pitch = 0.16;
+      if (playerRoot) { playerRoot.position.copyFrom(state.pos); playerRoot.rotation.y = Math.PI; }
+      camera.position.set(0, fY + 2.85, 22.0);
+      camera.setTarget(new B.Vector3(0, fY + 1.55, 16.0));
+      keyLight.position.set(12, fY + 24, 10);
+      syncFloorVisibility(targetFloor);
+      positionObjectiveDiamond();
+      applyFloorMood(targetFloor);
+      updateHud();
+      try { setRoomAmbient(ROOMS[targetFloor - 1].key); } catch {}
+      setTimeout(() => {
+        if (introVeil) introVeil.style.opacity = "0";
+        liftTransitEl?.classList.add("hidden");
+        if (barEl) barEl.style.transform = "scaleX(0)";
+        state.isLiftTraveling = false;
+        setTimeout(() => { if (introVeil) introVeil.style.transition = ""; }, 280);
+        const rm = ROOMS[targetFloor - 1];
+        showQuickNotice(`Arrived at ${rm.label}${state.cleared.includes(rm.key) ? " (Cleared)" : " — Solve terminal to unlock next floor!"}`, 3600);
+      }, 280);
+    }, swapMs);
+  };
+
+  const openLiftPanel = () => {
+    if (state.isLiftTraveling) return;
+    if (document.exitPointerLock) try { document.exitPointerLock(); } catch {}
+    state.isLiftOpen = true;
+    if (liftListEl) {
+      liftListEl.innerHTML = [5, 4, 3, 2, 1].map((fl) => {
+        const rm = ROOMS[fl - 1];
+        const solved = state.cleared.includes(rm.key);
+        const cur = fl === state.currentFloor;
+        const locked = fl > state.maxUnlockedFloor;
+        const badge = cur ? "HERE" : solved ? "OPEN" : locked ? "LOCKED" : "READY";
+        return `<button type="button" class="lift-floor-btn ${cur ? "active" : ""} ${solved ? "is-solved" : ""} ${locked ? "is-locked" : ""}" data-floor="${fl}">
+          <span class="lf-num">${rm.code}</span>
+          <span class="lf-info"><strong>${rm.label.split("—")[1].trim()}</strong><small>${locked ? `Complete ${state.maxUnlockedFloor}F first` : solved ? "Cleared · Ride anytime" : "Current challenge"}</small></span>
+          <span class="lf-badge">${badge}</span>
+        </button>`;
+      }).join("");
+      liftListEl.querySelectorAll(".lift-floor-btn").forEach((b) => {
+        b.addEventListener("click", () => travelToFloor(Number(b.dataset.floor)));
+      });
+    }
+    liftOverlay?.classList.remove("hidden");
+  };
+
   // Mouse orbit (drag works seamlessly everywhere)
   let dragging = false, lastX = 0, lastY = 0;
   canvas.addEventListener("pointerdown", (e) => {
-    if (state.isTerminalOpen || state.isPaused) return;
+    if (state.introActive || state.isLiftOpen || state.isLiftTraveling || state.isTerminalOpen || state.isPaused) return;
     dragging = true; lastX = e.clientX; lastY = e.clientY;
     try { const p = canvas.requestPointerLock?.(); if (p?.catch) p.catch(() => {}); } catch {}
   });
   window.addEventListener("pointerup", () => { dragging = false; });
   window.addEventListener("pointermove", (e) => {
-    if (state.isTerminalOpen || state.isPaused) return;
+    if (state.introActive || state.isLiftOpen || state.isLiftTraveling || state.isTerminalOpen || state.isPaused) return;
     if (document.pointerLockElement === canvas) {
       state.yaw += e.movementX * 0.0026;
       state.pitch = Math.max(-0.2, Math.min(0.8, state.pitch + e.movementY * 0.0022));
@@ -2128,11 +2598,14 @@ function updateHud() {
     }
   });
   canvas.addEventListener("wheel", (e) => {
-    if (state.isTerminalOpen || state.isPaused || state.cameraMode !== "third-person") return;
+    if (state.introActive || state.isLiftOpen || state.isLiftTraveling || state.isTerminalOpen || state.isPaused || state.cameraMode !== "third-person") return;
     state.camDist = Math.max(3.2, Math.min(7.8, state.camDist + e.deltaY * 0.0035));
   }, { passive: true });
 
   // UI listeners
+  document.getElementById("bv-lift-close")?.addEventListener("click", closeLiftPanel);
+  document.getElementById("drone-skip-btn")?.addEventListener("click", () => finishBuildingIntro(true));
+  document.getElementById("replay-drone-btn")?.addEventListener("click", startBuildingIntro);
   document.getElementById("terminal-close").addEventListener("click", closeTerminal);
   document.getElementById("submit-btn").addEventListener("click", () => submitCode(scene));
   document.getElementById("hint-toggle-btn").addEventListener("click", () => {
@@ -2199,6 +2672,8 @@ function updateHud() {
     let best = null, bestDist = 999;
     for (let i = 0; i < officeInteractables.length; i++) {
       const it = officeInteractables[i];
+      if (it.floor !== state.currentFloor) continue;
+      if ((it.kind === "intel_card" || it.kind === "floor_sys") && it.collected) continue;
       const dist = B.Vector3.Distance(state.pos, it.pos);
       if (dist < it.radius && dist < bestDist) { best = it; bestDist = dist; }
     }
@@ -2206,9 +2681,16 @@ function updateHud() {
   };
 
   window.addEventListener("keydown", (e) => {
-    if (e.code === "Escape") { if (state.isTerminalOpen) closeTerminal(); else if (state.isSeated) standUpFromSeat(); else togglePause(); return; }
+    if (state.introActive) {
+      if (state.introElapsed > 0.35 && (e.code === "Space" || e.code === "Enter" || e.code === "Escape")) {
+        e.preventDefault();
+        finishBuildingIntro(true);
+      }
+      return;
+    }
+    if (e.code === "Escape") { if (state.isTerminalOpen) closeTerminal(); else if (state.isLiftOpen) closeLiftPanel(); else if (state.isSeated) standUpFromSeat(); else togglePause(); return; }
     if (state.isTerminalOpen) { if ((e.ctrlKey || e.metaKey) && e.code === "Enter") { e.preventDefault(); submitCode(scene); } return; }
-    if (state.isPaused) return;
+    if (state.isLiftOpen || state.isLiftTraveling || state.isPaused) return;
     if (state.isSeated) {
       if (e.code === "KeyE" || e.code === "Space" || e.code === "KeyW" || e.code === "KeyS" || e.code === "KeyA" || e.code === "KeyD") {
         standUpFromSeat();
@@ -2228,9 +2710,17 @@ function updateHud() {
       state.jumpBufferTimer = 0.12;
     }
     if (e.code === "KeyE") {
-      const activeRoom = ROOMS[Math.min(state.activeIdx, ROOMS.length - 1)];
-      const d = doors[activeRoom?.key];
-      if (d && B.Vector3.Distance(state.pos, d.terminalPos) < 6.0) { openTerminal(d.key); return; }
+      const curRoom = ROOMS[state.currentFloor - 1];
+      const d = curRoom ? doors[curRoom.key] : null;
+      if (d && B.Vector3.Distance(state.pos, d.terminalPos) < 4.2) { openTerminal(d.key); return; }
+      const nearLift = Math.abs(state.pos.x) < 3.8 && state.pos.z > LIFT_Z - 3.6;
+      if (nearLift) {
+        if (d && !d.isOpen && state.currentFloor === 1) {
+          showQuickNotice(`Lift locked! Solve the 1F terminal beside the doors first.`);
+        }
+        openLiftPanel();
+        return;
+      }
       const item = getNearestOfficeInteractable();
       if (item) {
         if (item.kind === "seat") {
@@ -2248,12 +2738,72 @@ function updateHud() {
         } else if (item.kind === "log") {
           state.interactTimer = 1.0;
           showQuickNotice(item.note, 4800);
+        } else if (item.kind === "intel_clue") {
+          state.interactTimer = 1.0;
+          const set = state.intelByFloor[state.currentFloor];
+          if (set && !set.has("clue")) {
+            set.add("clue");
+            state.xp += 100;
+            const rm = ROOMS[state.currentFloor - 1];
+            if (rm) state.hintsUnlocked[rm.key] = true;
+            if (item.tokenMesh) item.tokenMesh.setEnabled(false);
+            if (item.beamMesh) item.beamMesh.setEnabled(false);
+            spawnUnlockSparks(scene, item.pos.add(new B.Vector3(0, 1.3, 0)), "#38BDF8");
+            spawnShockwave(scene, item.pos, "#38BDF8", 4.8, 0.55);
+            state.fovKick = 0.04;
+            showXpPop("+100 XP · HINT UNLOCKED", "#38BDF8");
+            playLiftChime(true);
+            updateHud();
+          }
+          showQuickNotice(`${item.note} (+100 XP · Hint unlocked in terminal!)`, 5200);
+        } else if (item.kind === "intel_card") {
+          if (item.collected) return;
+          item.collected = true;
+          state.interactTimer = 1.0;
+          const set = state.intelByFloor[state.currentFloor];
+          if (set) set.add("card");
+          state.xp += 250;
+          state.caffeineBoostTimer = Math.max(state.caffeineBoostTimer, 10.0);
+          if (item.tokenMesh) item.tokenMesh.setEnabled(false);
+          if (item.beamMesh) item.beamMesh.setEnabled(false);
+          spawnUnlockSparks(scene, item.pos.add(new B.Vector3(0, 1.3, 0)), "#FFD400");
+          spawnShockwave(scene, item.pos, "#FFD400", 5.8, 0.58);
+          state.fovKick = 0.06;
+          state.shakeTimer = 0.12;
+          showXpPop("+250 XP · KEYCARD", "#FFD400");
+          playLiftChime(true);
+          updateHud();
+          showQuickNotice(`Access Keycard collected! +250 XP & 10s sprint boost.`, 4200);
+        } else if (item.kind === "floor_sys") {
+          if (item.collected) { showQuickNotice(item.note, 3600); return; }
+          item.collected = true;
+          state.interactTimer = 1.1;
+          const bonus = state.currentFloor === 5 ? 250 : 150;
+          state.xp += bonus;
+          state.caffeineBoostTimer = Math.max(state.caffeineBoostTimer, 12.0);
+          if (item.tokenMesh) item.tokenMesh.setEnabled(false);
+          if (item.beamMesh) item.beamMesh.setEnabled(false);
+          spawnUnlockSparks(scene, item.pos.add(new B.Vector3(0, 1.3, 0)), ROOMS[state.currentFloor - 1]?.color || "#FFD400");
+          spawnShockwave(scene, item.pos, ROOMS[state.currentFloor - 1]?.color || "#FFD400", 7.2, 0.65);
+          state.fovKick = 0.07;
+          state.shakeTimer = 0.18;
+          showXpPop(`+${bonus} XP · OVERDRIVE`, ROOMS[state.currentFloor - 1]?.color || "#FFD400");
+          playLiftChime(true);
+          if (state.currentFloor === 2) {
+            customRoomAnims.forEach((ca) => { if (ca.floor === 2 && ca.kind === "fan") ca.speed *= 2.5; });
+          } else if (state.currentFloor === 4) {
+            scene.fogDensity = 0.0030;
+            scene.fogColor.set(0.055, 0.068, 0.088);
+          }
+          updateHud();
+          showQuickNotice(item.note, 4800);
         }
       }
     }
   });
   window.addEventListener("keyup", (e) => setMoveKey(e.code, false));
 
+  startBuildingIntro();
   scene.render();
   if (bootCtrl) bootCtrl.finish();
   else document.getElementById("boot-overlay")?.classList.add("boot-done");
@@ -2262,12 +2812,14 @@ function updateHud() {
   const beaconEl = document.getElementById("objective-beacon");
   const beaconDistEl = document.getElementById("objective-beacon-dist");
   const hudDistEl = document.getElementById("hud-distance");
+  const hudRoomEl = document.getElementById("hud-room-name");
   const mmArrow = document.getElementById("minimap-arrow");
   const mmLabel = document.getElementById("minimap-label");
   const promptEl = document.getElementById("interact-prompt");
   const crosshairEl = document.getElementById("crosshair");
+  const speedLinesEl = document.getElementById("bv-speed-lines");
   const fpsEl = document.getElementById("fps-readout");
-  let fpsTimer = 0, lastDist = "", lastDeg = -999, lastPrompt = false;
+  let fpsTimer = 0, lastDist = "", lastDeg = -999, lastPrompt = false, lastRoomName = "", lastSpeedAlpha = -1;
 
   const camTarget = new B.Vector3();
   const desiredCam = new B.Vector3();
@@ -2276,38 +2828,60 @@ function updateHud() {
   const identityMat = B.Matrix.Identity();
 
   scene.registerBeforeRender(() => {
-    const dt = Math.min(0.05, engine.getDeltaTime() * 0.001);
+    const dt = Math.min(0.033, Math.max(0.001, engine.getDeltaTime() * 0.001));
     const t = performance.now() * 0.001;
     auroraMat.setFloat("uTime", t);
 
-    // Distance-cull spinning props & espresso steam outside active sightline for maximum FPS
+    // Toggle espresso steam only on Floor 1 indoors
     if (espressoSteamPS) {
-      const inLobby = state.pos.z < 30;
-      if (inLobby && !espressoSteamPS.isStarted()) espressoSteamPS.start();
-      else if (!inLobby && espressoSteamPS.isStarted()) espressoSteamPS.stop();
+      const showSteam = !state.introActive && state.currentFloor === 1;
+      if (showSteam && !espressoSteamPS.isStarted()) espressoSteamPS.start();
+      else if (!showSteam && espressoSteamPS.isStarted()) espressoSteamPS.stop();
     }
     for (let i = 0; i < animSpinners.length; i++) {
       const s = animSpinners[i];
-      const sz = s.pivot.parent ? s.pivot.parent.position.z : s.pivot.position.z;
-      if (Math.abs(sz - state.pos.z) > 58) continue;
+      if (state.introActive || s.floor !== state.currentFloor) continue;
       if (s.isCluster) {
-        s.pivot.rotation.y += dt * 0.35;
-        s.pivot.position.y = s.baseY + Math.sin(t * 1.4) * 0.2;
+        s.pivot.rotation.y += dt * 0.68;
+        s.pivot.position.y = s.baseY + Math.sin(t * 1.9) * 0.28;
       } else if (s.isVault) {
-        s.oct.rotation.y += dt * 0.65; s.oct.rotation.x += dt * 0.32;
-        s.orb1.rotation.z += dt * 0.28; s.orb2.rotation.y -= dt * 0.45; s.orb3.rotation.x += dt * 0.6;
-        s.pivot.position.y = s.baseY + Math.sin(t * 1.2) * 0.22;
+        s.oct.rotation.y += dt * 1.15; s.oct.rotation.x += dt * 0.58;
+        s.orb1.rotation.z += dt * 0.55; s.orb2.rotation.y -= dt * 0.85; s.orb3.rotation.x += dt * 1.12;
+        s.pivot.position.y = s.baseY + Math.sin(t * 1.65) * 0.28;
       } else {
-        s.pivot.position.y = s.baseY + Math.sin(t * 1.8 + s.phase) * 0.08;
-        s.oct.rotation.y += dt * 0.85; s.orb1.rotation.z += dt * 0.65; s.orb2.rotation.x -= dt * 0.8;
+        s.pivot.position.y = s.baseY + Math.sin(t * 2.2 + s.phase) * 0.14;
+        s.oct.rotation.y += dt * 1.45; s.orb1.rotation.z += dt * 1.10; s.orb2.rotation.x -= dt * 1.35;
+      }
+    }
+    if (!state.introActive) {
+      updateRoomAnimations(customRoomAnims, state.currentFloor, t, dt);
+    }
+    // Expand & dispose active floor shockwave energy rings cleanly!
+    for (let i = activeShockwaves.length - 1; i >= 0; i--) {
+      const sw = activeShockwaves[i];
+      sw.life += dt;
+      const p = sw.life / sw.dur;
+      if (p >= 1) {
+        sw.mesh.dispose();
+        sw.mat.dispose();
+        activeShockwaves.splice(i, 1);
+      } else {
+        const easeOut = 1 - Math.pow(1 - p, 3);
+        const sc = 0.6 + easeOut * sw.maxScale;
+        sw.mesh.scaling.set(sc, 1, sc);
+        sw.mat.alpha = (1 - p) * 0.88;
       }
     }
     if (objectiveDiamond) {
-      objectiveDiamond.rotation.y += dt * 2.0;
-      objectiveDiamond.position.y = objectiveBaseY + Math.sin(t * 2.5) * 0.14;
+      const dDist = B.Vector3.Distance(state.pos, objectiveDiamond.position);
+      const nearFlare = dDist < 6.5 ? 2.1 : 1.0;
+      objectiveDiamond.rotation.y += dt * 2.6 * nearFlare;
+      objectiveDiamond.position.y = objectiveBaseY + Math.sin(t * 3.4) * 0.18;
+      const ds = (dDist < 6.5 ? 1.24 : 1.0) + Math.sin(t * 4.5) * 0.08;
+      objectiveDiamond.scaling.setAll(ds);
     }
     if (activeFloorPad) {
-      const pulse = 1 + Math.sin(t * 2.8) * 0.06;
+      const pulse = 1 + Math.sin(t * 3.8) * 0.10;
       activeFloorPad.scaling.set(pulse, 1, pulse);
     }
 
@@ -2322,7 +2896,44 @@ function updateHud() {
       }
     }
 
-    if (!state.isPaused && !state.isTerminalOpen && playerRoot) {
+    if (state.introActive) {
+      state.introElapsed += dt;
+      state.introU += dt / state.introDuration;
+      exterior.update(t, dt);
+      if (introProgressBar) {
+        introProgressBar.style.transform = `scaleX(${Math.min(1, state.introU).toFixed(4)})`;
+      }
+      // Cross-fade chapter lower-thirds cleanly
+      let chIdx = 0;
+      for (let ci = 0; ci < INTRO_CHAPTERS.length; ci++) {
+        if (state.introU >= INTRO_CHAPTERS[ci].u) chIdx = ci;
+      }
+      if (chIdx !== lastIntroChapter) {
+        lastIntroChapter = chIdx;
+        const ch = INTRO_CHAPTERS[chIdx];
+        if (introKicker) introKicker.textContent = ch.kicker;
+        if (introTitle) introTitle.innerHTML = ch.title;
+      }
+      if (introVeil) {
+        const fade = state.introU > 0.90 ? Math.min(1, (state.introU - 0.90) / 0.10) : 0;
+        introVeil.style.opacity = fade.toFixed(3);
+      }
+      if (state.introU >= 1.0) {
+        finishBuildingIntro(false);
+      } else {
+        const shot = sampleBuildingIntro(state.introU, introPosOut, introLookOut);
+        camera.position.copyFrom(introPosOut);
+        camera.setTarget(introLookOut);
+        camera.fov = shot.fov;
+        camera.rotation.z = shot.bank;
+        const altM = Math.max(3, Math.round(introPosOut.y));
+        if (introAltEl && altM !== lastIntroAlt) {
+          lastIntroAlt = altM;
+          introAltEl.textContent = `ALT ${String(altM).padStart(2, "0")}m`;
+        }
+      }
+    } else if (!state.isPaused && !state.isTerminalOpen && !state.isLiftOpen && !state.isLiftTraveling && playerRoot) {
+      const curFloorY = FLOOR_Y(state.currentFloor);
       if (state.caffeineBoostTimer > 0) state.caffeineBoostTimer = Math.max(0, state.caffeineBoostTimer - dt);
       if (state.landTimer > 0) state.landTimer = Math.max(0, state.landTimer - dt);
       if (state.interactTimer > 0) state.interactTimer = Math.max(0, state.interactTimer - dt);
@@ -2335,6 +2946,7 @@ function updateHud() {
         state.jumpBufferTimer = Math.max(0, state.jumpBufferTimer - dt);
         if (!state.isSeated && state.coyoteTimer > 0) {
           state.velY = 8.4; state.grounded = false; state.coyoteTimer = 0; state.jumpBufferTimer = 0;
+          spawnFootDust(scene, new B.Vector3(state.pos.x, curFloorY, state.pos.z), 8);
         }
       }
 
@@ -2379,34 +2991,40 @@ function updateHud() {
 
           walkStepTimer += dt * (curSpeed > 8.0 ? 3.2 : curSpeed > 5.0 ? 2.4 : 1.9);
           if (walkStepTimer >= 1 && state.grounded) { walkStepTimer = 0; playFootstepSFX(curSpeed > 8.0); }
-          // Subtle footstep sprint dust puffs for tactile AAA feel
-          if (curSpeed > 8.6 && state.grounded) {
+          // Energetic sprint dust + golden boost trail bursts for crisp AAA momentum!
+          if ((curSpeed > 8.2 || state.caffeineBoostTimer > 0) && curSpeed > 4.5 && state.grounded) {
             dustBurstTimer -= dt;
-            if (dustBurstTimer <= 0) { dustBurstTimer = 0.24; spawnFootDust(scene, state.pos, 6); }
+            if (dustBurstTimer <= 0) {
+              dustBurstTimer = state.caffeineBoostTimer > 0 ? 0.10 : 0.18;
+              spawnFootDust(scene, state.pos, state.caffeineBoostTimer > 0 ? 10 : 6);
+            }
           }
         } else {
           state.velX = 0; state.velZ = 0; walkStepTimer = 0;
         }
 
-        // Gravity & 3-stage Jump -> Fall -> Land
+        // Gravity & 3-stage Jump -> Fall -> Land relative to active floor elevation
         if (!state.grounded) {
           state.velY -= 22 * dt;
           state.pos.y += state.velY * dt;
-          if (state.pos.y <= 0) {
-            state.pos.y = 0; state.velY = 0; state.grounded = true;
+          if (state.pos.y <= curFloorY) {
+            state.pos.y = curFloorY; state.velY = 0; state.grounded = true;
             state.landTimer = 0.22;
+            state.landingDipVel = -1.75;
+            state.shakeTimer = 0.14;
             playFootstepSFX(true);
-            spawnFootDust(scene, state.pos, 14);
+            spawnFootDust(scene, new B.Vector3(state.pos.x, curFloorY, state.pos.z), 14);
             if (landingRing) {
-              landingRing.position.set(state.pos.x, 0.025, state.pos.z);
+              landingRing.position.set(state.pos.x, curFloorY + 0.025, state.pos.z);
               landingRingLife = 1.0;
             }
           }
         }
 
         playerRoot.position.copyFrom(state.pos);
-        // Keep tight 36m shadow frustum centered around player for razor-sharp shadows in every wing!
-        keyLight.position.set(state.pos.x + 12, 24, state.pos.z - 10);
+        // Keep tight 36m shadow frustum + player rim fill centered on active floor!
+        keyLight.position.set(state.pos.x + 12, curFloorY + 24, state.pos.z - 10);
+        playerFill.position.set(state.pos.x - Math.sin(state.yaw) * 1.4, state.pos.y + 2.35, state.pos.z - Math.cos(state.yaw) * 1.4);
 
         let targetAnim = "idle";
         if (state.victoryTimer > 0) { state.victoryTimer -= dt; targetAnim = "victory"; }
@@ -2421,8 +3039,8 @@ function updateHud() {
       }
 
       if (contactShadow) {
-        contactShadow.position.set(state.pos.x, 0.018, state.pos.z);
-        const sScale = Math.max(0.45, 1 - state.pos.y * 0.18);
+        contactShadow.position.set(state.pos.x, curFloorY + 0.018, state.pos.z);
+        const sScale = Math.max(0.45, 1 - (state.pos.y - curFloorY) * 0.18);
         contactShadow.scaling.set(sScale, sScale, 1);
       }
       if (landingRing && landingRingLife > 0) {
@@ -2432,31 +3050,57 @@ function updateHud() {
         landingRing.material.alpha = landingRingLife * 0.48;
       }
 
-      // Dynamic FOV feel
-      const targetFov = curSpeed > 8.6 && state.grounded ? 1.05 : 0.94;
-      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-7 * dt));
+      if (state.shakeTimer > 0) state.shakeTimer = Math.max(0, state.shakeTimer - dt);
+      if (state.fovKick > 0) state.fovKick = Math.max(0, state.fovKick - dt * 0.22);
+      const shakeY = state.shakeTimer > 0 ? Math.sin(t * 72) * state.shakeTimer * 0.42 : 0;
+
+      // Dynamic radial speed-lines when sprinting or boosted!
+      if (speedLinesEl) {
+        const sAlpha = curSpeed > 8.4 ? Math.min(0.85, (curSpeed - 8.4) / 3.4) : 0;
+        const rounded = Math.round(sAlpha * 20) / 20;
+        if (rounded !== lastSpeedAlpha) {
+          lastSpeedAlpha = rounded;
+          speedLinesEl.style.opacity = String(rounded);
+        }
+      }
+
+      // Dynamic FOV feel + silky landing spring dip + subtle turning micro-roll
+      const springK = 140, dampK = 16;
+      state.landingDipVel += (-state.landingDip * springK - state.landingDipVel * dampK) * dt;
+      state.landingDip += state.landingDipVel * dt;
+      const yawVel = Math.max(-4, Math.min(4, (state.yaw - state.prevYaw) / dt));
+      state.prevYaw = state.yaw;
+      const targetRoll = !state.isSeated ? Math.max(-0.028, Math.min(0.028, -yawVel * 0.009)) : 0;
+      state.camRoll += (targetRoll - state.camRoll) * (1 - Math.exp(-10 * dt));
+
+      const targetFov = (curSpeed > 8.6 && state.grounded ? 1.07 : 0.94) + state.fovKick;
+      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-8 * dt));
 
       // Smooth camera follow (zero per-frame Vector3 allocations!)
       if (state.doorFocusTimer > 0 && state.doorFocusTarget) {
         state.doorFocusTimer -= dt;
-        desiredCam.set(0, 2.5, state.doorFocusTarget.z - 8.2);
+        desiredCam.set(0, curFloorY + 2.5, state.doorFocusTarget.z - 8.2);
         B.Vector3.LerpToRef(camera.position, desiredCam, 1 - Math.exp(-5 * dt), camera.position);
         camera.setTarget(state.doorFocusTarget);
+        camera.rotation.z = 0;
       } else if (state.cameraMode === "third-person") {
         playerRoot.setEnabled(true);
         const dist = state.isSeated ? 3.2 : state.camDist;
-        const bob = !state.isSeated && curSpeed > 0.6 && state.grounded ? Math.sin(t * (curSpeed > 7.8 ? 11.5 : 7.5)) * (curSpeed > 7.8 ? 0.05 : 0.025) : Math.sin(t * 1.4) * 0.01;
+        const bob = !state.isSeated && curSpeed > 0.6 && state.grounded ? Math.sin(t * (curSpeed > 7.8 ? 11.5 : 7.5)) * (curSpeed > 7.8 ? 0.055 : 0.028) : Math.sin(t * 1.4) * 0.012;
+        const curLiftDoor = doors[ROOMS[state.currentFloor - 1]?.key];
+        const maxCamZ = (curLiftDoor && !curLiftDoor.isOpen) ? LIFT_Z - 0.85 : TOWER_Z1 - 1.15;
         desiredCam.set(
           Math.max(-12.6, Math.min(12.6, state.pos.x - Math.sin(state.yaw) * dist)),
-          state.pos.y + (state.isSeated ? 1.85 : 2.25) + bob + Math.sin(state.pitch) * 1.9,
-          Math.max(TOWER_Z0 + 1.45, Math.min(TOWER_Z1 - 1, state.pos.z - Math.cos(state.yaw) * dist))
+          state.pos.y + (state.isSeated ? 1.85 : 2.25) + bob + state.landingDip + shakeY + Math.sin(state.pitch) * 1.9,
+          Math.max(TOWER_Z0 + 1.45, Math.min(maxCamZ, state.pos.z - Math.cos(state.yaw) * dist))
         );
-        B.Vector3.LerpToRef(camera.position, desiredCam, 1 - Math.exp(-12 * dt), camera.position);
-        camTarget.set(state.pos.x, state.pos.y + (state.isSeated ? 1.15 : 1.58), state.pos.z);
+        B.Vector3.LerpToRef(camera.position, desiredCam, 1 - Math.exp(-10 * dt), camera.position);
+        camTarget.set(state.pos.x, state.pos.y + (state.isSeated ? 1.15 : 1.58) + state.landingDip * 0.45 + shakeY * 0.5, state.pos.z);
         camera.setTarget(camTarget);
+        camera.rotation.z = state.camRoll;
       } else {
         playerRoot.setEnabled(false);
-        const eyeY = state.isSeated ? 1.18 : 1.65;
+        const eyeY = (state.isSeated ? 1.18 : 1.65) + state.landingDip * 0.65;
         camera.position.set(state.pos.x, state.pos.y + eyeY, state.pos.z);
         camTarget.set(
           state.pos.x + Math.sin(state.yaw),
@@ -2464,31 +3108,42 @@ function updateHud() {
           state.pos.z + Math.cos(state.yaw)
         );
         camera.setTarget(camTarget);
+        camera.rotation.z = state.camRoll * 0.6;
       }
     } else if (state.isTerminalOpen) {
+      if (speedLinesEl && lastSpeedAlpha !== 0) { lastSpeedAlpha = 0; speedLinesEl.style.opacity = "0"; }
       updateSukunaAnimations(dt, "sit", 0);
     } else {
+      if (speedLinesEl && lastSpeedAlpha !== 0) { lastSpeedAlpha = 0; speedLinesEl.style.opacity = "0"; }
       updateSukunaAnimations(dt, "idle", 0);
     }
 
-    // Dirty-checked HUD telemetry + dynamic office interaction prompts
-    const activeRoom = ROOMS[Math.min(state.activeIdx, ROOMS.length - 1)];
-    const d = doors[activeRoom?.key];
-    if (d && !state.isTerminalOpen) {
-      const dx = d.terminalPos.x - state.pos.x, dz = d.terminalPos.z - state.pos.z;
+    // Dirty-checked HUD telemetry + dynamic floor/lift interaction prompts
+    const curRoom = ROOMS[state.currentFloor - 1] || ROOMS[0];
+    const d = doors[curRoom?.key];
+    if (d && !state.isTerminalOpen && !state.introActive && !state.isLiftOpen && !state.isLiftTraveling) {
+      const targetX = d.isOpen ? 0 : d.terminalPos.x;
+      const targetZ = d.isOpen ? LIFT_Z : d.terminalPos.z;
+      const dx = targetX - state.pos.x, dz = targetZ - state.pos.z;
       const distStr = `${Math.round(Math.hypot(dx, dz))}m`;
       if (hudDistEl && distStr !== lastDist) { lastDist = distStr; hudDistEl.textContent = distStr; }
-      if (mmLabel && mmLabel.textContent !== activeRoom.short) mmLabel.textContent = activeRoom.short;
+      const rName = getRoomLabelAt(state.currentFloor, state.pos.x, state.pos.z);
+      if (hudRoomEl && rName !== lastRoomName) { lastRoomName = rName; hudRoomEl.textContent = rName; }
+      if (mmLabel && mmLabel.textContent !== curRoom.short) mmLabel.textContent = curRoom.short;
       const deg = Math.round(((Math.atan2(dx, dz) - state.yaw) * 180) / Math.PI);
       if (mmArrow && deg !== lastDeg) { lastDeg = deg; mmArrow.style.transform = `rotate(${deg}deg)`; }
 
-      const nearTerm = Math.hypot(dx, dz) < 6;
-      const officeItem = !state.isSeated && !nearTerm ? getNearestOfficeInteractable() : null;
-      const promptKey = state.isSeated ? "stand" : nearTerm ? `term:${activeRoom.key}` : officeItem ? officeItem.id : "";
-      const promptLabel = state.isSeated ? "Stand up" : nearTerm ? `Access ${activeRoom.key} terminal` : officeItem ? officeItem.label : "";
+      const nearTerm = B.Vector3.Distance(state.pos, d.terminalPos) < 4.2;
+      const nearLift = Math.abs(state.pos.x) < 3.8 && state.pos.z > LIFT_Z - 3.6;
+      const officeItem = !state.isSeated && !nearTerm && !nearLift ? getNearestOfficeInteractable() : null;
+      const promptKey = state.isSeated ? "stand" : nearTerm ? `term:${curRoom.key}` : nearLift ? `lift:${d.isOpen ? 1 : 0}` : officeItem ? officeItem.id : "";
+      const promptLabel = state.isSeated ? "Stand up"
+        : nearTerm ? `Access ${curRoom.code} terminal${d.isOpen ? " (Solved)" : ""}`
+        : nearLift ? (d.isOpen ? "Use Executive Lift (1F–5F)" : (state.currentFloor === 1 ? "Lift Locked — Clear 1F Terminal First" : "Open Lift (Lower Floors Available)"))
+        : officeItem ? officeItem.label : "";
 
       if (crosshairEl) {
-        const showReticle = state.cameraMode === "first-person" || nearTerm || !!officeItem;
+        const showReticle = state.cameraMode === "first-person" || nearTerm || nearLift || !!officeItem;
         crosshairEl.style.opacity = showReticle ? "" : "0";
       }
       if (promptKey !== lastPromptKey) {
@@ -2496,16 +3151,17 @@ function updateHud() {
         if (promptKey) {
           promptEl.innerHTML = `<kbd>E</kbd><span>${promptLabel}</span>`;
           promptEl.classList.remove("hidden", "is-locked", "is-warning");
-          crosshairEl?.classList.toggle("targeting", nearTerm || !!officeItem);
-          if (nearTerm) beaconEl?.classList.add("hidden");
+          if (nearLift && !d.isOpen && state.currentFloor === 1) promptEl.classList.add("is-locked");
+          crosshairEl?.classList.toggle("targeting", nearTerm || nearLift || !!officeItem);
+          if (nearTerm || (d.isOpen && nearLift)) beaconEl?.classList.add("hidden");
         } else {
           promptEl?.classList.add("hidden");
           crosshairEl?.classList.remove("targeting");
         }
       }
-      if (!nearTerm && beaconEl) {
+      if (!nearTerm && !(d.isOpen && nearLift) && beaconEl) {
         const vp = camera.viewport.toGlobal(engine.getRenderWidth(), engine.getRenderHeight());
-        beaconWorld.set(d.terminalPos.x, 3.1, d.terminalPos.z);
+        beaconWorld.set(targetX, d.floorY + 3.1, targetZ);
         B.Vector3.ProjectToRef(beaconWorld, identityMat, scene.getTransformMatrix(), vp, projPos);
         if (projPos.z >= 0 && projPos.z <= 1) {
           const sx = Math.max(48, Math.min(window.innerWidth - 48, (projPos.x / engine.getRenderWidth()) * window.innerWidth));

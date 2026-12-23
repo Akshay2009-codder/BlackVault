@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import { BLDG_X0, BLDG_X1, BLDG_Z0, BLDG_Z1, FLOOR_COUNT, FLOOR_H, ROOF_Y } from "./floorPlan.js";
-import { makeSignMaterial } from "./materials.js";
+import { makeSignMaterial, mergeStaticGroupByMaterial } from "./materials.js";
 
 const BLDG_W = BLDG_X1 - BLDG_X0; // 52m
 const BLDG_D = BLDG_Z1 - BLDG_Z0; // 38m
@@ -205,6 +205,7 @@ export function buildBuildingExterior(scene, mats) {
     bcn.position.set(ax, ROOF_Y + 5.75, az); grp.add(bcn);
   });
 
+  mergeStaticGroupByMaterial(grp);
   scene.add(grp);
   return grp;
 }
@@ -317,6 +318,7 @@ export function buildCampusSurroundings(scene, mats) {
     for (let wy = 5; wy < nh - 3; wy += 5) addBox(grp, nw + 0.16, 1.4, nd + 0.16, nx, wy, nz, mats.extGlass);
   });
 
+  mergeStaticGroupByMaterial(grp);
   scene.add(grp);
   return grp;
 }

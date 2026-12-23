@@ -5,6 +5,74 @@
 // Selective Details: Dark Red (#7A1E24) & Subtle Yellow (#E5B82A)
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+
+/**
+ * Merges static meshes inside `root` sharing the exact same material into 1 draw call per material.
+ * Preserves world-local transforms relative to `root`, shadow flags, and leaves `skipSet` objects untouched.
+ */
+export function mergeStaticGroupByMaterial(root, skipSet = new Set()) {
+  root.updateMatrixWorld(true);
+  const invRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const buckets = new Map();
+  const toRemove = [];
+
+  root.traverse((obj) => {
+    if (!obj.isMesh || !obj.geometry || !obj.material || Array.isArray(obj.material)) return;
+    if (skipSet.has(obj)) return;
+    // Skip anything whose ancestor is inside skipSet (e.g. door handles attached to moving leaves)
+    let p = obj.parent;
+    while (p && p !== root) {
+      if (skipSet.has(p)) return;
+      p = p.parent;
+    }
+    if (obj.material.isShaderMaterial) return;
+    const g = obj.geometry;
+    if (!g.attributes.position || !g.attributes.normal || !g.attributes.uv) return;
+
+    const key = `${obj.material.uuid}|${obj.castShadow ? 1 : 0}|${obj.receiveShadow ? 1 : 0}`;
+    let entry = buckets.get(key);
+    if (!entry) {
+      entry = { mat: obj.material, cast: obj.castShadow, recv: obj.receiveShadow, geos: [], meshes: [] };
+      buckets.set(key, entry);
+    }
+
+    const cloned = g.index ? g.toNonIndexed() : g.clone();
+    // Strip extra attributes (tangent/color/etc.) so mergeGeometries never fails on mismatch
+    for (const attrName of Object.keys(cloned.attributes)) {
+      if (attrName !== "position" && attrName !== "normal" && attrName !== "uv") {
+        cloned.deleteAttribute(attrName);
+      }
+    }
+    const relMat = new THREE.Matrix4().multiplyMatrices(invRoot, obj.matrixWorld);
+    cloned.applyMatrix4(relMat);
+    entry.geos.push(cloned);
+    entry.meshes.push(obj);
+  });
+
+  buckets.forEach((entry) => {
+    if (entry.geos.length < 2) {
+      entry.geos.forEach((g) => g.dispose());
+      return;
+    }
+    const merged = mergeGeometries(entry.geos, false);
+    entry.geos.forEach((g) => g.dispose());
+    if (!merged) return;
+
+    const mesh = new THREE.Mesh(merged, entry.mat);
+    mesh.castShadow = entry.cast;
+    mesh.receiveShadow = entry.recv;
+    mesh.matrixAutoUpdate = false;
+    mesh.updateMatrix();
+    root.add(mesh);
+    entry.meshes.forEach((m) => toRemove.push(m));
+  });
+
+  toRemove.forEach((m) => {
+    if (m.parent) m.parent.remove(m);
+    if (m.geometry) m.geometry.dispose();
+  });
+}
 
 function makeCanvas(w, h) {
   const c = document.createElement("canvas");
@@ -12,101 +80,101 @@ function makeCanvas(w, h) {
   return { c, ctx: c.getContext("2d") };
 }
 
-function finalizeTex(canvas, rx = 1, ry = 1, srgb = true) {
+function finalizeTex(canvas, rx = 1, ry = 1, srgb = true, aniso = 2) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(rx, ry);
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = aniso;
   return tex;
 }
 
 function makeConcreteMaps(baseHex = "#24262E", rx = 3, ry = 2) {
-  const { c, ctx } = makeCanvas(512, 512);
+  const { c, ctx } = makeCanvas(256, 256);
   ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 4200; i++) {
-    const x = Math.random() * 512, y = Math.random() * 512;
+  ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 650; i++) {
+    const x = Math.random() * 256, y = Math.random() * 256;
     ctx.fillStyle = Math.random() > 0.5 ? "rgba(255,255,255,0.04)" : "rgba(0,0,0,0.08)";
     ctx.fillRect(x, y, 2, 2);
   }
-  ctx.strokeStyle = "rgba(10,11,14,0.52)"; ctx.lineWidth = 3;
-  for (let y = 0; y <= 512; y += 128) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke(); }
-  for (let x = 0; x <= 512; x += 256) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke(); }
+  ctx.strokeStyle = "rgba(10,11,14,0.52)"; ctx.lineWidth = 2;
+  for (let y = 0; y <= 256; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke(); }
+  for (let x = 0; x <= 256; x += 128) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke(); }
   ctx.fillStyle = "rgba(8,9,12,0.55)";
-  for (let y = 64; y < 512; y += 128) {
-    [26, 230, 282, 486].forEach((x) => { ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill(); });
+  for (let y = 32; y < 256; y += 64) {
+    [13, 115, 141, 243].forEach((x) => { ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill(); });
   }
-  const b = makeCanvas(256, 256);
-  b.ctx.fillStyle = "#888"; b.ctx.fillRect(0, 0, 256, 256);
-  b.ctx.strokeStyle = "#333"; b.ctx.lineWidth = 3;
-  for (let y = 0; y <= 256; y += 64) { b.ctx.beginPath(); b.ctx.moveTo(0, y); b.ctx.lineTo(256, y); b.ctx.stroke(); }
-  for (let x = 0; x <= 256; x += 128) { b.ctx.beginPath(); b.ctx.moveTo(x, 0); b.ctx.lineTo(x, 256); b.ctx.stroke(); }
-  return { map: finalizeTex(c, rx, ry, true), bumpMap: finalizeTex(b.c, rx, ry, false) };
+  const b = makeCanvas(128, 128);
+  b.ctx.fillStyle = "#888"; b.ctx.fillRect(0, 0, 128, 128);
+  b.ctx.strokeStyle = "#333"; b.ctx.lineWidth = 2;
+  for (let y = 0; y <= 128; y += 32) { b.ctx.beginPath(); b.ctx.moveTo(0, y); b.ctx.lineTo(128, y); b.ctx.stroke(); }
+  for (let x = 0; x <= 128; x += 64) { b.ctx.beginPath(); b.ctx.moveTo(x, 0); b.ctx.lineTo(x, 128); b.ctx.stroke(); }
+  return { map: finalizeTex(c, rx, ry, true, 2), bumpMap: finalizeTex(b.c, rx, ry, false, 1) };
 }
 
 function makeFloorTileMap(baseHex, groutHex, rx = 8, ry = 6) {
-  const { c, ctx } = makeCanvas(512, 512);
-  ctx.fillStyle = baseHex; ctx.fillRect(0, 0, 512, 512);
+  const { c, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = baseHex; ctx.fillRect(0, 0, 256, 256);
   for (let r = 0; r < 4; r++) {
     for (let col = 0; col < 4; col++) {
       const s = Math.round((Math.random() - 0.5) * 14);
       ctx.fillStyle = s > 0 ? `rgba(255,255,255,${s / 240})` : `rgba(0,0,0,${-s / 220})`;
-      ctx.fillRect(col * 128 + 3, r * 128 + 3, 122, 122);
+      ctx.fillRect(col * 64 + 2, r * 64 + 2, 60, 60);
     }
   }
-  ctx.strokeStyle = groutHex; ctx.lineWidth = 4;
-  for (let i = 0; i <= 512; i += 128) {
-    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+  ctx.strokeStyle = groutHex; ctx.lineWidth = 2;
+  for (let i = 0; i <= 256; i += 64) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 256); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(256, i); ctx.stroke();
   }
-  return finalizeTex(c, rx, ry, true);
+  return finalizeTex(c, rx, ry, true, 4);
 }
 
 function makeWoodMap(rx = 2, ry = 1) {
-  const { c, ctx } = makeCanvas(512, 256);
-  ctx.fillStyle = "#5B3924"; ctx.fillRect(0, 0, 512, 256);
-  for (let y = 0; y < 256; y += 2) {
-    const d = Math.sin(y * 0.14) * 11 + (Math.random() - 0.5) * 6;
+  const { c, ctx } = makeCanvas(256, 128);
+  ctx.fillStyle = "#5B3924"; ctx.fillRect(0, 0, 256, 128);
+  for (let y = 0; y < 128; y += 2) {
+    const d = Math.sin(y * 0.24) * 11 + (Math.random() - 0.5) * 6;
     ctx.fillStyle = `rgb(${91 + d | 0},${57 + d * 0.7 | 0},${36 + d * 0.5 | 0})`;
-    ctx.fillRect(0, y, 512, 2);
+    ctx.fillRect(0, y, 256, 2);
   }
-  return finalizeTex(c, rx, ry, true);
+  return finalizeTex(c, rx, ry, true, 2);
 }
 
 function makeAsphaltMap(rx = 14, ry = 14) {
-  const { c, ctx } = makeCanvas(512, 512);
-  ctx.fillStyle = "#31353D"; ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 9500; i++) {
-    const v = 34 + Math.floor(Math.random() * 44);
+  const { c, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#31353D"; ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 1400; i++) {
+    const v = 36 + Math.floor(Math.random() * 40);
     ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-    ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
+    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 2);
   }
-  return finalizeTex(c, rx, ry, true);
+  return finalizeTex(c, rx, ry, true, 2);
 }
 
 function makeGrassMap(rx = 20, ry = 20) {
-  const { c, ctx } = makeCanvas(256, 256);
-  ctx.fillStyle = "#486E3B"; ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 4200; i++) {
+  const { c, ctx } = makeCanvas(128, 128);
+  ctx.fillStyle = "#486E3B"; ctx.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 800; i++) {
     ctx.fillStyle = Math.random() > 0.45 ? "rgba(102,146,72,0.40)" : "rgba(38,66,34,0.38)";
-    ctx.fillRect(Math.random() * 256, Math.random() * 256, 2, 3);
+    ctx.fillRect(Math.random() * 128, Math.random() * 128, 2, 3);
   }
-  return finalizeTex(c, rx, ry, true);
+  return finalizeTex(c, rx, ry, true, 2);
 }
 
 function makePaverMap(rx = 14, ry = 12) {
-  const { c, ctx } = makeCanvas(512, 512);
-  ctx.fillStyle = "#9E9B94"; ctx.fillRect(0, 0, 512, 512);
+  const { c, ctx } = makeCanvas(256, 256);
+  ctx.fillStyle = "#9E9B94"; ctx.fillRect(0, 0, 256, 256);
   for (let r = 0; r < 8; r++) {
-    const off = (r % 2) * 32;
-    for (let x = -32; x < 512; x += 64) {
+    const off = (r % 2) * 16;
+    for (let x = -16; x < 256; x += 32) {
       const s = Math.round((Math.random() - 0.5) * 16);
       ctx.fillStyle = `rgb(${164 + s},${161 + s},${154 + s})`;
-      ctx.fillRect(x + off + 2, r * 64 + 2, 60, 60);
+      ctx.fillRect(x + off + 1, r * 32 + 1, 30, 30);
     }
   }
-  return finalizeTex(c, rx, ry, true);
+  return finalizeTex(c, rx, ry, true, 2);
 }
 
 function makeRackMap(accent = "#D4A84F") {
@@ -224,6 +292,8 @@ export function makeMonitorScreenMaterial(label = "KESTREL // OS", accent = "#D4
 export function createHQMaterials() {
   const blackConc = makeConcreteMaps("#22242C", 3, 2);
   const darkAcp = makeConcreteMaps("#14151A", 2, 1);
+  const rackGoldTex = makeRackMap("#D4A84F");
+  const rackPinkTex = makeRackMap("#B03060");
 
   return {
     // Primary: Matte Black & Charcoal
@@ -246,12 +316,12 @@ export function createHQMaterials() {
     darkRed: new THREE.MeshStandardMaterial({ color: 0x731c22, roughness: 0.54, metalness: 0.22 }),
     yellowAccent: new THREE.MeshStandardMaterial({ color: 0xe5b82a, roughness: 0.50, metalness: 0.14 }),
     bvYellow: new THREE.MeshStandardMaterial({ color: 0xffd400, emissive: 0xffd400, emissiveIntensity: 0.85, roughness: 0.25 }),
-    // Glass
-    extGlass: new THREE.MeshPhysicalMaterial({
-      color: 0x243444, metalness: 0.18, roughness: 0.08, transparent: true, opacity: 0.44, reflectivity: 0.9, side: THREE.DoubleSide,
+    // Glass (StandardMaterial instead of heavy PhysicalMaterial -> 3x faster fragment shader!)
+    extGlass: new THREE.MeshStandardMaterial({
+      color: 0x243444, metalness: 0.42, roughness: 0.08, transparent: true, opacity: 0.46, side: THREE.DoubleSide, depthWrite: false,
     }),
-    intGlass: new THREE.MeshPhysicalMaterial({
-      color: 0x9ec0d4, metalness: 0.10, roughness: 0.06, transparent: true, opacity: 0.22, side: THREE.DoubleSide,
+    intGlass: new THREE.MeshStandardMaterial({
+      color: 0x9ec0d4, metalness: 0.25, roughness: 0.08, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false,
     }),
     // Interiors
     stoneFloor: new THREE.MeshStandardMaterial({ map: makeFloorTileMap("#3E4753", "#1A2029", 8, 6), roughness: 0.36, metalness: 0.22 }),
@@ -276,7 +346,7 @@ export function createHQMaterials() {
     paver: new THREE.MeshStandardMaterial({ map: makePaverMap(14, 12), roughness: 0.86 }),
     limestone: new THREE.MeshStandardMaterial({ color: 0xc8c0b1, roughness: 0.86 }),
     roadWhite: new THREE.MeshStandardMaterial({ color: 0xeceee8, roughness: 0.85 }),
-    waterPool: new THREE.MeshPhysicalMaterial({ color: 0x103648, roughness: 0.06, metalness: 0.78, transparent: true, opacity: 0.92 }),
+    waterPool: new THREE.MeshStandardMaterial({ color: 0x103648, roughness: 0.06, metalness: 0.80, transparent: true, opacity: 0.92 }),
     bark: new THREE.MeshStandardMaterial({ color: 0x564130, roughness: 0.94 }),
     leafDark: new THREE.MeshStandardMaterial({ color: 0x24523a, roughness: 0.78 }),
     leafMid: new THREE.MeshStandardMaterial({ color: 0x357652, roughness: 0.74 }),
@@ -284,8 +354,8 @@ export function createHQMaterials() {
     rubber: new THREE.MeshStandardMaterial({ color: 0x16171c, roughness: 0.94 }),
     solar: new THREE.MeshStandardMaterial({ map: makeSolarMap(), roughness: 0.18, metalness: 0.58 }),
     helipad: new THREE.MeshStandardMaterial({ map: makeHelipadMap(), roughness: 0.78 }),
-    rackGold: new THREE.MeshStandardMaterial({ map: makeRackMap("#D4A84F"), emissive: 0xffffff, emissiveMap: makeRackMap("#D4A84F"), emissiveIntensity: 0.55, roughness: 0.4 }),
-    rackPink: new THREE.MeshStandardMaterial({ map: makeRackMap("#B03060"), emissive: 0xffffff, emissiveMap: makeRackMap("#B03060"), emissiveIntensity: 0.55, roughness: 0.4 }),
+    rackGold: new THREE.MeshStandardMaterial({ map: rackGoldTex, emissive: 0xffffff, emissiveMap: rackGoldTex, emissiveIntensity: 0.55, roughness: 0.4 }),
+    rackPink: new THREE.MeshStandardMaterial({ map: rackPinkTex, emissive: 0xffffff, emissiveMap: rackPinkTex, emissiveIntensity: 0.55, roughness: 0.4 }),
     screenGold: makeMonitorScreenMaterial("KESTREL // CTRL", "#D4A84F"),
     screenPink: makeMonitorScreenMaterial("AI RESEARCH // ML", "#B03060"),
     screenTeal: makeMonitorScreenMaterial("DEV // SYSTEMS", "#14B8A6"),

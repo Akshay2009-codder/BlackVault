@@ -11,6 +11,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preload" href="assets/brand/hero-vault.jpg" as="image" fetchpriority="high">
   <link rel="preload" href="assets/models/among_us_perfect.glb" as="fetch" crossorigin>
+  <link rel="preload" href="assets/models/gaming_setup_opt.glb" as="fetch" crossorigin>
+  <link rel="preload" href="assets/models/indoor_plant.glb" as="fetch" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -85,24 +87,28 @@
   <div id="hud">
     <div class="hud-top-row">
       <img class="hud-brand-logo" src="assets/brand/blackvault-logo.svg" alt="" width="20" height="20" aria-hidden="true" />
-      <span class="hud-eyebrow">Active Sector</span>
+      <span class="hud-eyebrow">Active Floor</span>
+      <span class="hud-dist-pill" id="hud-floor-pill" title="Current floor">1F</span>
+      <span class="hud-dist-pill" id="hud-intel-pill" title="Floor Intel & Keycards">0/2 INTEL</span>
+      <span class="hud-dist-pill" id="hud-xp-pill" title="Total Score XP">0 XP</span>
       <span class="hud-dist-pill" id="hud-distance">--m</span>
       <span class="hud-stars-pill" id="stars-total"><svg class="bv-ico bv-ico-star" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2.4l2.92 5.92 6.53.95-4.73 4.6 1.12 6.51L12 17.3l-5.84 3.08 1.12-6.51-4.73-4.6 6.53-.95L12 2.4z"/></svg> 0 / 15</span>
     </div>
 
-    <div class="hud-sector" id="level-label">Room 1 — Classification Lab</div>
+    <div class="hud-sector" id="level-label">1F — Classification Lab</div>
+    <div id="hud-room-name" class="hud-room-sub">Grand Atrium Spine</div>
 
-    <div class="hud-room-track" id="hud-room-track" aria-label="Tower room progress">
-      <span class="room-seg active" data-room="classification" title="Room 1 — Classification Lab"></span>
-      <span class="room-seg" data-room="regression" title="Room 2 — Regression Lab"></span>
-      <span class="room-seg" data-room="clustering" title="Room 3 — Clustering Hub"></span>
-      <span class="room-seg" data-room="anomaly" title="Room 4 — Anomaly Wing"></span>
-      <span class="room-seg" data-room="mystery" title="Room 5 — The Vault"></span>
+    <div class="hud-room-track" id="hud-room-track" aria-label="Tower floor progress">
+      <span class="room-seg active" data-room="classification" title="1F — Classification Lab"></span>
+      <span class="room-seg" data-room="regression" title="2F — Regression Lab"></span>
+      <span class="room-seg" data-room="clustering" title="3F — Clustering Hub"></span>
+      <span class="room-seg" data-room="anomaly" title="4F — Anomaly Wing"></span>
+      <span class="room-seg" data-room="mystery" title="5F — The Vault"></span>
     </div>
 
     <div class="hud-footer-row">
-      <span id="doors-remaining">Rooms remaining: 5</span>
-      <span id="build-tag">BABYLON</span>
+      <span id="doors-remaining">Floors left: 5</span>
+      <span id="build-tag">5F TOWER · LIFT</span>
     </div>
   </div>
 
@@ -118,6 +124,63 @@
     <span class="ctrl-item"><kbd>E</kbd> Terminal</span>
     <span class="ctrl-item"><kbd>Esc</kbd> Pause</span>
   </div>
+
+  <!-- ── Building Flyover Intro Overlay ───────────────────────────── -->
+  <div id="bv-letterbox-top" aria-hidden="true"></div>
+  <div id="bv-letterbox-bot" aria-hidden="true"></div>
+  <div id="drone-intro-bar" class="hidden" aria-live="polite">
+    <div class="drone-bar drone-bar-bottom">
+      <div class="bv-intro-brand">
+        <img src="assets/brand/blackvault-logo.svg" alt="" width="34" height="34" aria-hidden="true" />
+        <div class="drone-caption">
+          <div class="drone-kicker" id="intro-kicker">DOWNTOWN RESEARCH CAMPUS</div>
+          <div class="drone-title" id="intro-title">BLACK<span class="bv-yellow">VAULT</span> HQ</div>
+        </div>
+      </div>
+      <div class="bv-intro-actions">
+        <span class="bv-intro-alt" id="intro-alt-readout">ALT 10m</span>
+        <button id="drone-skip-btn" type="button">Skip <kbd>Space</kbd></button>
+      </div>
+    </div>
+    <div class="intro-progress-rail" aria-hidden="true">
+      <div id="intro-progress-bar"></div>
+    </div>
+  </div>
+  <div id="intro-transition-veil" aria-hidden="true"></div>
+
+  <!-- ── 5-Floor Executive Lift Selector Modal ─────────────────────── -->
+  <div id="bv-lift-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Tower Elevator">
+    <div class="modal-card lift-card">
+      <div class="lift-eyebrow">BLACKVAULT EXECUTIVE LIFT</div>
+      <h2>Select Floor (1F – 5F)</h2>
+      <p class="modal-lead" style="margin-bottom:4px;">Complete each floor's terminal challenge to unlock the floor above.</p>
+      <div class="lift-buttons" id="bv-lift-list"></div>
+      <button type="button" id="bv-lift-close" class="secondary-btn" style="margin-top:12px;width:100%;">Close (Esc)</button>
+    </div>
+  </div>
+
+  <!-- ── Lift Travel Readout Strip ────────────────────────────────── -->
+  <div id="bv-lift-transit" class="hidden" aria-live="polite">
+    <div class="bv-lt-streaks" id="bv-lt-streaks" aria-hidden="true">
+      <span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
+    <div class="bv-lt-top">
+      <span class="bv-lt-arrow" id="bv-lt-arrow">▲</span>
+      <span class="bv-lt-label" id="bv-lt-label">1F → 2F</span>
+    </div>
+    <div class="bv-lt-track" aria-hidden="true"><div id="bv-lt-bar"></div></div>
+  </div>
+
+  <!-- ── Dynamic Sprint Energy Lines & Floating XP Popups ─────────── -->
+  <div id="bv-speed-lines" aria-hidden="true">
+    <svg viewBox="0 0 1000 1000" preserveAspectRatio="none">
+      <line x1="0" y1="120" x2="170" y2="230"/><line x1="0" y1="480" x2="150" y2="490"/><line x1="0" y1="860" x2="180" y2="760"/>
+      <line x1="1000" y1="110" x2="830" y2="225"/><line x1="1000" y1="500" x2="845" y2="495"/><line x1="1000" y1="870" x2="825" y2="760"/>
+      <line x1="210" y1="0" x2="290" y2="140"/><line x1="790" y1="0" x2="710" y2="140"/>
+      <line x1="220" y1="1000" x2="295" y2="855"/><line x1="780" y1="1000" x2="705" y2="855"/>
+    </svg>
+  </div>
+  <div id="bv-xp-layer" aria-live="polite" aria-hidden="true"></div>
 
   <!-- ── Interact Prompt ──────────────────────────────────────────── -->
   <div id="interact-prompt" class="hidden" role="status">Press E to access terminal</div>
@@ -143,6 +206,7 @@
 
       <div class="pause-options">
         <button id="resume-btn" class="primary-btn" type="button"><svg class="bv-ico" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg> Resume Exploration</button>
+        <button id="replay-drone-btn" class="secondary-btn" type="button">Replay Building Intro</button>
         <button id="restart-level-btn" class="secondary-btn" type="button">↺ Restart Tower</button>
         <a href="game.html" class="secondary-btn pause-home-link">Switch to Three.js Edition</a>
         <a href="index.html" class="secondary-btn pause-home-link">← Overview Page</a>

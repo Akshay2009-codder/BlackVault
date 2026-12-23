@@ -5,7 +5,7 @@
 
 import * as THREE from "three";
 import { BLDG_X0, BLDG_X1, BLDG_Z0, BLDG_Z1, FLOOR_COUNT, FLOOR_H, LIFT_LOBBY_BOUNDS, WING_SLOTS, FLOORS_SPEC } from "./floorPlan.js";
-import { makeSignMaterial } from "./materials.js";
+import { makeSignMaterial, mergeStaticGroupByMaterial } from "./materials.js";
 
 function makeChair(mats) {
   const g = new THREE.Group();
@@ -25,7 +25,7 @@ function makeChair(mats) {
 
 function makeDeskCluster(mats, screenMat) {
   const g = new THREE.Group();
-  const top = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 1.75), mats.oak); top.position.y = 0.76; top.castShadow = true; top.receiveShadow = true; g.add(top);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.08, 1.75), mats.oak); top.position.y = 0.76; top.receiveShadow = true; g.add(top);
   const div = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.40, 0.05), mats.fabric); div.position.y = 0.99; g.add(div);
   [[-1.68, -0.75], [1.68, -0.75], [-1.68, 0.75], [1.68, 0.75]].forEach(([lx, lz]) => {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.74, 0.06), mats.steel); leg.position.set(lx, 0.37, lz); g.add(leg);
@@ -42,7 +42,7 @@ function makeDeskCluster(mats, screenMat) {
 
 function makeConference(mats) {
   const g = new THREE.Group();
-  const top = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.10, 2.0), mats.walnut); top.position.y = 0.78; top.castShadow = true; g.add(top);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.10, 2.0), mats.walnut); top.position.y = 0.78; top.receiveShadow = true; g.add(top);
   [-1.75, 1.75].forEach((lx) => { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.74, 1.2), mats.gold); leg.position.set(lx, 0.37, 0); g.add(leg); });
   [-1.85, -0.62, 0.62, 1.85].forEach((cx) => [-1.35, 1.35].forEach((cz) => {
     const ch = makeChair(mats); ch.position.set(cx, 0, cz); if (cz > 0) ch.rotation.y = Math.PI; g.add(ch);
@@ -145,6 +145,7 @@ export function buildAllFloors(scene, mats) {
   const clues = {};
   const roomDoors = {};       // key: `${floor}:${slotId}` -> { isOpen, progress, leaf, ... }
   const liftSecDoors = {};    // key: floorNum -> { unlocked, progress, leafL, leafR, indMat }
+  const floorGroups = {};     // key: floorNum -> THREE.Group (for instant per-floor visibility culling!)
   const collidersByFloor = {};
 
   const addCol = (f, minX, maxX, minZ, maxZ) => {
@@ -157,6 +158,8 @@ export function buildAllFloors(scene, mats) {
     const f = spec.floor;
     const y = i * FLOOR_H;
     const fg = new THREE.Group();
+    const dynamicSkip = new Set();
+    floorGroups[f] = fg;
     root.add(fg);
 
     // Solid floor slab & dark slate ceiling
@@ -177,8 +180,7 @@ export function buildAllFloors(scene, mats) {
       fix.position.set(lx, y + FLOOR_H - 0.36, lz); fg.add(fix);
     }));
 
-    const roomLight = new THREE.PointLight(f === 4 ? 0xffd2cc : 0xfff3dc, 1.35, 36, 1.5);
-    roomLight.position.set(0, y + FLOOR_H - 0.85, 0); fg.add(roomLight);
+    // Room lighting handled by 1 single movable PointLight in hqApp.js (5x cheaper PBR shader!)
 
     // Central hall wall divider & 4 Wing Rooms with REAL interactive [E] doors!
     // Left wall segments leaving doorways at Z = -9.4 (±1.9) and Z = 6.6 (±1.9)
@@ -218,6 +220,7 @@ export function buildAllFloors(scene, mats) {
       const handle = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.55, 0.08), mats.gold);
       handle.position.set(0, -0.2, slot.side === "west" ? -1.4 : 1.4); leaf.add(handle);
       fg.add(leaf);
+      dynamicSkip.add(leaf);
 
       roomDoors[`${f}:${slot.id}`] = {
         key: `${f}:${slot.id}`, floor: f, slotId: slot.id, roomName: rInfo.name,
@@ -244,6 +247,9 @@ export function buildAllFloors(scene, mats) {
     secL.position.set(-1.22, y + 1.775, secZ); fg.add(secL);
     const secR = new THREE.Mesh(new THREE.BoxGeometry(2.42, 3.55, 0.18), mats.acpDark);
     secR.position.set(1.22, y + 1.775, secZ); fg.add(secR);
+    dynamicSkip.add(secL);
+    dynamicSkip.add(secR);
+    dynamicSkip.add(indBar);
 
     const secSignMat = makeSignMaterial("ELEVATOR ACCESS", spec.code + " SECURITY DOOR", {
       w: 512, h: 120, bg: "#0E0E12", border: spec.accent, accent: "#B03060", emblem: false,
@@ -291,6 +297,8 @@ export function buildAllFloors(scene, mats) {
     ring.rotation.x = Math.PI / 2; ring.position.set(tx, y + 0.04, tz); fg.add(ring);
     const diamond = new THREE.Mesh(new THREE.OctahedronGeometry(0.24), ringMat);
     diamond.position.set(tx, y + 2.45, tz); fg.add(diamond);
+    dynamicSkip.add(ring);
+    dynamicSkip.add(diamond);
     terminals[f] = { floor: f, pos: new THREE.Vector3(tx, y + 1.2, tz), diamond, ringMat, solved: false };
 
     // Clue Pedestal (inside a DIFFERENT room to reward full floor exploration!)
@@ -299,9 +307,13 @@ export function buildAllFloors(scene, mats) {
     cPed.position.set(cx, y + 0.525, cz); fg.add(cPed);
     const cOrb = new THREE.Mesh(new THREE.OctahedronGeometry(0.18), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.95 }));
     cOrb.position.set(cx, y + 1.38, cz); fg.add(cOrb);
+    dynamicSkip.add(cOrb);
     clues[f] = { floor: f, pos: new THREE.Vector3(cx, y + 1.1, cz), text: cText, orb: cOrb };
+
+    // Collapse ~450 static chair/desk/wall/plant meshes on this floor into ~16 draw calls!
+    mergeStaticGroupByMaterial(fg, dynamicSkip);
   }
 
   scene.add(root);
-  return { root, terminals, clues, roomDoors, liftSecDoors, collidersByFloor };
+  return { root, floorGroups, terminals, clues, roomDoors, liftSecDoors, collidersByFloor };
 }

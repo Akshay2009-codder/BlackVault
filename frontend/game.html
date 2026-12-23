@@ -6,8 +6,12 @@
   <meta name="description" content="BlackVault — Corporate Research Tower. Solve 5 rooms of ML puzzles to clear the vault." />
   <title>Kestrel Dynamics HQ — Downside by BlackVault (Three.js)</title>
   <link rel="icon" type="image/svg+xml" href="assets/brand/blackvault-logo.svg" />
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://unpkg.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" href="assets/models/among_us_perfect.glb" as="fetch" crossorigin>
+  <link rel="modulepreload" href="https://unpkg.com/three@0.168.0/build/three.module.js" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -368,7 +372,16 @@
     </div>
   </div>
 
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.168.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.168.0/examples/jsm/",
+      "three/examples/jsm/": "https://unpkg.com/three@0.168.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
   <script type="module" src="src/hq/hqApp.js"></script>
 </body>
 </html>
