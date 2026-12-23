@@ -15,7 +15,7 @@ import { initAmbient, setRoomAmbient } from "./src/ambient.js";
 
 const BUILD_TAG = "blackvault-tower-v2-room2room";
 const tagEl = document.getElementById("build-tag");
-if (tagEl) tagEl.textContent = BUILD_TAG;
+if (tagEl) tagEl.textContent = "TOWER v2";
 console.log("[BlackVault] Initializing Corporate Research Tower:", BUILD_TAG);
 
 let timeDilation = 1.0;
@@ -33,6 +33,7 @@ async function runBootSequence(onComplete) {
   const overlay   = document.getElementById("boot-overlay");
   const bar       = document.getElementById("boot-bar");
   const statusEl  = document.getElementById("boot-status");
+  const pctEl     = document.getElementById("boot-pct");
 
   const steps = [
     [10,  "LOADING SECURE ENVIRONMENT…"],
@@ -45,7 +46,8 @@ async function runBootSequence(onComplete) {
   ];
 
   function setProgress(pct, label) {
-    if (bar) bar.style.width = pct + "%";
+    if (bar) bar.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
+    if (pctEl) pctEl.textContent = `${Math.round(pct)}%`;
     if (statusEl) statusEl.textContent = label;
   }
 
@@ -116,6 +118,9 @@ async function runBootSequence(onComplete) {
   // 4. Animation Loop
   const clock = new THREE.Clock();
   const composer = getComposer();
+  const fpsEl = document.getElementById("fps-readout");
+  let fpsFrames = 0;
+  let fpsAccum = 0;
 
   function animate() {
     requestAnimationFrame(animate);
@@ -125,10 +130,20 @@ async function runBootSequence(onComplete) {
 
     updatePlayer(delta);
     updatePlayerCharacter(delta);
-    updateSceneEffects(delta);
+    updateSceneEffects(delta, getPlayerPosition());
     updateAnimatables(delta);
     updateWorldAnimations(delta);
     updateInteractions();
+
+    if (fpsEl) {
+      fpsFrames++;
+      fpsAccum += rawDelta;
+      if (fpsAccum >= 0.5) {
+        fpsEl.textContent = `${Math.round(fpsFrames / fpsAccum)} FPS`;
+        fpsFrames = 0;
+        fpsAccum = 0;
+      }
+    }
 
     if (composer) {
       composer.render();

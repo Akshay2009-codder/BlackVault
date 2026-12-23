@@ -3,205 +3,665 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="BlackVault — Corporate Research Tower. Solve 5 rooms of ML puzzles to clear the vault." />
-  <title>BlackVault — Corporate Research Tower</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,700;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css" />
+  <meta name="theme-color" content="#0B0B0B" />
+  <meta name="description" content="BlackVault — Trapped inside a 3D corporate research tower, write real Python and machine learning code in Monaco to unlock five security bulkheads and escape." />
+  <title>BlackVault — Learn ML. Solve Puzzles. Escape.</title>
+  <link rel="icon" type="image/svg+xml" href="assets/brand/blackvault-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="landing.css" />
 </head>
 <body>
-  <canvas id="scene"></canvas>
-  <div id="vignette-overlay"></div>
+  <!-- Subtle tactile matte grain overlay -->
+  <div class="grain-overlay" aria-hidden="true"></div>
 
-  <div id="crosshair"></div>
+  <!-- ── Floating Architectural Header ───────────────────────────── -->
+  <header class="site-header" id="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="#top" aria-label="BlackVault home">
+        <img class="brand-logo-img" src="assets/brand/blackvault-logo.svg" alt="" width="34" height="34" />
+        <span class="brand-wordmark">
+          <span class="bw-top">BLACK</span>
+          <span class="bw-bot">VAULT</span>
+        </span>
+      </a>
 
-  <!-- ── Boot / Loading Sequence ──────────────────────────────────── -->
-  <div id="boot-overlay">
-    <div class="boot-logo">
-      <div class="boot-logo-text">BLACKVAULT</div>
-      <div class="boot-logo-sub">CORPORATE RESEARCH TOWER</div>
-    </div>
-    <div class="boot-bar-wrap">
-      <div class="boot-bar" id="boot-bar"></div>
-    </div>
-    <div class="boot-status" id="boot-status">INITIALIZING SECURE ENVIRONMENT…</div>
-  </div>
+      <nav class="site-nav" aria-label="Primary navigation">
+        <a href="#rooms" data-nav="rooms">Vault Map</a>
+        <a href="#terminal" data-nav="terminal">Terminal</a>
+        <a href="#controls" data-nav="controls">Controls</a>
+        <a href="#architecture" data-nav="architecture">Engines</a>
+      </nav>
 
-  <!-- HUD overlay -->
-  <div id="hud">
-    <div class="hud-item hud-sector" id="level-label">G — Reception &amp; Lobby</div>
-
-    <!-- Stars with animated SVG ring around value -->
-    <div class="hud-item hud-stars-row">
-      <span id="stars-total">★ 0 / 12</span>
-    </div>
-
-    <div class="hud-item" id="doors-remaining">Floors remaining: 5</div>
-    <div id="build-tag"></div>
-  </div>
-
-  <!-- Interact prompt -->
-  <div id="interact-prompt" class="hidden">Press E to access terminal</div>
-
-  <!-- Security Guard subtitle -->
-  <div id="guard-subtitle"></div>
-
-  <!-- Voice mute toggle -->
-  <div id="voice-toggle-btn">🔊 VOICE</div>
-
-  <!-- Sector Cleared Notification -->
-  <div id="sector-cleared-banner" class="hidden">
-    <div class="cleared-content">
-      <span class="cleared-badge">ROOM TERMINAL CLEARED</span>
-      <h2 id="cleared-title">Room Cleared!</h2>
-      <p id="cleared-desc">Door is open. Walk through to the next room.</p>
-    </div>
-  </div>
-
-  <!-- ── Pause Menu ─────────────────────────────────────────── -->
-  <div id="pause-menu" class="overlay hidden">
-    <div class="modal-card">
-      <h2>PAUSED</h2>
-      <div class="pause-options">
-        <button id="resume-btn" class="primary-btn">Resume</button>
-        <button id="restart-level-btn" class="secondary-btn">Restart Level</button>
-      </div>
-      <div class="pause-settings">
-        <h3>Settings</h3>
-        <div class="setting-row">
-          <label>Voice Mute</label>
-          <button id="pause-voice-toggle-btn">🔊 ON</button>
-        </div>
-        <div class="setting-row">
-          <label>Master SFX Volume</label>
-          <input type="range" id="sfx-volume-slider" min="0" max="1" step="0.01" value="1.0">
-        </div>
+      <div class="header-actions">
+        <a class="btn btn-header" href="babylon.html">
+          <span>Enter Vault</span>
+          <svg class="btn-arrow" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+        </a>
+        <button class="menu-toggle" id="menu-toggle" type="button" aria-label="Open navigation menu" aria-expanded="false" aria-controls="mobile-drawer">
+          <span></span>
+          <span></span>
+        </button>
       </div>
     </div>
+    <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+  </header>
+
+  <!-- Mobile Navigation Drawer -->
+  <div class="mobile-drawer" id="mobile-drawer" aria-hidden="true">
+    <nav class="mobile-nav" aria-label="Mobile navigation">
+      <a href="#rooms" class="mobile-link"><span class="mn-idx">01</span>Vault Map</a>
+      <a href="#terminal" class="mobile-link"><span class="mn-idx">02</span>Live Terminal</a>
+      <a href="#controls" class="mobile-link"><span class="mn-idx">03</span>Controls</a>
+      <a href="#architecture" class="mobile-link"><span class="mn-idx">04</span>Engines &amp; Architecture</a>
+      <div class="mobile-drawer-ctas">
+        <a class="btn btn-yellow btn-full" href="babylon.html">Enter the Vault →</a>
+        <a class="btn btn-ghost btn-full" href="game.html">Three.js Classic</a>
+      </div>
+    </nav>
   </div>
 
-  <!-- ── Minimap / Compass ─────────────────────────────────────────── -->
-  <div id="minimap-container">
-    <div id="minimap-arrow">↑</div>
-    <div id="minimap-label">Target</div>
-  </div>
-
-  <!-- ── Achievement Popup ─────────────────────────────────────────── -->
-  <div id="achievement-popup" class="hidden">
-    <div class="ach-icon">🏆</div>
-    <div class="ach-body">
-      <div class="ach-title">3-Star Clear!</div>
-      <div class="ach-sub">Perfect execution.</div>
-    </div>
-  </div>
-
-  <!-- ═══════════════════════════════════════════════════════════════════
-       FINALE / ROOFTOP REVEAL OVERLAY
-       ═══════════════════════════════════════════════════════════════════ -->
-  <div id="finale-overlay">
-    <canvas id="finale-canvas"></canvas>
-
-    <div id="finale-text-panel">
-      <div id="finale-tagline">— BLACKVAULT CORP —</div>
-      <h1 id="finale-headline">You Made It Through.</h1>
-      <p id="finale-sub">Five floors. Five puzzles. The whole tower — yours.</p>
-      <button id="finale-back-btn">✓ RETURN TO LOBBY</button>
-    </div>
-  </div>
-
-  <!-- ═══════════════════════════════════════════════════════════════════
-       CODE EDITOR TERMINAL — Real Python code editing with Monaco
-       ═══════════════════════════════════════════════════════════════════ -->
-  <div id="pycharm-ide" class="overlay hidden">
-    <div class="ide-window">
-      <!-- Titlebar -->
-      <div class="ide-titlebar">
-        <div class="ide-dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
-        <div class="ide-tab" id="ide-tab-label">task.py</div>
-        <div class="ide-meta">
-          <!-- Timer: text + SVG ring side by side -->
-          <span class="timer-ring-wrap" title="Time remaining">
-            <svg class="timer-ring-svg" viewBox="0 0 44 44" width="36" height="36">
-              <!-- Background track -->
-              <circle cx="22" cy="22" r="18" fill="none"
-                      stroke="rgba(201,143,138,0.18)" stroke-width="3"/>
-              <!-- Progress arc — driven by JS via updateTimerRing() -->
-              <circle id="timer-ring-progress" cx="22" cy="22" r="18" fill="none"
-                      stroke="#7a9471" stroke-width="3"
-                      stroke-linecap="round"
-                      stroke-dasharray="113.1 113.1"
-                      transform="rotate(-90 22 22)"/>
-            </svg>
-            <span id="terminal-timer">10:00</span>
-          </span>
-          <span id="terminal-attempts">Trials: 3 / 3</span>
-          <button id="terminal-close" title="Close">&times;</button>
-        </div>
+  <main id="top">
+    <!-- ── Band 1: Full-Bleed Living Cinema Hero ─────────────────── -->
+    <section class="hero-band" id="hero">
+      <div class="hero-art-bg" aria-hidden="true">
+        <img id="hero-art-img" src="assets/brand/hero-vault.jpg" alt="" fetchpriority="high" />
+        <canvas id="hero-motes" class="hero-motes"></canvas>
+        <div class="hero-scrim"></div>
       </div>
 
-      <div class="ide-body">
-        <!-- Left Panel: Problem statement + dataset preview -->
-        <div class="ide-left">
-          <!-- Single Easy Task Indicator -->
-          <div class="tiered-steps-bar" id="tiered-steps-bar">
-            <div class="step-chip active" id="chip-step-1">
-              <span class="chip-num">★</span>
-              <span class="chip-label">Task: Write Solution &amp; Run</span>
+      <div class="container hero-inner">
+        <div class="hero-copy">
+          <div class="hero-eyebrow hero-stagger" style="--d: 40ms">
+            <span class="eyebrow-mark" aria-hidden="true"></span>
+            <span class="eyebrow-seg">3D ML ESCAPE GAME</span>
+            <span class="eyebrow-sep" aria-hidden="true">/</span>
+            <span class="eyebrow-seg">05 SECURITY SECTORS</span>
+          </div>
+
+          <h1 class="hero-wordmark hero-stagger" style="--d: 120ms">
+            <span class="hw-paper">BLACK</span>
+            <span class="hw-yellow">VAULT</span>
+          </h1>
+
+          <p class="hero-lead hero-stagger" style="--d: 210ms">
+            You’re locked inside a five-floor research tower. Write real <strong class="hl-yellow">Python &amp; ML</strong> code in Monaco, outsmart <span class="hl-paper">WARDEN</span>, and breach every bulkhead to reach the rooftop.
+          </p>
+
+          <div class="hero-cta-row hero-stagger" style="--d: 290ms">
+            <a class="btn btn-yellow btn-lg btn-sheen" href="babylon.html">
+              <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5L4 2.5z"/></svg>
+              <span>Enter the Vault</span>
+              <svg class="btn-arrow" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+            </a>
+            <a class="btn btn-ghost btn-lg" href="game.html">
+              <span>Three.js Classic</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="hero-footer-ledger hero-stagger" style="--d: 380ms">
+          <div class="hero-pillars">
+            <div class="pillar">
+              <span class="pillar-idx">01</span>
+              <div class="pillar-text">
+                <strong>Real Python Code</strong>
+                <span>Zero multiple-choice shortcuts</span>
+              </div>
+            </div>
+            <div class="pillar">
+              <span class="pillar-idx">02</span>
+              <div class="pillar-text">
+                <strong>05 Sequential Bulkheads</strong>
+                <span>Clean, scale, classify &amp; detect</span>
+              </div>
+            </div>
+            <div class="pillar">
+              <span class="pillar-idx">03</span>
+              <div class="pillar-text">
+                <strong>15 Stars to Escape</strong>
+                <span>Beat the 10-minute sector clock</span>
+              </div>
             </div>
           </div>
 
-          <div id="problem-statement" class="problem-statement">Loading challenge...</div>
-          <div id="terminal-hint" class="terminal-hint hidden"></div>
+          <a class="scroll-cue" href="#manifesto" aria-label="Scroll to explore">
+            <span class="sc-label">Scroll</span>
+            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg>
+          </a>
+        </div>
+      </div>
+    </section>
 
-          <div class="dataset-panel">
-            <div class="dataset-panel-title">Dataset Preview</div>
-            <div class="dataset-stats" id="dataset-stats"></div>
-            <div class="table-scroll-container" id="dataset-table-wrap">
-              <table id="dataset-table"><thead></thead><tbody></tbody></table>
+    <!-- ── Band 2: Architectural Telemetry Bar & Manifesto ───────── -->
+    <section class="manifesto-band" id="manifesto">
+      <div class="container">
+        <div class="telemetry-bar" aria-label="Game highlights">
+          <div class="tb-item">
+            <span class="tb-val">05 Floors</span>
+            <span class="tb-label">Sequential tower progression</span>
+          </div>
+          <div class="tb-item">
+            <span class="tb-val">Monaco IDE</span>
+            <span class="tb-label">Real Python code terminal</span>
+          </div>
+          <div class="tb-item">
+            <span class="tb-val">WARDEN AI</span>
+            <span class="tb-label">Spoken security antagonism</span>
+          </div>
+          <div class="tb-item">
+            <span class="tb-val">Dual 3D</span>
+            <span class="tb-label">Babylon.js HQ &amp; Three.js</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="container manifesto-inner reveal">
+        <div class="manifesto-statement">
+          <h2>No checkboxes.<br />No dropdowns.<br /><span class="text-yellow">Just Python and a locked door.</span></h2>
+        </div>
+
+        <div class="manifesto-metrics">
+          <div class="metric-row">
+            <span class="metric-val">05</span>
+            <div class="metric-meta">
+              <strong>Security Rooms</strong>
+              <span>Connected tower layout from Classification Lab to Core Vault.</span>
+            </div>
+          </div>
+          <div class="metric-row">
+            <span class="metric-val">10:00</span>
+            <div class="metric-meta">
+              <strong>Sector Countdown</strong>
+              <span>Live SVG timer ring shifting from emerald to amber to crimson.</span>
+            </div>
+          </div>
+          <div class="metric-row">
+            <span class="metric-val">03</span>
+            <div class="metric-meta">
+              <strong>Lockout Trials</strong>
+              <span>Progressive hint after two misses; alarm ejection after three.</span>
+            </div>
+          </div>
+          <div class="metric-row">
+            <span class="metric-val">15</span>
+            <div class="metric-meta">
+              <strong>Maximum Stars</strong>
+              <span>Earned across accuracy margin, attempts used, and clock left.</span>
             </div>
           </div>
         </div>
+      </div>
+    </section>
 
-        <!-- Right Panel: Monaco Code Editor + Console -->
-        <div class="ide-right">
-          <div id="code-editor-container" style="flex: 1; min-height: 200px;"></div>
-          <div class="ide-console">
-            <div class="ide-console-title">Console Output</div>
-            <div id="terminal-result"></div>
+    <!-- ── Band 3: Architectural Interactive Vault Map ───────────── -->
+    <section class="rooms-band" id="rooms">
+      <div class="container">
+        <div class="section-top reveal">
+          <h2>Vault Map</h2>
+          <p class="section-desc">
+            Every floor isolates a distinct stage of the machine learning pipeline. Select a sector to inspect its live Python challenge, ML evaluation metric, and scaling difficulty.
+          </p>
+        </div>
+
+        <div class="vault-map-layout reveal">
+          <!-- Left Floor Selector Rail -->
+          <div class="floor-rail" role="tablist" aria-label="Vault floors" aria-orientation="vertical">
+            <div class="rail-indicator" id="rail-indicator" aria-hidden="true"></div>
+
+            <button class="room-tab active" role="tab" aria-selected="true" aria-controls="room-dossier" data-room="classification" data-index="0" type="button">
+              <span class="rt-index">01</span>
+              <span class="rt-copy">
+                <span class="rt-name">Classification Lab</span>
+                <span class="rt-sub">Data Cleaning · Weighted F1</span>
+              </span>
+              <span class="rt-dot" style="--dot: #FFD400" aria-hidden="true"></span>
+            </button>
+
+            <button class="room-tab" role="tab" aria-selected="false" aria-controls="room-dossier" data-room="regression" data-index="1" type="button">
+              <span class="rt-index">02</span>
+              <span class="rt-copy">
+                <span class="rt-name">Regression Lab</span>
+                <span class="rt-sub">Feature Scaling · R² Score</span>
+              </span>
+              <span class="rt-dot" style="--dot: #F59E0B" aria-hidden="true"></span>
+            </button>
+
+            <button class="room-tab" role="tab" aria-selected="false" aria-controls="room-dossier" data-room="clustering" data-index="2" type="button">
+              <span class="rt-index">03</span>
+              <span class="rt-copy">
+                <span class="rt-name">Clustering Hub</span>
+                <span class="rt-sub">Thresholding · Silhouette</span>
+              </span>
+              <span class="rt-dot" style="--dot: #38BDF8" aria-hidden="true"></span>
+            </button>
+
+            <button class="room-tab" role="tab" aria-selected="false" aria-controls="room-dossier" data-room="anomaly" data-index="3" type="button">
+              <span class="rt-index">04</span>
+              <span class="rt-copy">
+                <span class="rt-name">Anomaly Wing</span>
+                <span class="rt-sub">Outlier Spikes · Recall</span>
+              </span>
+              <span class="rt-dot" style="--dot: #F43F5E" aria-hidden="true"></span>
+            </button>
+
+            <button class="room-tab" role="tab" aria-selected="false" aria-controls="room-dossier" data-room="mystery" data-index="4" type="button">
+              <span class="rt-index">05</span>
+              <span class="rt-copy">
+                <span class="rt-name">The Vault</span>
+                <span class="rt-sub">Boss Sector · Accuracy</span>
+              </span>
+              <span class="rt-dot" style="--dot: #A855F7" aria-hidden="true"></span>
+            </button>
           </div>
-          <button id="submit-btn" class="primary-btn">▶ Run &amp; Unlock Door (Ctrl+Enter)</button>
+
+          <!-- Right Spacious Dossier Panel -->
+          <div class="room-dossier" id="room-dossier" role="tabpanel" aria-live="polite">
+            <span class="dossier-watermark" id="dossier-watermark" aria-hidden="true">01</span>
+
+            <div class="dossier-content" id="dossier-content">
+              <div class="dossier-header-row">
+                <div class="dossier-title-group">
+                  <div class="dossier-sector-tag">
+                    <span class="dossier-accent-dot" id="dossier-dot" aria-hidden="true"></span>
+                    <span id="dossier-sector-code">SECTOR 01 · BULKHEAD ALPHA</span>
+                  </div>
+                  <h3 id="dossier-title">Room 1 — Classification Lab</h3>
+                  <p class="dossier-desc" id="dossier-desc">
+                    Filter out missing records, clamp invalid negative salaries to zero, and trim stray whitespace inside the Monaco terminal to unlock the first security bulkhead.
+                  </p>
+                </div>
+
+                <!-- Bespoke Animated SVG Schematic -->
+                <figure class="dossier-schematic" aria-hidden="true">
+                  <svg id="dossier-svg" viewBox="0 0 220 148" fill="none" xmlns="http://www.w3.org/2000/svg"></svg>
+                  <figcaption id="dossier-figcap">DECISION BOUNDARY</figcaption>
+                </figure>
+              </div>
+
+              <div class="dossier-specs">
+                <div class="spec-item">
+                  <span class="spec-label">Browser Entry Point</span>
+                  <code class="spec-val spec-code" id="dossier-entry">clean_data(records)</code>
+                </div>
+                <div class="spec-item">
+                  <span class="spec-label">Backend ML Metric</span>
+                  <span class="spec-val" id="dossier-metric">Weighted F1 Score</span>
+                </div>
+                <div class="spec-item">
+                  <span class="spec-label">Backend Dataset Features</span>
+                  <span class="spec-val spec-muted" id="dossier-features">signal_freq, packet_size, latency_ms, jitter, error_rate, entropy</span>
+                </div>
+                <div class="spec-item">
+                  <span class="spec-label">Backend Step 3 Signature</span>
+                  <code class="spec-val spec-code" id="dossier-sig">predict(train_df, test_df, target_col)</code>
+                </div>
+              </div>
+
+              <div class="dossier-bottom">
+                <div class="ladder-block">
+                  <div class="ladder-head">
+                    <span>Backend Difficulty Scaling</span>
+                    <span class="ladder-note">Levels 3+ clamp to peak</span>
+                  </div>
+                  <table class="mini-table">
+                    <thead>
+                      <tr>
+                        <th>Level</th>
+                        <th>Rows</th>
+                        <th>Noise</th>
+                        <th>Target</th>
+                        <th>Clock</th>
+                        <th>Tries</th>
+                      </tr>
+                    </thead>
+                    <tbody id="dossier-ladder-body">
+                      <tr><td>01</td><td>200</td><td>10%</td><td>F1 ≥ 0.65</td><td>480s</td><td>7</td></tr>
+                      <tr><td>02</td><td>400</td><td>20%</td><td>F1 ≥ 0.73</td><td>360s</td><td>5</td></tr>
+                      <tr><td>03+</td><td>600</td><td>30%</td><td>F1 ≥ 0.85</td><td>200s</td><td>3</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                <div class="dossier-cta">
+                  <a class="btn btn-yellow btn-lg btn-sheen" href="babylon.html" id="dossier-play-btn">
+                    <span>Launch Floor 01</span>
+                    <svg class="btn-arrow" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
-    </div>
-  </div>
+    </section>
 
-  <!-- Fullscreen Cinematic Flash Overlay -->
-  <div id="cinematic-flash" class="cinematic-flash hidden"></div>
+    <!-- ── Band 4: Live Python Terminal & Star Rating Gauge ──────── -->
+    <section class="terminal-band" id="terminal">
+      <div class="container">
+        <div class="section-top reveal">
+          <h2>How you escape</h2>
+          <p class="section-desc">
+            Inspect live room code inside the Monaco-style terminal, run real verification vectors, and model your 1–3 star score using the exact formula from <code>backend/app/stars.py</code>.
+          </p>
+        </div>
 
-  <!-- Level Complete Overlay -->
-  <div id="level-complete" class="overlay hidden">
-    <div class="modal-card">
-      <h2>Sector Complete</h2>
-      <div id="level-results-grid">
-        <!-- populated by JS -->
+        <div class="learn-split reveal">
+          <!-- Left: Interactive Multi-Tab Terminal -->
+          <div class="ide-shell" aria-label="Interactive BlackVault Python terminal preview">
+            <div class="ide-chrome">
+              <div class="ide-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="ide-tabs" role="tablist" aria-label="Sample Python challenges">
+                <button class="ide-tab active" role="tab" aria-selected="true" data-task="clean" type="button">clean_data.py</button>
+                <button class="ide-tab" role="tab" aria-selected="false" data-task="scale" type="button">normalize.py</button>
+                <button class="ide-tab" role="tab" aria-selected="false" data-task="anomaly" type="button">temp_spikes.py</button>
+              </div>
+              <span class="ide-trials" aria-label="Remaining trials">
+                <span class="trial-dot live"></span>
+                <span class="trial-dot live"></span>
+                <span class="trial-dot live"></span>
+                <span class="trial-text">3/3</span>
+              </span>
+            </div>
+
+            <div class="ide-task-bar">
+              <span class="itb-floor" id="ide-floor">FLOOR 01</span>
+              <span class="itb-title" id="ide-title">Clean corrupted employee records</span>
+              <button class="hint-toggle" id="hint-toggle" type="button" aria-expanded="false">Hint</button>
+            </div>
+
+            <div class="ide-hint-drawer" id="ide-hint-drawer" hidden>
+              <span id="ide-hint-text">Skip None entries, clamp salary with max(0, row["salary"]), and strip leading/trailing whitespace from names.</span>
+            </div>
+
+            <div class="ide-editor-wrap">
+              <div class="ide-gutter" id="ide-gutter" aria-hidden="true"></div>
+              <pre class="ide-code" id="ide-code"></pre>
+            </div>
+
+            <div class="ide-console-wrap">
+              <div class="ide-console-head">
+                <span>TEST RUNNER · VECTOR</span>
+                <div class="vector-switch" role="group" aria-label="Choose input test vector">
+                  <button class="vec-btn active" data-vec="standard" type="button">Standard</button>
+                  <button class="vec-btn" data-vec="edge" type="button">Edge Case</button>
+                </div>
+              </div>
+              <div class="ide-console" id="preview-console" role="status" aria-live="polite">
+                <div class="con-line con-muted">› Ready. Press Run Check (or Ctrl+Enter) to verify this bulkhead.</div>
+              </div>
+            </div>
+
+            <div class="ide-footer">
+              <button class="btn btn-yellow btn-sm btn-sheen" id="run-preview-btn" type="button">
+                <svg viewBox="0 0 16 16" width="11" height="11" fill="currentColor" aria-hidden="true"><path d="M4 2.5v11l9-5.5L4 2.5z"/></svg>
+                <span>Run Check</span>
+              </button>
+              <span class="ide-shortcut"><kbd>Ctrl</kbd><span>+</span><kbd>↵</kbd></span>
+              <a class="ide-open-link" href="babylon.html">Open full IDE →</a>
+            </div>
+          </div>
+
+          <!-- Right: Precision Star Rating Radial Gauge -->
+          <div class="star-calc-panel">
+            <div class="calc-top">
+              <div>
+                <h3>Star Rating Simulator</h3>
+                <p class="calc-sub">Exact weighted composite on every passing run: <code>0.50 × margin + 0.25 × attempts + 0.25 × time</code>.</p>
+              </div>
+              <div class="preset-pills" role="group" aria-label="Difficulty level presets">
+                <button class="preset-btn" data-max="7" type="button">L1 · 7</button>
+                <button class="preset-btn active" data-max="5" type="button">L2 · 5</button>
+                <button class="preset-btn" data-max="3" type="button">L3 · 3</button>
+              </div>
+            </div>
+
+            <div class="gauge-stage">
+              <div class="radial-wrap">
+                <svg class="radial-svg" viewBox="0 0 144 144" aria-hidden="true">
+                  <circle class="radial-track" cx="72" cy="72" r="58" />
+                  <circle class="radial-fill" id="radial-fill" cx="72" cy="72" r="58" />
+                  <line class="radial-tick" x1="72" y1="6" x2="72" y2="14" transform="rotate(144 72 72)" />
+                  <line class="radial-tick tick-gold" x1="72" y1="6" x2="72" y2="14" transform="rotate(270 72 72)" />
+                </svg>
+                <div class="radial-center">
+                  <strong id="calc-score">0.68</strong>
+                  <span>SCORE</span>
+                </div>
+              </div>
+
+              <div class="gauge-readout">
+                <div class="star-row" id="calc-stars" aria-label="Projected star rating">
+                  <svg class="star-svg lit" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4l2.92 5.92 6.53.95-4.73 4.6 1.12 6.51L12 17.3l-5.84 3.08 1.12-6.51-4.73-4.6 6.53-.95L12 2.4z"/></svg>
+                  <svg class="star-svg lit" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4l2.92 5.92 6.53.95-4.73 4.6 1.12 6.51L12 17.3l-5.84 3.08 1.12-6.51-4.73-4.6 6.53-.95L12 2.4z"/></svg>
+                  <svg class="star-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4l2.92 5.92 6.53.95-4.73 4.6 1.12 6.51L12 17.3l-5.84 3.08 1.12-6.51-4.73-4.6 6.53-.95L12 2.4z"/></svg>
+                </div>
+                <div class="calc-tier" id="calc-tier">2 STARS · SOLID CLEAR</div>
+                <p class="calc-band" id="calc-band">Solid clear with comfortable margin — trim attempts or save clock to cross 0.75.</p>
+                <div class="contrib-chips">
+                  <span>M <strong id="chip-m">0.30</strong></span>
+                  <span>A <strong id="chip-a">0.19</strong></span>
+                  <span>T <strong id="chip-t">0.19</strong></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="calc-sliders">
+              <label class="slider-group">
+                <span class="slider-head">
+                  <span>Metric Margin <em>(50% weight)</em></span>
+                  <strong id="val-margin">60%</strong>
+                </span>
+                <input id="sl-margin" type="range" min="0" max="100" value="60" />
+              </label>
+
+              <label class="slider-group">
+                <span class="slider-head">
+                  <span>Attempts Used <em>(25% weight)</em></span>
+                  <strong id="val-attempts">2 / 5</strong>
+                </span>
+                <input id="sl-attempts" type="range" min="1" max="5" value="2" />
+              </label>
+
+              <label class="slider-group">
+                <span class="slider-head">
+                  <span>Time Remaining <em>(25% weight)</em></span>
+                  <strong id="val-time">75%</strong>
+                </span>
+                <input id="sl-time" type="range" min="0" max="100" value="75" />
+              </label>
+            </div>
+          </div>
+        </div>
       </div>
-      <div id="level-complete-summary" style="margin-top: 15px; font-weight: 500;"></div>
-      <p class="sub-text">Proceeding to next sector...</p>
-      <button id="next-sector-btn" class="primary-btn" style="margin-top: 20px;">Continue</button>
-    </div>
-  </div>
+    </section>
 
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://unpkg.com/three@0.168.0/build/three.module.js",
-      "three/addons/": "https://unpkg.com/three@0.168.0/examples/jsm/",
-      "three/examples/jsm/loaders/GLTFLoader.js": "https://unpkg.com/three@0.168.0/examples/jsm/loaders/GLTFLoader.js"
-    }
-  }
-  </script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
-  <script type="module" src="main.js"></script>
+    <!-- ── Band 5: Interactive Controls Rig ──────────────────────── -->
+    <section class="controls-band" id="controls">
+      <div class="container">
+        <div class="controls-header reveal">
+          <h2>Controls</h2>
+          <div class="key-live-readout" id="key-live-readout" role="status" aria-live="polite">
+            <span class="klr-dot" aria-hidden="true"></span>
+            <span id="key-live-text">Click or press any highlighted key to test it.</span>
+          </div>
+        </div>
+
+        <div class="keycap-grid reveal" aria-label="Interactive in-game controls reference">
+          <button class="keycap-item" type="button" data-keys="KeyW,KeyA,KeyS,KeyD,ArrowUp,ArrowDown,ArrowLeft,ArrowRight" data-action="Move through the tower corridors &amp; rooms">
+            <span class="cap-cluster">
+              <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>
+            </span>
+            <span class="cap-label">Move</span>
+          </button>
+
+          <button class="keycap-item" type="button" data-keys="ShiftLeft,ShiftRight" data-action="Sprint across open atrium &amp; hallway floors">
+            <span class="cap-cluster"><kbd class="cap-wide">Shift</kbd></span>
+            <span class="cap-label">Sprint</span>
+          </button>
+
+          <button class="keycap-item" type="button" data-keys="Space" data-action="Jump over steps and furniture edges">
+            <span class="cap-cluster"><kbd class="cap-wide">Space</kbd></span>
+            <span class="cap-label">Jump</span>
+          </button>
+
+          <button class="keycap-item" type="button" data-keys="KeyV" data-action="Toggle First-Person / Third-Person camera">
+            <span class="cap-cluster"><kbd>V</kbd></span>
+            <span class="cap-label">1P / 3P View</span>
+          </button>
+
+          <button class="keycap-item" type="button" data-keys="KeyE" data-action="Sit at desks, brew coffee, or open terminal">
+            <span class="cap-cluster"><kbd>E</kbd></span>
+            <span class="cap-label">Interact</span>
+          </button>
+
+          <button class="keycap-item" type="button" data-keys="KeyF" data-action="Wave emote animation (Babylon.js HQ edition)">
+            <span class="cap-cluster"><kbd>F</kbd></span>
+            <span class="cap-label">Wave</span>
+          </button>
+
+          <button class="keycap-item" type="button" data-keys="Enter" data-action="Submit &amp; grade Python code inside Monaco">
+            <span class="cap-cluster"><kbd>Ctrl</kbd><span class="cap-plus">+</span><kbd>↵</kbd></span>
+            <span class="cap-label">Run Python</span>
+          </button>
+
+          <button class="keycap-item" type="button" data-keys="Escape" data-action="Close active terminal or open Pause Menu">
+            <span class="cap-cluster"><kbd class="cap-wide">Esc</kbd></span>
+            <span class="cap-label">Pause / Exit</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Band 6: Dual 3D Editions & Architecture ───────────────── -->
+    <section class="arch-band" id="architecture">
+      <div class="container">
+        <div class="section-top reveal">
+          <h2>Two ways to play</h2>
+          <p class="section-desc">
+            Choose between our modern Babylon.js AI Research HQ and the original Three.js Classic Tower — both share the same sequential ML puzzle flow and Monaco coding terminal.
+          </p>
+        </div>
+
+        <div class="editions-split reveal">
+          <article class="edition-panel edition-primary">
+            <div class="edition-meta">
+              <span class="ed-badge">RECOMMENDED</span>
+              <span class="ed-ver">BABYLON.JS 7 PBR</span>
+            </div>
+            <h3>HQ Edition</h3>
+            <p class="ed-desc">
+              Multi-story architectural research headquarters with skylight atrium, espresso bar, botanical planters, animated crewmate character, and frozen world-matrix rendering.
+            </p>
+            <ul class="ed-list">
+              <li>Clean zero-grain PBR materials &amp; studio lighting</li>
+              <li>Interactive seating, coffee bar &amp; wave emote</li>
+              <li>Embedded Monaco Python IDE with 3-trial lockout</li>
+            </ul>
+            <a class="btn btn-yellow btn-lg btn-sheen" href="babylon.html">
+              <span>Play HQ Edition</span>
+              <svg class="btn-arrow" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+            </a>
+          </article>
+
+          <article class="edition-panel">
+            <div class="edition-meta">
+              <span class="ed-badge ed-badge-dim">CLASSIC</span>
+              <span class="ed-ver">THREE.JS R168</span>
+            </div>
+            <h3>Classic Tower</h3>
+            <p class="ed-desc">
+              The original five-room corporate tower built with ACES Filmic tone mapping, Unreal Bloom post-processing, custom GLSL vignette, and rigged first-person arms.
+            </p>
+            <ul class="ed-list">
+              <li>540 drifting additive data motes &amp; procedural textures</li>
+              <li>1st/3rd-person state machine with desk ejection</li>
+              <li>Night-sky rooftop finale panorama &amp; chord chime</li>
+            </ul>
+            <a class="btn btn-ghost btn-lg" href="game.html">
+              <span>Play Classic Tower</span>
+              <svg class="btn-arrow" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+            </a>
+          </article>
+        </div>
+
+        <div class="arch-ledger reveal">
+          <div class="al-col">
+            <span class="al-num">01</span>
+            <h4>Browser Client</h4>
+            <p>Babylon.js + Three.js 3D towers, Monaco Editor 0.45 with auto-saved room drafts, and synthesized Web Audio electrical &amp; fan drones tinted per sector.</p>
+          </div>
+          <div class="al-col">
+            <span class="al-num">02</span>
+            <h4>ML Backend Engine</h4>
+            <p>FastAPI + Pydantic API powering synthetic corrupted datasets, 3-step tiered grading in a 15-second subprocess sandbox, and SQLite star persistence.</p>
+          </div>
+          <div class="al-col">
+            <span class="al-num">03</span>
+            <h4>WARDEN Security AI</h4>
+            <p>Event-keyed server dialogue pools spoken via Web <code>speechSynthesis</code> with live subtitles — gracefully degrades offline with zero external LLM keys.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Band 7: Monumental Vault Finale CTA ───────────────────── -->
+    <section class="finale-band">
+      <div class="vault-dial-bg" aria-hidden="true">
+        <svg class="vault-dial-svg" viewBox="0 0 600 600" fill="none">
+          <circle cx="300" cy="300" r="270" stroke="rgba(242,237,228,0.06)" stroke-width="1" />
+          <circle class="dial-spin-slow" cx="300" cy="300" r="236" stroke="rgba(255,212,0,0.16)" stroke-width="1.5" stroke-dasharray="14 22" />
+          <circle cx="300" cy="300" r="190" stroke="rgba(242,237,228,0.08)" stroke-width="1" />
+          <circle class="dial-spin-rev" cx="300" cy="300" r="144" stroke="rgba(255,212,0,0.12)" stroke-width="1" stroke-dasharray="3 14" />
+        </svg>
+      </div>
+
+      <div class="container finale-inner reveal">
+        <div class="finale-emblem" aria-hidden="true">
+          <img src="assets/brand/blackvault-logo.svg" alt="" width="68" height="68" />
+        </div>
+        <h2 class="finale-headline">Crack the vault.<br /><span class="text-yellow">Earn your escape.</span></h2>
+        <p class="finale-sub">Five rooms stand between you and the rooftop skyline. Step inside and write your first fix.</p>
+        <div class="finale-ctas">
+          <a class="btn btn-yellow btn-xl btn-sheen" href="babylon.html">
+            <span>Enter the Vault</span>
+            <svg class="btn-arrow" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>
+          </a>
+          <a class="btn btn-ghost btn-xl" href="https://github.com/Akshay2009-codder/BlackVault" target="_blank" rel="noopener noreferrer">
+            <span>View Source on GitHub</span>
+          </a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ── Minimal Architectural Footer ──────────────────────────── -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-left">
+        <a class="footer-brand" href="#top">
+          <img src="assets/brand/blackvault-logo.svg" alt="" width="22" height="22" />
+          <span>BLACK<strong>VAULT</strong></span>
+        </a>
+        <p>Built by <a href="https://github.com/Akshay2009-codder" target="_blank" rel="noopener noreferrer">@Akshay2009-codder</a></p>
+      </div>
+
+      <nav class="footer-links" aria-label="Footer links">
+        <a href="#rooms">Vault Map</a>
+        <a href="#terminal">Terminal</a>
+        <a href="#controls">Controls</a>
+        <a href="#architecture">Engines</a>
+        <a href="babylon.html">Play HQ</a>
+        <a href="game.html">Classic</a>
+      </nav>
+
+      <p class="attribution">
+        3D character based on <a href="https://sketchfab.com/3d-models/cyberpunk-man-da0af91a6f434e43bdb02f9f60e473c3" target="_blank" rel="noopener noreferrer">“Cyberpunk man”</a> by puzanovanton2015 (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC-BY-4.0</a>).
+      </p>
+    </div>
+  </footer>
+
+  <script src="landing.js"></script>
 </body>
 </html>

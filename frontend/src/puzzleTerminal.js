@@ -72,28 +72,28 @@ function initMonaco() {
     });
 
     window.require(["vs/editor/editor.main"], () => {
-      // High-contrast Cyber Studio IDE theme
-      window.monaco.editor.defineTheme("blackvault-vibrant", {
+      // Precision Obsidian Lab IDE theme (matches style.css tokens)
+      window.monaco.editor.defineTheme("blackvault-obsidian", {
         base: "vs-dark",
         inherit: true,
         rules: [
-          { token: "comment", foreground: "8f7e84", fontStyle: "italic" },
-          { token: "keyword", foreground: "c9a66b", fontStyle: "bold" },
-          { token: "string", foreground: "7a9471" },
-          { token: "number", foreground: "c98f8a" },
-          { token: "type", foreground: "e0a899" },
-          { token: "identifier", foreground: "f2e8dc" },
-          { token: "delimiter", foreground: "c9a66b" },
+          { token: "comment", foreground: "7C7C7C", fontStyle: "italic" },
+          { token: "keyword", foreground: "FFD400", fontStyle: "bold" },
+          { token: "string", foreground: "A3E635" },
+          { token: "number", foreground: "FFBA42" },
+          { token: "type", foreground: "FFD400" },
+          { token: "identifier", foreground: "F2EDE4" },
+          { token: "delimiter", foreground: "A3A3A3" },
         ],
         colors: {
-          "editor.background": "#1a0d0f",
-          "editor.foreground": "#f2e8dc",
-          "editor.lineHighlightBackground": "#281418",
-          "editorCursor.foreground": "#c9a66b",
-          "editor.selectionBackground": "#6b1f2a55",
-          "editorLineNumber.foreground": "#5a3a40",
-          "editorLineNumber.activeForeground": "#c9a66b",
-          "editor.inactiveSelectionBackground": "#281418",
+          "editor.background": "#0E0E0E",
+          "editor.foreground": "#F2EDE4",
+          "editor.lineHighlightBackground": "#161616",
+          "editorCursor.foreground": "#FFD400",
+          "editor.selectionBackground": "#FFD40038",
+          "editorLineNumber.foreground": "#6B6B6B",
+          "editorLineNumber.activeForeground": "#FFD400",
+          "editor.inactiveSelectionBackground": "#1C1C1C",
         },
       });
 
@@ -126,7 +126,7 @@ function createEditor(initialCode) {
     monacoEditor = window.monaco.editor.create(container, {
       value: initialCode,
       language: "python",
-      theme: "blackvault-vibrant",
+      theme: "blackvault-obsidian",
       fontSize: 14,
       fontFamily: "'JetBrains Mono', 'Fira Code', 'Consolas', monospace",
       minimap: { enabled: false },
@@ -402,12 +402,17 @@ function updateAttemptsDisplay() {
   if (el) {
     el.textContent = `Trials: ${attemptsRemaining} / ${MAX_ATTEMPTS}`;
     if (attemptsRemaining === 1) {
-      el.style.color = "#ff4444";
+      el.style.color = "#FB7185";
+      el.style.borderColor = "rgba(244, 63, 94, 0.45)";
       el.style.fontWeight = "700";
     } else if (attemptsRemaining === 2) {
-      el.style.color = "#ffaa00";
+      el.style.color = "#FBBF24";
+      el.style.borderColor = "rgba(245, 158, 11, 0.42)";
+      el.style.fontWeight = "600";
     } else {
       el.style.color = "";
+      el.style.borderColor = "";
+      el.style.fontWeight = "";
     }
   }
 }

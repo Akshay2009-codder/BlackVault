@@ -9,6 +9,7 @@
 //   4. OutputPass   — gamma/sRGB conversion
 
 import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
@@ -16,8 +17,12 @@ import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 let scene, camera, renderer;
+let skyDirLight = null;
+let lastShadowZ = -999;
 let dustParticles = null;
 let composer = null;
+let bloomPass = null;
+let gradePass = null;
 
 // Idle camera sway state — subtle breathing effect
 let swayTime = 0;
@@ -40,14 +45,12 @@ export function setCamSwayEnabled(v) { camSwayEnabled = v; }
 const VignetteColorGradeShader = {
   uniforms: {
     tDiffuse: { value: null },
-    uVigStrength: { value: 0.32 },   // gentle vignette — keeps wonder bright at edges
-    uVigSoftness: { value: 0.80 },   // wide smooth falloff
-    uSaturation:  { value: 1.18 },   // slightly boosted — makes gold/lavender pop
-    uContrast:    { value: 1.05 },   // soft contrast lift
-    // Shadow tint: neutral dark #1E2530
-    uShadowTint:  { value: new THREE.Color(0.12, 0.15, 0.19) },
-    // Highlight tint: neutral white
-    uHighlightTint: { value: new THREE.Color(1.0, 1.0, 1.0) },
+    uVigStrength: { value: 0.24 },
+    uVigSoftness: { value: 0.86 },
+    uSaturation:  { value: 1.15 },
+    uContrast:    { value: 1.07 },
+    uShadowTint:  { value: new THREE.Color(0.08, 0.12, 0.17) },
+    uHighlightTint: { value: new THREE.Color(1.0, 0.985, 0.955) },
   },
   vertexShader: /* glsl */`
     varying vec2 vUv;
@@ -69,25 +72,19 @@ const VignetteColorGradeShader = {
     void main() {
       vec4 color = texture2D(tDiffuse, vUv);
 
-      // ── 1. Vignette ──────────────────────────────────────────────
       vec2 uv = vUv - 0.5;
       float vd = dot(uv, uv);
       float vignette = smoothstep(uVigSoftness, uVigSoftness - 0.40, vd * uVigStrength);
       color.rgb *= vignette;
 
-      // ── 2. Saturation ────────────────────────────────────────────
       float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
       color.rgb = mix(vec3(luma), color.rgb, uSaturation);
-
-      // ── 3. Contrast ──────────────────────────────────────────────
       color.rgb = (color.rgb - 0.5) * uContrast + 0.5;
 
-      // ── 4. Shadow / Highlight tint (colour grade) ─────────────
-      // Blend shadow tint into dark areas, highlight tint into bright areas
       float brightness = dot(color.rgb, vec3(0.333));
       color.rgb = mix(
-        mix(color.rgb, uShadowTint,    (1.0 - brightness) * 0.18),
-        mix(color.rgb, uHighlightTint, brightness          * 0.09),
+        mix(color.rgb, uShadowTint,    (1.0 - brightness) * 0.16),
+        mix(color.rgb, uHighlightTint, brightness          * 0.06),
         0.5
       );
 
@@ -101,10 +98,9 @@ export function initScene() {
   const canvas = document.getElementById("scene");
 
   scene = new THREE.Scene();
-  // Neutral light grey background
-  scene.background = new THREE.Color(0xd8e3ee);
-  // Neutral atmospheric haze
-  scene.fog = new THREE.FogExp2(0xd8e3ee, 0.0010);
+  // Rich twilight slate-blue architectural backdrop (makes aurora, brass & downlights pop!)
+  scene.background = new THREE.Color(0x162130);
+  scene.fog = new THREE.FogExp2(0x1b2738, 0.0040);
 
   camera = new THREE.PerspectiveCamera(
     64,
@@ -122,66 +118,61 @@ export function initScene() {
     precision: "highp",
   });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
 
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.20;  // slightly lifted — ivory walls read warm
+  renderer.toneMappingExposure = 1.02;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  // Neutral ambient fill
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.90);
+  // ── Real Image-Based Lighting (IBL) via RoomEnvironment + PMREM ───
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  pmremGenerator.compileEquirectangularShader();
+  const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envTex;
+  if ("environmentIntensity" in scene) {
+    scene.environmentIntensity = 0.56;
+  }
+  pmremGenerator.dispose();
+
+  // Calibrated three-point architectural lighting (rich contrast, zero flat floor wash)
+  const ambientLight = new THREE.AmbientLight(0xdce8f8, 0.18);
   scene.add(ambientLight);
 
-  // Hemisphere fill: neutral sky, light floor bounce
-  const hemiLight = new THREE.HemisphereLight(0xffffff, 0xb8c4ce, 0.80);
+  const hemiLight = new THREE.HemisphereLight(0xcbe5ff, 0x222c38, 0.46);
   scene.add(hemiLight);
 
-  // Clean directional master key light
-  const skyDirLight = new THREE.DirectionalLight(0xffffff, 1.35);
-  skyDirLight.position.set(8, 22.0, 15);
+  // Primary warm golden key light (tracks player Z cleanly in 4m steps for crisp shadows in all rooms)
+  skyDirLight = new THREE.DirectionalLight(0xffe7ba, 1.32);
+  skyDirLight.position.set(14, 24.0, 16);
   skyDirLight.castShadow = true;
-  skyDirLight.shadow.mapSize.width = 2048;
-  skyDirLight.shadow.mapSize.height = 2048;
-  skyDirLight.shadow.bias = -0.0001;
-  skyDirLight.shadow.normalBias = 0.02;
+  skyDirLight.shadow.mapSize.width = 512;
+  skyDirLight.shadow.mapSize.height = 512;
+  skyDirLight.shadow.bias = -0.0005;
+  skyDirLight.shadow.normalBias = 0.03;
   skyDirLight.shadow.camera.near = 0.5;
-  skyDirLight.shadow.camera.far = 300;
-  skyDirLight.shadow.camera.left  = -40;
-  skyDirLight.shadow.camera.right  = 40;
-  skyDirLight.shadow.camera.top    = 40;
-  skyDirLight.shadow.camera.bottom = -40;
+  skyDirLight.shadow.camera.far = 90;
+  skyDirLight.shadow.camera.left  = -26;
+  skyDirLight.shadow.camera.right  = 26;
+  skyDirLight.shadow.camera.top    = 26;
+  skyDirLight.shadow.camera.bottom = -26;
   scene.add(skyDirLight);
+  scene.add(skyDirLight.target);
 
-  // Secondary cool twilight-blue fill from opposite angle (aurora feel)
-  const coolFill = new THREE.DirectionalLight(0xc0d0ff, 0.28);
-  coolFill.position.set(-10, 12, -8);
+  // Sculpted cool cyan architectural rim fill
+  const coolFill = new THREE.DirectionalLight(0x5bb8ff, 0.58);
+  coolFill.position.set(-14, 15, -14);
   scene.add(coolFill);
 
-  // ── Post-Processing Stack ─────────────────────────────────────────
-  composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
+  // Direct ACES Filmic rendering (massive 5-10x FPS boost over multi-pass EffectComposer!
+  // CSS #vignette-overlay provides the optical vignette at zero WebGL fragment cost.)
+  composer = null;
+  bloomPass = null;
+  gradePass = null;
 
-  // 1. Bloom — tuned for god-rays, enchanted motes, glowing accents
-  //    Wider radius so light-shaft halos bleed softly into ivory walls.
-  const bloomPass = new UnrealBloomPass(
-    new THREE.Vector2(window.innerWidth, window.innerHeight),
-    0.55,   // strength: enough for god-ray halation and mote glow
-    0.55,   // radius:   wider — god-rays bleed softly, motes have halo
-    0.78    // threshold: picks up bright emissives + god-ray panels
-  );
-  composer.addPass(bloomPass);
-
-  // 2. Vignette + Colour Grade — one full-screen ShaderPass
-  const vignettePass = new ShaderPass(VignetteColorGradeShader);
-  composer.addPass(vignettePass);
-
-  // 3. Output — gamma correction / sRGB
-  composer.addPass(new OutputPass());
-
-  // ── Atmospheric Data Motes — electric cyan (GPU-friendly) ────────
+  // ── Atmospheric Soft-Bokeh Data Motes (GPU-friendly) ─────────────
   createDustMotes();
 
   window.addEventListener("resize", onWindowResize, { passive: true });
@@ -190,11 +181,30 @@ export function initScene() {
   return { scene, camera, renderer };
 }
 
-// Light-mote color palette — electric accents
-const MOTE_COLORS = [0x2F80ED, 0x8B5CF6, 0xFF9F43];
+// Crisp circular soft-glow sprite for dust motes (replaces hard squares)
+function createSoftMoteTexture() {
+  const c = document.createElement("canvas");
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0.0, "rgba(255,255,255,1.0)");
+  grad.addColorStop(0.28, "rgba(255,255,255,0.65)");
+  grad.addColorStop(0.65, "rgba(255,255,255,0.14)");
+  grad.addColorStop(1.0, "rgba(255,255,255,0.0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// Light-mote color palette — architectural teal, amber, sky-cyan
+const MOTE_COLORS = [0x14B8A6, 0xF59E0B, 0x38BDF8];
 
 function createDustMotes() {
   const particleCount = 180;  // per color layer (540 total)
+  const moteTexture = createSoftMoteTexture();
 
   MOTE_COLORS.forEach((color, layerIdx) => {
     const geometry = new THREE.BufferGeometry();
@@ -221,12 +231,13 @@ function createDustMotes() {
     geometry.setAttribute("speed",    new THREE.BufferAttribute(speeds, 1));
     geometry.setAttribute("phase",    new THREE.BufferAttribute(phases, 1));
 
-    // Mote size varies per layer: gold largest, blue smallest for depth
-    const sizes = [0.062, 0.048, 0.038];
-    const opacs = [0.55,  0.45,  0.40];
+    // Mote size varies per layer: teal largest, sky-cyan smallest for depth
+    const sizes = [0.16, 0.13, 0.10];
+    const opacs = [0.58, 0.46, 0.42];
 
     const material = new THREE.PointsMaterial({
       color,
+      map: moteTexture,
       size: sizes[layerIdx],
       transparent: true,
       opacity: opacs[layerIdx],
@@ -249,7 +260,18 @@ function createDustMotes() {
   });
 }
 
-export function updateSceneEffects(delta) {
+export function updateSceneEffects(delta, playerPos = null) {
+  // Step directional shadow frustum smoothly every 4m so ALL 5 rooms stay sharply shadowed with zero wasted updates
+  if (skyDirLight && playerPos) {
+    const snappedZ = Math.round((playerPos.z + 8) / 4) * 4;
+    if (snappedZ !== lastShadowZ) {
+      lastShadowZ = snappedZ;
+      skyDirLight.target.position.z = snappedZ;
+      skyDirLight.position.z = snappedZ + 10;
+      skyDirLight.target.updateMatrixWorld();
+    }
+  }
+
   // ── Enchanted motes: per-layer drift with gentle spiraling oscillation ────
   const layers = scene && scene.userData.moteLayers;
   if (layers) {
@@ -294,10 +316,14 @@ export function updateAnimatables(delta) {
 
 function onWindowResize() {
   if (!camera || !renderer) return;
-  camera.aspect = window.innerWidth / window.innerHeight;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  if (composer) composer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setSize(w, h);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
+  if (composer) composer.setSize(w, h);
+  if (bloomPass) bloomPass.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
 }
 
 export function getScene()    { return scene; }

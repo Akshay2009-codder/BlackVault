@@ -50,11 +50,11 @@ function paintRooftopReveal(canvas) {
   const ctx = canvas.getContext("2d");
   const W = canvas.width, H = canvas.height;
 
-  // ── Night sky gradient ───────────────────────────────────────────────────
+  // ── Night sky gradient (obsidian → deep teal horizon) ───────────────────
   const sky = ctx.createLinearGradient(0, 0, 0, H * 0.72);
-  sky.addColorStop(0,    "#0a0307");
-  sky.addColorStop(0.4,  "#1e0812");
-  sky.addColorStop(0.72, "#3a1420");
+  sky.addColorStop(0,    "#05090E");
+  sky.addColorStop(0.42, "#0A1822");
+  sky.addColorStop(0.75, "#0F3438");
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, W, H);
 
@@ -63,18 +63,18 @@ function paintRooftopReveal(canvas) {
     const sx = Math.random() * W;
     const sy = Math.random() * H * 0.65;
     const sr = 0.5 + Math.random() * 1.2;
-    ctx.fillStyle = `rgba(242, 232, 220, ${0.3 + Math.random() * 0.7})`;
+    ctx.fillStyle = `rgba(226, 232, 240, ${0.3 + Math.random() * 0.7})`;
     ctx.beginPath();
     ctx.arc(sx, sy, sr, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Warm atmospheric glow near horizon
+  // Soft teal atmospheric glow near horizon
   for (let i = 0; i < 6; i++) {
     const gx = W * 0.2 + Math.random() * W * 0.6;
     const gy = H * 0.5 + Math.random() * H * 0.1;
     const gr = ctx.createRadialGradient(gx, gy, 0, gx, gy, 180 + Math.random() * 120);
-    gr.addColorStop(0, "rgba(201,143,138,0.12)");
+    gr.addColorStop(0, "rgba(20,184,166,0.12)");
     gr.addColorStop(1, "transparent");
     ctx.fillStyle = gr;
     ctx.fillRect(0, 0, W, H);
@@ -82,7 +82,7 @@ function paintRooftopReveal(canvas) {
 
   // ── City background buildings (distant silhouettes) ─────────────────────
   const groundY = H * 0.82;
-  const cityColors = ["#1e0e14", "#160b10", "#10080d"];
+  const cityColors = ["#0D1821", "#0A131A", "#070E14"];
   let cx = -20;
   while (cx < W + 20) {
     const bw = 50 + Math.random() * 120;
@@ -109,18 +109,18 @@ function paintRooftopReveal(canvas) {
 
   // Ground / pavement
   const groundGrad = ctx.createLinearGradient(0, groundY, 0, H);
-  groundGrad.addColorStop(0, "#1a0d0f");
-  groundGrad.addColorStop(1, "#0a0507");
+  groundGrad.addColorStop(0, "#0D151D");
+  groundGrad.addColorStop(1, "#05090E");
   ctx.fillStyle = groundGrad;
   ctx.fillRect(0, groundY, W, H - groundY);
 
   // Street lights
   for (let i = 0; i < 8; i++) {
     const lx = W * 0.05 + i * (W * 0.9 / 7);
-    ctx.fillStyle = "#241417";
+    ctx.fillStyle = "#14202B";
     ctx.fillRect(lx - 3, groundY - 60, 6, 60);
-    ctx.fillStyle = "#c9a66b";
-    ctx.shadowColor = "#c9a66b";
+    ctx.fillStyle = "#F59E0B";
+    ctx.shadowColor = "#F59E0B";
     ctx.shadowBlur = 20;
     ctx.beginPath();
     ctx.arc(lx, groundY - 62, 5, 0, Math.PI * 2);
@@ -142,28 +142,28 @@ function paintRooftopReveal(canvas) {
   ctx.fillStyle = shadowGrad;
   ctx.fillRect(bldX - 40, bldY, bldW + 80, bldH);
 
-  // Building body
+  // Building body (architectural obsidian glass tower)
   const bldGrad = ctx.createLinearGradient(bldX, 0, bldX + bldW, 0);
-  bldGrad.addColorStop(0,   "#241417");
-  bldGrad.addColorStop(0.2, "#2e1a1e");
-  bldGrad.addColorStop(0.8, "#2a1720");
-  bldGrad.addColorStop(1,   "#1e1014");
+  bldGrad.addColorStop(0,   "#0E161E");
+  bldGrad.addColorStop(0.2, "#15222D");
+  bldGrad.addColorStop(0.8, "#121E29");
+  bldGrad.addColorStop(1,   "#0B1218");
   ctx.fillStyle = bldGrad;
   ctx.fillRect(bldX, bldY, bldW, bldH);
 
-  // Gold vertical corner trim lines
-  ctx.fillStyle = "#c9a66b";
+  // Teal/amber vertical corner trim lines
+  ctx.fillStyle = "#14B8A6";
   ctx.fillRect(bldX,             bldY, 4, bldH);
   ctx.fillRect(bldX + bldW - 4,  bldY, 4, bldH);
 
   // Floor bands — each floor has a horizontal accent stripe + lit windows
   const FLOORS = [
-    { label: "5F — THE VAULT",         accent: "#6b1f2a", glow: "#6b1f2a" },
-    { label: "4F — ANOMALY WING",      accent: "#8c2635", glow: "#8c2635" },
-    { label: "3F — CLUSTERING HUB",    accent: "#c9a66b", glow: "#c9a66b" },
-    { label: "2F — REGRESSION LAB",    accent: "#c98f8a", glow: "#c98f8a" },
-    { label: "1F — CLASSIFICATION LAB",accent: "#6b1f2a", glow: "#6b1f2a" },
-    { label: "G  — RECEPTION",         accent: "#c9a66b", glow: "#c9a66b" },
+    { label: "5F — THE VAULT",          accent: "#F59E0B", glow: "#F59E0B" },
+    { label: "4F — ANOMALY WING",       accent: "#F43F5E", glow: "#F43F5E" },
+    { label: "3F — CLUSTERING HUB",     accent: "#14B8A6", glow: "#14B8A6" },
+    { label: "2F — REGRESSION LAB",     accent: "#2DD4BF", glow: "#2DD4BF" },
+    { label: "1F — CLASSIFICATION LAB", accent: "#10B981", glow: "#10B981" },
+    { label: "G  — RECEPTION",          accent: "#FBBF24", glow: "#FBBF24" },
   ];
   const floorH = bldH / FLOORS.length;
 
@@ -208,9 +208,9 @@ function paintRooftopReveal(canvas) {
     }
   });
 
-  // Rooftop spire — gold
-  ctx.fillStyle = "#c9a66b";
-  ctx.shadowColor = "#c9a66b";
+  // Rooftop spire — amber gold
+  ctx.fillStyle = "#F59E0B";
+  ctx.shadowColor = "#F59E0B";
   ctx.shadowBlur = 30;
   const spireX = bldX + bldW / 2;
   ctx.fillRect(spireX - 4, bldY - 80, 8, 80);
@@ -221,19 +221,19 @@ function paintRooftopReveal(canvas) {
   ctx.shadowBlur = 0;
 
   // Building name on facade
-  ctx.font = `bold ${Math.floor(bldW * 0.088)}px 'Inter', sans-serif`;
-  ctx.fillStyle = "rgba(242,232,220,0.12)";
+  ctx.font = `bold ${Math.floor(bldW * 0.088)}px 'Archivo', 'IBM Plex Sans', sans-serif`;
+  ctx.fillStyle = "rgba(226,232,240,0.12)";
   ctx.textAlign = "center";
   ctx.fillText("BLACKVAULT", bldX + bldW / 2, groundY - bldH * 0.5);
   ctx.textAlign = "left";
 
   // Company sign at base — illuminated
-  ctx.fillStyle = "#241417";
+  ctx.fillStyle = "#0B1218";
   ctx.fillRect(bldX + bldW * 0.2, groundY - 40, bldW * 0.6, 35);
-  ctx.fillStyle = "#c9a66b";
-  ctx.shadowColor = "#c9a66b";
+  ctx.fillStyle = "#FBBF24";
+  ctx.shadowColor = "#F59E0B";
   ctx.shadowBlur = 12;
-  ctx.font = "bold 18px 'Inter', sans-serif";
+  ctx.font = "bold 18px 'Archivo', 'IBM Plex Sans', sans-serif";
   ctx.textAlign = "center";
   ctx.fillText("BLACKVAULT CORP", bldX + bldW / 2, groundY - 18);
   ctx.shadowBlur = 0;
@@ -242,8 +242,8 @@ function paintRooftopReveal(canvas) {
   // ── Overlay gradient for text readability ────────────────────────────────
   const textGrad = ctx.createLinearGradient(0, H * 0.65, 0, H);
   textGrad.addColorStop(0,   "transparent");
-  textGrad.addColorStop(0.4, "rgba(10,5,7,0.7)");
-  textGrad.addColorStop(1,   "rgba(10,5,7,0.97)");
+  textGrad.addColorStop(0.4, "rgba(5,9,14,0.72)");
+  textGrad.addColorStop(1,   "rgba(5,9,14,0.96)");
   ctx.fillStyle = textGrad;
   ctx.fillRect(0, H * 0.65, W, H * 0.35);
 }

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none" role="img" aria-label="BlackVault Logo">
+  <!-- Vault Lock Tab (Alert Yellow #FFD400) -->
+  <path d="M51 23L65 11L85 21L75 33L51 23Z" fill="#FFD400"/>
+  <!-- Outer Vault Arch Shield (Paper #F2EDE4) -->
+  <path d="M29 102V46L64 25L99 46V102H88V52L64 38L40 52V102H29Z" fill="#F2EDE4"/>
+  <!-- Dark Interior Cavity -->
+  <path d="M40 102V52L64 38L88 52V102H40Z" fill="#0E0E0E"/>
+  <!-- Subtle Yellow Vault Door Highlight Rim -->
+  <path d="M44 55L64 43L84 55" stroke="#FFD400" stroke-width="2.5" stroke-opacity="0.32"/>
+  <!-- Determined Bird Mascot Head & Body (Paper #F2EDE4) -->
+  <path d="M18 93C32 82 37 64 52 57C67 50 83 56 85 73C86 85 83 96 76 104H26C22 100 18 97 18 93Z" fill="#F2EDE4"/>
+  <!-- Soft Neck / Chest Fold Shadow -->
+  <path d="M32 104C41 94 50 88 60 88C51 95 45 100 42 104H32Z" fill="#C9C3B8"/>
+  <!-- Pointed Alert-Yellow Beak (#FFD400) -->
+  <path d="M77 69L114 75L78 88C75 82 74 75 77 69Z" fill="#FFD400"/>
+  <path d="M78 78L108 75L78 85Z" fill="#D9B000"/>
+  <!-- Determined Angled Eye & Brow -->
+  <circle cx="71" cy="70" r="4.8" fill="#0E0E0E"/>
+  <circle cx="72.4" cy="68.5" r="1.4" fill="#F2EDE4"/>
+  <path d="M55 59L81 67L79 71L54 63Z" fill="#0E0E0E"/>
+  <!-- Crisp Bottom Vault Sill Accent -->
+  <rect x="20" y="102" width="88" height="4" fill="#0E0E0E"/>
+</svg>

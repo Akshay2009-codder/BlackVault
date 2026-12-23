@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="BlackVault — Babylon.js Edition. Corporate Research Tower 3D ML escape game." />
+  <title>BlackVault — Corporate Research Tower (Babylon.js)</title>
+  <link rel="icon" type="image/svg+xml" href="assets/brand/blackvault-logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="vignette-overlay" aria-hidden="true"></div>
+
+  <!-- Precision optical reticle -->
+  <div id="crosshair" aria-hidden="true">
+    <span class="crosshair-ring"></span>
+    <span class="crosshair-dot"></span>
+  </div>
+
+  <!-- Screen-space floating objective waypoint beacon -->
+  <div id="objective-beacon" class="hidden" aria-hidden="true">
+    <span class="beacon-diamond"></span>
+    <span id="objective-beacon-dist">0m</span>
+  </div>
+
+  <!-- ── Boot / Loading Sequence ──────────────────────────────────── -->
+  <div id="boot-overlay" role="status" aria-live="polite">
+    <div class="boot-backdrop" aria-hidden="true"></div>
+
+    <div class="boot-content">
+      <div class="boot-emblem" aria-hidden="true">
+        <img src="assets/brand/blackvault-logo.svg" alt="BlackVault mascot" width="96" height="96" />
+      </div>
+
+      <div class="boot-logo">
+        <h1 class="boot-logo-text"><span class="bv-paper">BLACK</span><span class="bv-yellow">VAULT</span></h1>
+        <p class="boot-logo-sub">Learn ML · Solve Puzzles · Escape</p>
+      </div>
+
+      <div class="boot-progress-shell">
+        <div class="boot-progress-meta">
+          <span class="boot-status" id="boot-status">Initializing Babylon.js engine…</span>
+          <span class="boot-pct" id="boot-pct">0%</span>
+        </div>
+        <div class="boot-bar-wrap">
+          <div class="boot-bar" id="boot-bar"></div>
+        </div>
+      </div>
+
+      <div class="boot-footer">
+        <span>Babylon.js PBR</span>
+        <span class="boot-sep">•</span>
+        <span>Among Us Crewmate</span>
+        <span class="boot-sep">•</span>
+        <span>Monaco Python IDE</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Top-Left Tactical HUD ────────────────────────────────────── -->
+  <div id="hud">
+    <div class="hud-top-row">
+      <img class="hud-brand-logo" src="assets/brand/blackvault-logo.svg" alt="" width="20" height="20" aria-hidden="true" />
+      <span class="hud-eyebrow">Active Sector</span>
+      <span class="hud-dist-pill" id="hud-distance">--m</span>
+      <span class="hud-stars-pill" id="stars-total">★ 0 / 15</span>
+    </div>
+
+    <div class="hud-sector" id="level-label">Room 1 — Classification Lab</div>
+
+    <div class="hud-room-track" id="hud-room-track" aria-label="Tower room progress">
+      <span class="room-seg active" data-room="classification" title="Room 1 — Classification Lab"></span>
+      <span class="room-seg" data-room="regression" title="Room 2 — Regression Lab"></span>
+      <span class="room-seg" data-room="clustering" title="Room 3 — Clustering Hub"></span>
+      <span class="room-seg" data-room="anomaly" title="Room 4 — Anomaly Wing"></span>
+      <span class="room-seg" data-room="mystery" title="Room 5 — The Vault"></span>
+    </div>
+
+    <div class="hud-footer-row">
+      <span id="doors-remaining">Rooms remaining: 5</span>
+      <span id="build-tag">BABYLON</span>
+    </div>
+  </div>
+
+  <!-- ── Top-Right Voice Control ──────────────────────────────────── -->
+  <button id="voice-toggle-btn" type="button" title="Toggle WARDEN voice synthesis">🔊 VOICE</button>
+
+  <!-- ── Bottom-Left Quick Controls Bar ───────────────────────────── -->
+  <div id="controls-strip" aria-hidden="true">
+    <span class="ctrl-item"><kbd>WASD</kbd> Move</span>
+    <span class="ctrl-item"><kbd>Shift</kbd> Run</span>
+    <span class="ctrl-item"><kbd>Space</kbd> Jump</span>
+    <span class="ctrl-item"><kbd>V</kbd> View <span class="cam-mode-pill" id="cam-mode-pill">3P</span></span>
+    <span class="ctrl-item"><kbd>E</kbd> Terminal</span>
+    <span class="ctrl-item"><kbd>Esc</kbd> Pause</span>
+  </div>
+
+  <!-- ── Interact Prompt ──────────────────────────────────────────── -->
+  <div id="interact-prompt" class="hidden" role="status">Press E to access terminal</div>
+
+  <!-- ── Security Guard (WARDEN) Subtitle ─────────────────────────── -->
+  <div id="guard-subtitle" role="status" aria-live="polite"></div>
+
+  <!-- ── Sector Cleared Notification ──────────────────────────────── -->
+  <div id="sector-cleared-banner" class="hidden" role="status">
+    <div class="cleared-icon" aria-hidden="true">✓</div>
+    <div class="cleared-content">
+      <h2 id="cleared-title">Room Cleared!</h2>
+      <p id="cleared-desc">Blast door open. Advance into the next wing.</p>
+    </div>
+  </div>
+
+  <!-- ── Pause Menu ───────────────────────────────────────────────── -->
+  <div id="pause-menu" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <div class="modal-card pause-card">
+      <img class="modal-brand-logo" src="assets/brand/blackvault-logo.svg" alt="BlackVault logo" width="48" height="48" />
+      <h2 id="pause-title">Paused</h2>
+      <p class="modal-lead">Babylon.js Research Tower suspended. Progress is saved automatically.</p>
+
+      <div class="pause-options">
+        <button id="resume-btn" class="primary-btn" type="button">▶ Resume Exploration</button>
+        <button id="restart-level-btn" class="secondary-btn" type="button">↺ Restart Tower</button>
+        <a href="game.html" class="secondary-btn pause-home-link">Switch to Three.js Edition</a>
+        <a href="index.html" class="secondary-btn pause-home-link">← Overview Page</a>
+      </div>
+
+      <div class="pause-settings">
+        <h3>Audio &amp; Telemetry</h3>
+        <div class="setting-row">
+          <label for="pause-voice-toggle-btn">WARDEN Voice Synthesis</label>
+          <button id="pause-voice-toggle-btn" type="button">🔊 ON</button>
+        </div>
+        <div class="setting-row">
+          <label for="render-scale-btn">Render Quality</label>
+          <button id="render-scale-btn" class="ide-ghost-btn" type="button">Turbo (1.0x)</button>
+        </div>
+        <div class="setting-row">
+          <label for="fps-readout">Engine Performance</label>
+          <span style="font-family: var(--font-mono); color: var(--teal-bright); font-size: 12px;"><span id="fps-readout">60 FPS</span> · <span id="mesh-count-readout" style="color: var(--text-muted);">--</span></span>
+        </div>
+      </div>
+
+      <div class="pause-controls-grid" aria-label="Keyboard controls">
+        <div class="pc-row"><kbd>W A S D</kbd><span>Move</span></div>
+        <div class="pc-row"><kbd>Shift</kbd><span>Sprint</span></div>
+        <div class="pc-row"><kbd>Space</kbd><span>Jump</span></div>
+        <div class="pc-row"><kbd>V</kbd><span>3rd / 1st View</span></div>
+        <div class="pc-row"><kbd>E</kbd><span>Open Terminal</span></div>
+        <div class="pc-row"><kbd>Ctrl+↵</kbd><span>Run Code</span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Radar Minimap / Compass ──────────────────────────────────── -->
+  <div id="minimap-container" aria-label="Target compass">
+    <svg class="minimap-dial" viewBox="0 0 92 92" aria-hidden="true">
+      <circle cx="46" cy="46" r="43" stroke="rgba(255,212,0,0.34)" stroke-width="1" fill="none"/>
+      <circle cx="46" cy="46" r="29" stroke="rgba(242,237,228,0.10)" stroke-width="1" stroke-dasharray="3 4" fill="none"/>
+      <line x1="46" y1="3" x2="46" y2="10" stroke="rgba(255,212,0,0.85)" stroke-width="1.5" stroke-linecap="round"/>
+      <line x1="46" y1="82" x2="46" y2="89" stroke="rgba(242,237,228,0.22)" stroke-width="1"/>
+      <line x1="3" y1="46" x2="10" y2="46" stroke="rgba(242,237,228,0.22)" stroke-width="1"/>
+      <line x1="82" y1="46" x2="89" y2="46" stroke="rgba(242,237,228,0.22)" stroke-width="1"/>
+    </svg>
+    <div id="minimap-arrow" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+        <path d="M12 3L19 19L12 15.2L5 19L12 3Z" fill="#FFD400" stroke="#0E0E0E" stroke-width="0.9" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div id="minimap-label">CLASS</div>
+  </div>
+
+  <!-- ── Achievement Popup ────────────────────────────────────────── -->
+  <div id="achievement-popup" class="hidden" role="status">
+    <div class="ach-icon" aria-hidden="true">★</div>
+    <div class="ach-body">
+      <div class="ach-title">3-Star Clear!</div>
+      <div class="ach-sub">Perfect execution.</div>
+    </div>
+  </div>
+
+  <!-- ── Finale / Rooftop Reveal Overlay ──────────────────────────── -->
+  <div id="finale-overlay">
+    <canvas id="finale-canvas"></canvas>
+    <div id="finale-text-panel">
+      <div class="finale-card">
+        <h1 id="finale-headline">You Made It Through.</h1>
+        <p id="finale-sub">Five floors. Five puzzles. The whole tower — yours.</p>
+        <div id="finale-tagline">— BLACKVAULT CORP —</div>
+        <button id="finale-back-btn" type="button">✓ Return to Lobby</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Monaco Python IDE Terminal ───────────────────────────────── -->
+  <div id="pycharm-ide" class="overlay hidden" role="dialog" aria-modal="true" aria-label="BlackVault Python Security Terminal">
+    <div class="ide-window">
+      <div class="ide-titlebar">
+        <div class="ide-titlebar-left">
+          <div class="ide-dots" aria-hidden="true">
+            <span class="dot red"></span>
+            <span class="dot yellow"></span>
+            <span class="dot green"></span>
+          </div>
+          <div class="ide-brand"><img src="assets/brand/blackvault-logo.svg" alt="" width="22" height="22" /><span>BLACK<span class="bv-yellow">VAULT</span></span></div>
+          <div class="ide-tab" id="ide-tab-label">task.py</div>
+        </div>
+
+        <div class="ide-meta">
+          <span class="timer-ring-wrap" title="Time remaining">
+            <svg class="timer-ring-svg" viewBox="0 0 44 44" width="32" height="32" aria-hidden="true">
+              <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,0.20)" stroke-width="3"/>
+              <circle id="timer-ring-progress" cx="22" cy="22" r="18" fill="none" stroke="#10B981" stroke-width="3" stroke-linecap="round" stroke-dasharray="113.1 113.1" transform="rotate(-90 22 22)"/>
+            </svg>
+            <span id="terminal-timer">10:00</span>
+          </span>
+          <span id="terminal-attempts">Trials: 3 / 3</span>
+          <button id="terminal-close" type="button" title="Close terminal (Esc)" aria-label="Close terminal">&times;</button>
+        </div>
+      </div>
+
+      <div class="ide-body">
+        <div class="ide-left">
+          <div class="tiered-steps-bar" id="tiered-steps-bar">
+            <div class="step-chip active" id="chip-step-1">
+              <span class="chip-num">1</span>
+              <span class="chip-label" id="task-badge-label">Data Cleaning Challenge</span>
+            </div>
+            <button id="hint-toggle-btn" class="ide-ghost-btn" type="button" title="Toggle helpful hint">Hint</button>
+          </div>
+
+          <div class="panel-section-label">Challenge Brief</div>
+          <div id="problem-statement" class="problem-statement">Loading challenge...</div>
+          <div id="terminal-example" class="terminal-example hidden"></div>
+          <div id="terminal-hint" class="terminal-hint hidden"></div>
+
+          <div class="dataset-panel">
+            <div class="dataset-panel-header">
+              <span class="dataset-panel-title">Dataset Preview</span>
+              <span class="dataset-chip" id="dataset-badge">Live Input</span>
+            </div>
+            <div class="dataset-stats" id="dataset-stats"></div>
+            <div class="table-scroll-container" id="dataset-table-wrap">
+              <table id="dataset-table"><thead></thead><tbody></tbody></table>
+            </div>
+          </div>
+        </div>
+
+        <div class="ide-right">
+          <div class="editor-toolbar">
+            <span class="editor-lang-pill">
+              <span class="lang-dot" aria-hidden="true"></span>
+              Python 3
+            </span>
+            <button id="reset-code-btn" class="ide-ghost-btn" type="button" title="Restore starter template">Reset Code</button>
+            <span class="editor-shortcut-hint"><kbd>Ctrl</kbd>+<kbd>↵</kbd> Run · <kbd>Esc</kbd> Close</span>
+          </div>
+
+          <div id="code-editor-container" style="flex: 1; min-height: 200px;"></div>
+
+          <div class="ide-console">
+            <div class="ide-console-header">
+              <span class="ide-console-title">Console Output</span>
+              <span class="console-live-tag">Mainframe Stream</span>
+            </div>
+            <div id="terminal-result"></div>
+          </div>
+
+          <div class="ide-action-bar">
+            <button id="submit-btn" class="primary-btn" type="button">
+              <span>▶ Run &amp; Unlock Door</span>
+              <kbd>Ctrl+Enter</kbd>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="ide-statusbar" aria-hidden="true">
+        <span class="status-pill-ok">● Ready</span>
+        <span>Babylon.js Engine · UTF-8</span>
+        <span class="status-spacer"></span>
+        <span>Write real Python — no shortcut selectors</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Level Complete Overlay ───────────────────────────────────── -->
+  <div id="level-complete" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="sector-complete-title">
+    <div class="modal-card complete-card">
+      <h2 id="sector-complete-title">Sector Complete</h2>
+      <div id="level-results-grid"></div>
+      <div id="level-complete-summary"></div>
+      <p class="sub-text">All five wings cleared on Babylon.js.</p>
+      <button id="next-sector-btn" class="primary-btn" type="button">Play Again →</button>
+    </div>
+  </div>
+
+  <!-- Babylon.js 7 + Loaders + Monaco -->
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+  <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
+  <script type="module" src="src/babylonGame.js"></script>
+</body>
+</html>

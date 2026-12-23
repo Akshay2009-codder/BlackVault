@@ -13,6 +13,7 @@ import * as THREE from "three";
 import { loadModel } from "./modelLoader.js";
 import { setPlayerSittingState } from "./character.js";
 import { getCollisionBoxes } from "./world.js";
+import { playFootstepSFX } from "./ambient.js";
 
 let camera = null;
 let domElement = null;
@@ -28,12 +29,14 @@ const WALK_SPEED = 7.0;
 const RUN_SPEED = 12.0;
 const EYE_HEIGHT = 1.7;
 
-// --- Jump & Vertical Physics ---
+// --- Jump & Vertical Physics (with coyote time + jump buffer) ---
 let posY = 0;
 let velocityY = 0;
-const GRAVITY = -24.0;
-const JUMP_IMPULSE = 8.5;
+const GRAVITY = -23.0;
+const JUMP_IMPULSE = 8.4;
 let isGrounded = true;
+let coyoteTimer = 0;
+let jumpBufferTimer = 0;
 
 // Studio room & facility boundaries (Scaled for 38m wide building)
 const BOUND_MIN_X = -18.2;
@@ -41,7 +44,7 @@ const BOUND_MAX_X = 18.2;
 const BOUND_MIN_Z = -7.5;
 let BOUND_MAX_Z = 28.5; // Expands dynamically as security doors are unlocked
 
-const PLAYER_RADIUS = 0.28;
+const PLAYER_RADIUS = 0.40;
 
 function resolveCollisions(currentX, currentZ, deltaX, deltaZ) {
   let nextX = currentX + deltaX;
@@ -129,8 +132,13 @@ export function setMaxZBound(maxZ) {
 
 // --- Camera mode system ---
 let cameraMode = "first-person"; // "first-person" | "third-person"
-const TP_OFFSET = new THREE.Vector3(0, 1.2, 3.5); // behind + above
+let tpCamDist = 3.9;
+const TP_OFFSET = new THREE.Vector3(0, 1.35, 3.9); // behind + above
 let tpTargetPos = new THREE.Vector3();
+let characterYaw = Math.PI;
+let isDraggingLook = false;
+let lastPointerX = 0;
+let lastPointerY = 0;
 
 // --- Visible first-person body (arms) ---
 let armsGroup = null;
@@ -306,9 +314,10 @@ function loadViewModel() {
   });
 }
 
-// ── Procedural bone animation ─────────────────────────────────────────
+// ── Procedural bone animation (zero-allocation per frame) ─────────────
 
 const _q = new THREE.Quaternion();
+const _rotQ = new THREE.Quaternion();
 const _axis = new THREE.Vector3();
 
 function animateArmBones(delta, moving) {
@@ -321,38 +330,42 @@ function animateArmBones(delta, moving) {
 
     if (armBones.upperArmL && restPoses.upperArmL) {
       _q.copy(restPoses.upperArmL);
-      _axis.set(1, 0, 0);
-      _q.multiply(new THREE.Quaternion().setFromAxisAngle(_axis, swing));
+      _rotQ.setFromAxisAngle(_axis.set(1, 0, 0), swing);
+      _q.multiply(_rotQ);
       armBones.upperArmL.quaternion.slerp(_q, 0.3);
     }
     if (armBones.upperArmR && restPoses.upperArmR) {
       _q.copy(restPoses.upperArmR);
-      _axis.set(1, 0, 0);
-      _q.multiply(new THREE.Quaternion().setFromAxisAngle(_axis, counterSwing));
+      _rotQ.setFromAxisAngle(_axis.set(1, 0, 0), counterSwing);
+      _q.multiply(_rotQ);
       armBones.upperArmR.quaternion.slerp(_q, 0.3);
     }
 
     const foreSwing = Math.abs(Math.sin(walkTime * mult)) * 0.10;
     if (armBones.lowerArmL && restPoses.lowerArmL) {
       _q.copy(restPoses.lowerArmL);
-      _q.multiply(new THREE.Quaternion().setFromAxisAngle(_axis.set(1, 0, 0), -foreSwing));
+      _rotQ.setFromAxisAngle(_axis.set(1, 0, 0), -foreSwing);
+      _q.multiply(_rotQ);
       armBones.lowerArmL.quaternion.slerp(_q, 0.3);
     }
     if (armBones.lowerArmR && restPoses.lowerArmR) {
       _q.copy(restPoses.lowerArmR);
-      _q.multiply(new THREE.Quaternion().setFromAxisAngle(_axis.set(1, 0, 0), -foreSwing));
+      _rotQ.setFromAxisAngle(_axis.set(1, 0, 0), -foreSwing);
+      _q.multiply(_rotQ);
       armBones.lowerArmR.quaternion.slerp(_q, 0.3);
     }
 
     const shoulderBob = Math.sin(walkTime * mult * 2) * 0.04;
     if (armBones.clavicleL && restPoses.clavicleL) {
       _q.copy(restPoses.clavicleL);
-      _q.multiply(new THREE.Quaternion().setFromAxisAngle(_axis.set(0, 0, 1), shoulderBob));
+      _rotQ.setFromAxisAngle(_axis.set(0, 0, 1), shoulderBob);
+      _q.multiply(_rotQ);
       armBones.clavicleL.quaternion.slerp(_q, 0.2);
     }
     if (armBones.clavicleR && restPoses.clavicleR) {
       _q.copy(restPoses.clavicleR);
-      _q.multiply(new THREE.Quaternion().setFromAxisAngle(_axis.set(0, 0, 1), -shoulderBob));
+      _rotQ.setFromAxisAngle(_axis.set(0, 0, 1), -shoulderBob);
+      _q.multiply(_rotQ);
       armBones.clavicleR.quaternion.slerp(_q, 0.2);
     }
 
@@ -363,14 +376,18 @@ function animateArmBones(delta, moving) {
 
     if (armBones.upperArmL && restPoses.upperArmL) {
       _q.copy(restPoses.upperArmL);
-      _q.multiply(new THREE.Quaternion().setFromAxisAngle(_axis.set(1, 0, 0), breathe));
-      _q.multiply(new THREE.Quaternion().setFromAxisAngle(_axis.set(0, 0, 1), drift));
+      _rotQ.setFromAxisAngle(_axis.set(1, 0, 0), breathe);
+      _q.multiply(_rotQ);
+      _rotQ.setFromAxisAngle(_axis.set(0, 0, 1), drift);
+      _q.multiply(_rotQ);
       armBones.upperArmL.quaternion.slerp(_q, 0.15);
     }
     if (armBones.upperArmR && restPoses.upperArmR) {
       _q.copy(restPoses.upperArmR);
-      _q.multiply(new THREE.Quaternion().setFromAxisAngle(_axis.set(1, 0, 0), breathe));
-      _q.multiply(new THREE.Quaternion().setFromAxisAngle(_axis.set(0, 0, 1), -drift));
+      _rotQ.setFromAxisAngle(_axis.set(1, 0, 0), breathe);
+      _q.multiply(_rotQ);
+      _rotQ.setFromAxisAngle(_axis.set(0, 0, 1), -drift);
+      _q.multiply(_rotQ);
       armBones.upperArmR.quaternion.slerp(_q, 0.15);
     }
 
@@ -420,13 +437,34 @@ export async function initPlayer(cam, element = document.body, sceneRef = null) 
     const isModalOpen = (terminal && !terminal.classList.contains("hidden")) ||
                         (pycharm && !pycharm.classList.contains("hidden"));
     if (!isModalOpen && !movementLocked) {
-      element.requestPointerLock();
+      safeRequestPointerLock(element);
     }
   });
+
+  // Smooth drag-to-look fallback when pointer lock is unavailable or released
+  element.addEventListener("pointerdown", (e) => {
+    if (movementLocked || isTerminalOrEditorActive()) return;
+    isDraggingLook = true;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+  });
+  window.addEventListener("pointerup", () => {
+    isDraggingLook = false;
+  });
+  element.addEventListener("wheel", (e) => {
+    if (movementLocked || isTerminalOrEditorActive() || cameraMode !== "third-person") return;
+    tpCamDist = Math.max(2.8, Math.min(7.2, tpCamDist + e.deltaY * 0.0032));
+  }, { passive: true });
 
   document.addEventListener("pointerlockchange", () => {
     isLocked = document.pointerLockElement === element;
   });
+  syncCamModeBadge();
+}
+
+function syncCamModeBadge() {
+  const pill = document.getElementById("cam-mode-pill");
+  if (pill) pill.textContent = cameraMode === "third-person" ? "3P" : "1P";
 }
 
 function isTerminalOrEditorActive() {
@@ -457,10 +495,7 @@ function onKeyDown(e) {
   }
 
   if (e.code === "Space") {
-    if (isGrounded) {
-      velocityY = JUMP_IMPULSE;
-      isGrounded = false;
-    }
+    jumpBufferTimer = 0.12;
     return;
   }
 
@@ -501,14 +536,27 @@ function onKeyUp(e) {
 }
 
 function onMouseMove(e) {
-  if (!isLocked || !camera || movementLocked || isTerminalOrEditorActive()) return;
+  if (!camera || movementLocked || isTerminalOrEditorActive()) return;
 
-  const movementX = e.movementX || 0;
-  const movementY = e.movementY || 0;
+  let movementX = 0;
+  let movementY = 0;
+  let sens = 0.0022;
+  if (isLocked) {
+    movementX = e.movementX || 0;
+    movementY = e.movementY || 0;
+  } else if (isDraggingLook) {
+    movementX = e.clientX - lastPointerX;
+    movementY = e.clientY - lastPointerY;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+    sens = 0.0040;
+  } else {
+    return;
+  }
 
   euler.setFromQuaternion(camera.quaternion);
-  euler.y -= movementX * 0.0022;
-  euler.x -= movementY * 0.0022;
+  euler.y -= movementX * sens;
+  euler.x -= movementY * sens;
   euler.x = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, euler.x));
 
   camera.quaternion.setFromEuler(euler);
@@ -524,6 +572,7 @@ function toggleCameraMode() {
     if (armsGroup) armsGroup.visible = true;
     if (playerBodyMesh) playerBodyMesh.visible = false;
   }
+  syncCamModeBadge();
 }
 
 export function getCameraMode() {
@@ -538,7 +587,21 @@ export function getIsGrounded() {
   return isGrounded;
 }
 
+// Reusable zero-allocation scratch vectors for 60 FPS update loop
 const _playerWorldPos = new THREE.Vector3();
+const _upAxis = new THREE.Vector3(0, 1, 0);
+const _fwd = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _tpOff = new THREE.Vector3();
+const _lookTarget = new THREE.Vector3();
+
+// AAA Camera Feel State
+const BASE_FOV = 64;
+const SPRINT_FOV = 70.5;
+let currentFov = BASE_FOV;
+let currentRoll = 0;
+let landingDip = 0;
+let lastStepSin = 0;
 
 export function updatePlayer(delta) {
   if (!camera || movementLocked) {
@@ -546,58 +609,108 @@ export function updatePlayer(delta) {
     return;
   }
 
-  // Vertical Jump & Gravity Physics
+  // Vertical Jump, Coyote Time, Jump Buffer & Gravity Physics + Landing Camera Dip
+  if (isGrounded) {
+    coyoteTimer = 0.12;
+  } else {
+    coyoteTimer = Math.max(0, coyoteTimer - delta);
+  }
+  if (jumpBufferTimer > 0) {
+    jumpBufferTimer = Math.max(0, jumpBufferTimer - delta);
+    if (coyoteTimer > 0) {
+      velocityY = JUMP_IMPULSE;
+      isGrounded = false;
+      coyoteTimer = 0;
+      jumpBufferTimer = 0;
+    }
+  }
+
   if (!isGrounded) {
     velocityY += GRAVITY * delta;
     posY += velocityY * delta;
     if (posY <= 0) {
       posY = 0;
+      landingDip = Math.min(0.16, Math.abs(velocityY) * 0.015);
       velocityY = 0;
       isGrounded = true;
+      playFootstepSFX(true);
     }
+  }
+  if (landingDip > 0.001) {
+    landingDip *= Math.exp(-10.0 * delta);
+  } else {
+    landingDip = 0;
   }
 
   direction.z = Number(moveState.forward) - Number(moveState.backward);
   direction.x = Number(moveState.right) - Number(moveState.left);
   direction.normalize();
 
+  const isMoving = moveState.forward || moveState.backward || moveState.left || moveState.right;
+  const isSprinting = isMoving && moveState.shift && isGrounded;
   const currentSpeed = moveState.shift ? RUN_SPEED : WALK_SPEED;
 
+  // Dynamic Sprint FOV Kick (smooth exponential feel)
+  const targetFov = isSprinting ? SPRINT_FOV : BASE_FOV;
+  if (Math.abs(targetFov - currentFov) > 0.05) {
+    currentFov += (targetFov - currentFov) * (1.0 - Math.exp(-8.5 * delta));
+    camera.fov = currentFov;
+    camera.updateProjectionMatrix();
+  }
+
   // Frame-rate independent velocity interpolation
-  const damp = 1.0 - Math.exp(-12.0 * delta); // 12.0 for responsive but smooth easing
+  const damp = 1.0 - Math.exp(-13.0 * delta);
   const targetVelX = direction.x * currentSpeed;
   const targetVelZ = -direction.z * currentSpeed;
 
   velocity.x += (targetVelX - velocity.x) * damp;
   velocity.z += (targetVelZ - velocity.z) * damp;
 
-  const forward = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), euler.y);
-  const right = new THREE.Vector3(1, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), euler.y);
+  _fwd.set(0, 0, -1).applyAxisAngle(_upAxis, euler.y);
+  _right.set(1, 0, 0).applyAxisAngle(_upAxis, euler.y);
 
-  const dx = forward.x * (-velocity.z * delta) + right.x * (velocity.x * delta);
-  const dz = forward.z * (-velocity.z * delta) + right.z * (velocity.x * delta);
+  const dx = _fwd.x * (-velocity.z * delta) + _right.x * (velocity.x * delta);
+  const dz = _fwd.z * (-velocity.z * delta) + _right.z * (velocity.x * delta);
+
+  // Subtle strafe camera roll banking (±1.0 deg) in first-person
+  const targetRoll = cameraMode === "first-person" && isLocked
+    ? -direction.x * (moveState.shift ? 0.022 : 0.015)
+    : 0;
+  currentRoll += (targetRoll - currentRoll) * (1.0 - Math.exp(-10.0 * delta));
+
+  // Auto-hide center crosshair in 3rd-person unless targeting an interactive terminal
+  const ch = document.getElementById("crosshair");
+  if (ch) {
+    const showReticle = cameraMode === "first-person" || ch.classList.contains("targeting");
+    ch.style.opacity = showReticle ? "" : "0";
+  }
 
   if (cameraMode === "first-person") {
     const resolved = resolveCollisions(camera.position.x, camera.position.z, dx, dz);
     camera.position.x = resolved.x;
     camera.position.z = resolved.z;
 
-    const moving = moveState.forward || moveState.backward || moveState.left || moveState.right;
     const bobMult = moveState.shift ? 14 : 9;
-    const bobAmp = moveState.shift ? 0.055 : 0.035;
+    const bobAmp = moveState.shift ? 0.055 : 0.032;
 
-    if (moving && isLocked && isGrounded) {
+    if (isMoving && isGrounded) {
       walkTime += delta * bobMult;
-      camera.position.y = EYE_HEIGHT + posY + Math.sin(walkTime) * bobAmp;
+      const s = Math.sin(walkTime);
+      // Trigger footstep audio on stride trough
+      if (lastStepSin >= 0 && s < 0) playFootstepSFX(moveState.shift);
+      lastStepSin = s;
+
+      camera.position.y = EYE_HEIGHT + posY - landingDip + s * bobAmp;
 
       if (armsGroup) {
         const baseY = viewModelLoaded ? -1.55 : 0;
         armsGroup.position.y = baseY + Math.sin(walkTime * 2) * 0.015;
-        armsGroup.rotation.z = Math.sin(walkTime) * 0.025;
+        armsGroup.rotation.z = s * 0.022;
       }
     } else {
       walkTime = 0;
-      camera.position.y += (EYE_HEIGHT + posY - camera.position.y) * Math.min(1, delta * 12);
+      lastStepSin = 0;
+      camera.position.y += (EYE_HEIGHT + posY - landingDip - camera.position.y) * Math.min(1, delta * 12);
 
       if (armsGroup) {
         const baseY = viewModelLoaded ? -1.55 : 0;
@@ -606,40 +719,68 @@ export function updatePlayer(delta) {
       }
     }
 
-    animateArmBones(delta, moving && isLocked);
+    if (Math.abs(currentRoll) > 0.0002) {
+      euler.z = currentRoll;
+      camera.quaternion.setFromEuler(euler);
+    } else if (euler.z !== 0) {
+      euler.z = 0;
+      camera.quaternion.setFromEuler(euler);
+    }
+
+    animateArmBones(delta, isMoving);
 
     _playerWorldPos.copy(camera.position);
 
     if (playerBodyMesh) {
       playerBodyMesh.position.set(camera.position.x, posY, camera.position.z);
       playerBodyMesh.rotation.y = euler.y;
+      characterYaw = euler.y;
     }
 
   } else {
-    // Third-person mode
+    // Third-person mode (smooth velocity-aligned turn + wall clamp + wheel zoom)
     if (playerBodyMesh) {
       const resolved = resolveCollisions(playerBodyMesh.position.x, playerBodyMesh.position.z, dx, dz);
       playerBodyMesh.position.x = resolved.x;
       playerBodyMesh.position.z = resolved.z;
       playerBodyMesh.position.y = posY;
 
-      playerBodyMesh.rotation.y = euler.y;
+      const worldSpeed = Math.hypot(dx, dz) / Math.max(0.001, delta);
+      if (worldSpeed > 0.35) {
+        // Model forward is -Z -> yaw = atan2(-vx, -vz)
+        const targetYaw = Math.atan2(-dx, -dz);
+        let diff = targetYaw - characterYaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        characterYaw += diff * (1.0 - Math.exp(-12.5 * delta));
+      }
+      playerBodyMesh.rotation.y = characterYaw;
 
-      const offset = TP_OFFSET.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), euler.y);
+      if (isMoving && isGrounded) {
+        walkTime += delta * (moveState.shift ? 12.5 : 8.5);
+        const s = Math.sin(walkTime);
+        if (lastStepSin >= 0 && s < 0) playFootstepSFX(moveState.shift);
+        lastStepSin = s;
+      } else {
+        lastStepSin = 0;
+      }
+
+      TP_OFFSET.set(0, 1.35 + (tpCamDist - 3.9) * 0.25, tpCamDist);
+      _tpOff.copy(TP_OFFSET).applyAxisAngle(_upAxis, euler.y);
       tpTargetPos.set(
-        playerBodyMesh.position.x + offset.x,
-        playerBodyMesh.position.y + EYE_HEIGHT + offset.y,
-        playerBodyMesh.position.z + offset.z
+        Math.max(BOUND_MIN_X + 0.6, Math.min(BOUND_MAX_X - 0.6, playerBodyMesh.position.x + _tpOff.x)),
+        playerBodyMesh.position.y + EYE_HEIGHT + _tpOff.y - landingDip,
+        Math.max(-5.1, Math.min(BOUND_MAX_Z - 0.4, playerBodyMesh.position.z + _tpOff.z))
       );
 
-      camera.position.lerp(tpTargetPos, Math.min(1, delta * 8));
+      camera.position.lerp(tpTargetPos, 1.0 - Math.exp(-11.0 * delta));
 
-      const lookTarget = new THREE.Vector3(
+      _lookTarget.set(
         playerBodyMesh.position.x,
-        playerBodyMesh.position.y + EYE_HEIGHT,
+        playerBodyMesh.position.y + EYE_HEIGHT * 0.92,
         playerBodyMesh.position.z
       );
-      camera.lookAt(lookTarget);
+      camera.lookAt(_lookTarget);
 
       _playerWorldPos.copy(playerBodyMesh.position);
       _playerWorldPos.y = EYE_HEIGHT + posY;
@@ -665,6 +806,7 @@ export function setPlayerPosition(x, y, z, facingYaw = null) {
   if (facingYaw !== null) {
     euler.y = facingYaw;
     euler.x = 0;
+    characterYaw = facingYaw;
     if (camera) camera.quaternion.setFromEuler(euler);
   }
   _playerWorldPos.set(x, targetY + EYE_HEIGHT, z);
@@ -674,10 +816,22 @@ export function setPlayerPosition(x, y, z, facingYaw = null) {
   isGrounded = true;
 }
 
+function safeRequestPointerLock(el) {
+  if (!el || typeof el.requestPointerLock !== "function") return;
+  try {
+    const maybePromise = el.requestPointerLock();
+    if (maybePromise && typeof maybePromise.catch === "function") {
+      maybePromise.catch(() => {});
+    }
+  } catch {
+    // Ignore pointer-lock errors in embedded webviews or non-fullscreen contexts
+  }
+}
+
 export function getControls() {
   return {
     isLocked,
-    lock: () => domElement && domElement.requestPointerLock(),
+    lock: () => safeRequestPointerLock(domElement),
     unlock: () => document.exitPointerLock && document.exitPointerLock(),
   };
 }

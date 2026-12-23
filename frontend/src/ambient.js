@@ -144,3 +144,35 @@ export function fadeInAmbient(durationSeconds = 2.0) {
   if (!masterGain || !ctx) return;
   masterGain.gain.linearRampToValueAtTime(0.72, ctx.currentTime + durationSeconds);
 }
+
+// Synthesized soft architectural footstep (stone floor, zero external assets)
+export function playFootstepSFX(isRunning = false) {
+  if (!ctx || ctx.state !== "running") return;
+  try {
+    const t = ctx.currentTime;
+    const dur = isRunning ? 0.055 : 0.045;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime((isRunning ? 420 : 300) + Math.random() * 90, t);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(isRunning ? 0.06 : 0.036, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(t);
+  } catch {
+    // Audio error ignored
+  }
+}

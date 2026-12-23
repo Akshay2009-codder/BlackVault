@@ -46,6 +46,14 @@ export function renderHud(state) {
         ? "All rooms cleared — vault exit open"
         : `Rooms remaining: ${remaining.length}`;
   }
+
+  // Update 5-segment tower room progress strip
+  const segs = document.querySelectorAll("#hud-room-track .room-seg");
+  segs.forEach((seg) => {
+    const key = seg.dataset.room;
+    seg.classList.toggle("cleared", cleared.includes(key));
+    seg.classList.toggle("active", !cleared.includes(key) && key === room);
+  });
 }
 
 function _updateStarEl(val) {
@@ -76,12 +84,29 @@ function _animateStarCount() {
   _starRafId = requestAnimationFrame(step);
 }
 
-export function showInteractPrompt(text) {
+export function showInteractPrompt(text, mode = "active") {
   const el = document.getElementById("interact-prompt");
-  if (el) {
+  if (!el) return;
+
+  el.classList.remove("is-locked", "is-warning");
+  if (mode === "locked") el.classList.add("is-locked");
+  if (mode === "warning") el.classList.add("is-warning");
+
+  // Render crisp <kbd>E</kbd> keycap badge for "Press E to ..." prompts safely via DOM
+  const match = typeof text === "string" ? text.match(/^Press E to\s+(.+)$/i) : null;
+  if (match) {
+    el.textContent = "";
+    const kbd = document.createElement("kbd");
+    kbd.textContent = "E";
+    const span = document.createElement("span");
+    span.textContent = match[1].charAt(0).toUpperCase() + match[1].slice(1);
+    el.appendChild(kbd);
+    el.appendChild(span);
+  } else {
     el.textContent = text;
-    el.classList.remove("hidden");
   }
+
+  el.classList.remove("hidden");
 }
 
 export function hideInteractPrompt() {
@@ -172,12 +197,12 @@ export function updateTimerRing(fraction) {
   const dash = circ * Math.max(0, Math.min(1, fraction));
   ring.style.strokeDasharray = `${dash.toFixed(2)} ${circ.toFixed(2)}`;
 
-  // Colour: green → amber → red as time runs out
+  // Colour: emerald → amber → coral as time runs out
   if (fraction > 0.5) {
-    ring.style.stroke = "#7a9471";
+    ring.style.stroke = "#10B981";
   } else if (fraction > 0.22) {
-    ring.style.stroke = "#c9a66b";
+    ring.style.stroke = "#F59E0B";
   } else {
-    ring.style.stroke = "#c0504a";
+    ring.style.stroke = "#F43F5E";
   }
 }

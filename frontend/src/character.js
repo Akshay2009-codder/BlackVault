@@ -15,6 +15,7 @@
 // - Typing head nod — slow Y-scan for natural screen-reading look
 
 import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
   setPlayerBodyMesh,
   getIsMoving,
@@ -25,6 +26,18 @@ import {
 
 let bodyMesh = null;
 let bodyParts = {};
+
+// ── Perfect PBR Animated Model: among_us_perfect.glb ─────────────────────────
+const AMONG_US_MODEL_PATH = "assets/models/among_us_perfect.glb";
+const TARGET_CHAR_HEIGHT = 1.66;
+let sukunaLoaded = false;
+let auMixer = null;
+let auActions = {};
+let auActiveKey = "idle";
+let auPivotRef = null;
+let charAnimPhase = 0;
+let fallbackGroup = null;
+let contactShadowDisc = null;
 
 // ── Animation Timers & State Machine ──────────────────────────────────────────
 let animTime = 0;
@@ -165,9 +178,147 @@ export function createPlayerCharacter(scene) {
   bodyMesh.visible = false;
   scene.add(bodyMesh);
 
+  // Build lightweight procedural fallback while sukuna.glb loads
+  fallbackGroup = new THREE.Group();
+  fallbackGroup.name = "ProceduralFallback";
+  const realBodyMesh = bodyMesh;
+  bodyMesh = fallbackGroup;
   buildResearchOperativeBody();
+  bodyMesh = realBodyMesh;
+  bodyMesh.add(fallbackGroup);
+
+  // Soft grounded contact shadow decal (scales/fades smoothly during jumps)
+  const sc = document.createElement("canvas");
+  sc.width = 64; sc.height = 64;
+  const sctx = sc.getContext("2d");
+  const sg = sctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  sg.addColorStop(0.0, "rgba(0,0,0,0.56)");
+  sg.addColorStop(0.55, "rgba(0,0,0,0.22)");
+  sg.addColorStop(1.0, "rgba(0,0,0,0.0)");
+  sctx.fillStyle = sg; sctx.fillRect(0, 0, 64, 64);
+  const sTex = new THREE.CanvasTexture(sc);
+  contactShadowDisc = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.4, 1.4),
+    new THREE.MeshBasicMaterial({ map: sTex, transparent: true, depthWrite: false, opacity: 0.72 })
+  );
+  contactShadowDisc.rotation.x = -Math.PI / 2;
+  contactShadowDisc.position.y = 0.025;
+  bodyMesh.add(contactShadowDisc);
+
+  loadSukunaAvatar();
+
   setPlayerBodyMesh(bodyMesh);
   return bodyMesh;
+}
+
+function findClip(clips, names) {
+  for (const name of names) {
+    const found = clips.find((c) => c.name === name);
+    if (found) return found;
+  }
+  return null;
+}
+
+function loadSukunaAvatar() {
+  const loader = new GLTFLoader();
+  loader.load(
+    AMONG_US_MODEL_PATH,
+    (gltf) => {
+      const model = gltf.scene;
+      const clips = gltf.animations || [];
+      let bodyMeshRef = null;
+
+      model.traverse((child) => {
+        if (child.isMesh) {
+          // NEVER frustum-cull skinned meshes mid-walk!
+          child.frustumCulled = false;
+          child.castShadow = true;
+          child.receiveShadow = true;
+          bodyMeshRef = child;
+          if (child.material) {
+            child.material.side = THREE.FrontSide;
+            if (child.material.map && "emissiveMap" in child.material) {
+              child.material.emissiveMap = child.material.map;
+              child.material.emissive = new THREE.Color(0xffffff);
+              child.material.emissiveIntensity = 0.18;
+            }
+            if ("envMapIntensity" in child.material) child.material.envMapIntensity = 0.92;
+          }
+        }
+      });
+
+      auMixer = new THREE.AnimationMixer(model);
+      auActions = {};
+      clips.forEach((clip) => {
+        const k = clip.name.toLowerCase();
+        const norm = k.includes("walk") ? "walk"
+          : k.includes("run") ? "run"
+          : k.includes("jump") ? "jump"
+          : k.includes("sit") ? "sit"
+          : k.includes("victory") ? "victory"
+          : k.includes("idle") ? "idle"
+          : k;
+        const act = auMixer.clipAction(clip);
+        act.setLoop(THREE.LoopRepeat, Infinity);
+        act.enabled = true;
+        act.setEffectiveWeight(norm === "idle" ? 1 : 0);
+        act.play();
+        auActions[norm] = act;
+      });
+      auActiveKey = "idle";
+
+      auMixer.update(0.016);
+      model.updateMatrixWorld(true);
+
+      const box = bodyMeshRef ? new THREE.Box3().setFromObject(bodyMeshRef) : new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      const scaleFactor = size.y > 0.02 && isFinite(size.y) ? TARGET_CHAR_HEIGHT / size.y : 8.35;
+      const modelPivot = new THREE.Group();
+      modelPivot.name = "AmongUsPerfect";
+      auPivotRef = modelPivot;
+
+      model.scale.setScalar(scaleFactor);
+      model.position.set(
+        -center.x * scaleFactor,
+        -box.min.y * scaleFactor,
+        -center.z * scaleFactor
+      );
+      // Visor already faces -Z in glTF (Three.js forward direction!)
+      modelPivot.rotation.y = 0;
+      modelPivot.add(model);
+
+      if (bodyMesh) {
+        if (fallbackGroup) {
+          bodyMesh.remove(fallbackGroup);
+          fallbackGroup = null;
+        }
+        bodyMesh.add(modelPivot);
+      }
+
+      sukunaLoaded = true;
+      console.log("[BlackVault] Perfect among_us_perfect.glb ready (Three.js):", {
+        scale: Number(scaleFactor.toFixed(4)),
+        clips: Object.keys(auActions),
+      });
+    },
+    undefined,
+    (err) => {
+      console.error("[BlackVault] Failed to load among_us_perfect.glb:", err);
+    }
+  );
+}
+
+function transitionSukunaAction(nextState) {
+  if (!sukunaActions[nextState] || activeActionName === nextState) return;
+  const prev = activeActionName ? sukunaActions[activeActionName] : null;
+  const next = sukunaActions[nextState];
+  if (prev) prev.fadeOut(0.18);
+  next.reset().setEffectiveWeight(1).fadeIn(0.18).play();
+  activeActionName = nextState;
 }
 
 // ── Procedural Skeletal Build — Realistic Research Operative ──────────────────
@@ -729,6 +880,60 @@ export function updatePlayerCharacter(delta) {
   const isMoving   = getIsMoving();
   const isRunning  = getIsRunning  ? getIsRunning()  : false;
   const isGrounded = getIsGrounded ? getIsGrounded() : true;
+
+  // Smooth weighted cross-fade across all 6 real skeletal clips
+  if (sukunaLoaded && auMixer) {
+    charAnimPhase += delta;
+    const vel = getVelocity ? getVelocity() : null;
+    const speed = vel ? Math.hypot(vel.x, vel.z) : 0;
+    const moving = !isSittingRequested && isGrounded && (isMoving || speed > 0.35);
+
+    const nextKey = isSittingRequested ? "sit"
+      : !isGrounded ? "jump"
+      : moving && isRunning ? "run"
+      : moving ? "walk"
+      : "idle";
+    const resolved = auActions[nextKey] ? nextKey : "idle";
+
+    if (resolved !== auActiveKey) {
+      const prev = auActions[auActiveKey];
+      const next = auActions[resolved];
+      if (next) {
+        next.reset().setEffectiveWeight(1).fadeIn(0.16).play();
+        if (prev) prev.fadeOut(0.16);
+      }
+      auActiveKey = resolved;
+    }
+    if (resolved === "walk" && auActions.walk) {
+      auActions.walk.setEffectiveTimeScale(Math.max(0.85, Math.min(1.65, speed > 0.4 ? speed / 5.2 : 1.0)));
+    } else if (resolved === "run" && auActions.run) {
+      auActions.run.setEffectiveTimeScale(Math.max(0.95, Math.min(1.55, speed > 0.4 ? speed / 8.8 : 1.0)));
+    }
+    auMixer.update(delta);
+
+    if (auPivotRef) {
+      let tPitch = 0, tRoll = 0, tY = 0, tScaleY = 1.0;
+      if (isSittingRequested) { tY = 0.14; }
+      else if (!isGrounded) { tScaleY = 1.06; }
+      else if (moving && isRunning) { tPitch = 0.08; tRoll = Math.sin(charAnimPhase * 12.0) * 0.025; }
+      const k = 1 - Math.exp(-14.0 * delta);
+      const tScaleXZ = 1.0 / Math.sqrt(tScaleY);
+      auPivotRef.scale.x += (tScaleXZ - auPivotRef.scale.x) * k;
+      auPivotRef.scale.y += (tScaleY - auPivotRef.scale.y) * k;
+      auPivotRef.scale.z += (tScaleXZ - auPivotRef.scale.z) * k;
+      auPivotRef.rotation.x += (tPitch - auPivotRef.rotation.x) * k;
+      auPivotRef.rotation.z += (tRoll - auPivotRef.rotation.z) * k;
+      auPivotRef.position.y += (tY - auPivotRef.position.y) * k;
+    }
+
+    if (contactShadowDisc) {
+      contactShadowDisc.position.y = 0.025 - bodyMesh.position.y;
+      const sc = Math.max(0.42, 1.0 - bodyMesh.position.y * 0.22);
+      contactShadowDisc.scale.set(sc, sc, 1);
+      contactShadowDisc.material.opacity = 0.72 * sc;
+    }
+    return;
+  }
 
   animTime += delta;
 

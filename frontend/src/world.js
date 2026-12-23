@@ -77,48 +77,50 @@ export function clearCollisionBoxes() {
 
 var worldCamera = null;
 
-// ── Cyber-Sunset & Luminous Alabaster Palette ─────────────────────────────
-// Clean, high-contrast, beautiful architectural tones with radiant amber-gold and ice cyan
+// ── Architectural Luxury Sci-Fi PBR Palette ───────────────────────────────
+// Rich contrasting real-world materials (warm limestone, smoked walnut,
+// brushed champagne brass, satin chrome, cognac leather, botanical greens)
+// paired with crisp department accent hues.
 const P = {
-  // ── Architectural Wall Surfaces — Neutral ─────────────────
-  wallMain:    0xF4F1EC,   // warm white
-  wallAlt:     0xF4F1EC,
-  wallSilver:  0xF4F1EC,
-  wallBrown:   0x26241F,   // dark equipment / warm charcoal
-  wallBronze:  0x26241F,
-  warmWood:    0x26241F,
-  floor:       0xD9D4C8,   // light warm grey
-  floorTrim:   0x2B2B2E,   // dark trim
-  ceiling:     0xEDEAE3,
-  trussSteel:  0x26241F,
+  // ── Architectural Surfaces ────────────────────────────────
+  wallMain:    0xF2EDE4,   // warm museum limestone / alabaster
+  wallAlt:     0xE5DEC9,   // warm travertine
+  wallSilver:  0xEDF1F5,   // satin pearl plaster
+  wallBrown:   0x5A3A24,   // smoked architectural walnut
+  wallBronze:  0x8C6B4B,   // aged architectural bronze
+  warmWood:    0x6A442A,   // warm oiled oak/walnut
+  floor:       0xCFC9BE,   // honed architectural terrazzo
+  floorTrim:   0x1F252C,   // anodized gunmetal baseboard
+  ceiling:     0xECEAE4,   // acoustic ceiling plaster
+  trussSteel:  0x202731,   // dark structural steel
 
   // Ceiling luminaire colours
-  ceilingCyan:      0x0F5C56,
-  ceilingDownlight: 0xFFFFFF,
-  ceilingMagenta:   0x0F5C56,
+  ceilingCyan:      0x14B8A6,
+  ceilingDownlight: 0xFFF8EE,
+  ceilingMagenta:   0x38BDF8,
 
-  // Furniture & props
-  furniture:   0x26241F,
-  chrome:      0x26241F,
-  gold:        0x26241F,
-  leatherWarm: 0x26241F,
-  fabricSlate: 0x26241F,
+  // Furniture, Metals & Soft Goods
+  furniture:   0x1F262F,   // matte obsidian lacquer
+  chrome:      0xCFD8E3,   // brushed stainless chrome (reflects IBL!)
+  gold:        0xD4A84F,   // brushed champagne brass (reflects IBL!)
+  leatherWarm: 0x8F4F2D,   // cognac saddle leather
+  fabricSlate: 0x3D4F61,   // architectural slate bouclé
 
-  // Accent Palette
-  pink:      0x0F5C56,
-  blue:      0x0F5C56,
-  green:     0x0F5C56,
+  // Department Accent Palette
+  pink:      0x14B8A6,     // Precision teal (primary lab identity)
+  blue:      0x38BDF8,     // Electric sky-sapphire
+  green:     0x10B981,     // Emerald
   white:     0xFFFFFF,
-  burgundy:  0xC1502E,
+  burgundy:  0x9F2C3D,
 
-  // Status — reserved for door locks only
-  danger:    0xC1502E,   // locked (terracotta)
-  sage:      0x0F5C56,   // unlocked (teal)
+  // Status — door locks & alerts
+  danger:    0xE11D48,     // signal crimson
+  sage:      0x14B8A6,     // unlocked teal
 
-  // Plant greens
-  plant1:    0x0F5C56,
-  plant2:    0x0F5C56,
-  plant3:    0x0F5C56,
+  // Real Botanical Foliage Greens
+  plant1:    0x2E6B4F,
+  plant2:    0x3E8A63,
+  plant3:    0x1F4D38,
 };
 
 // Room geometry constants — Wonder Tower (selective grandeur)
@@ -138,6 +140,11 @@ let exitDoor = null;
 let mysteryCoreMesh = null;
 let mysteryOuterRing = null;
 let mysteryInnerRing = null;
+let mysteryThirdRing = null;
+let objectiveDiamond = null;
+let objectiveBaseY = 3.6;
+const holoPedestals = [];
+const volumetricShaftMaterials = [];
 
 let masterSFXVolume = 1.0;
 
@@ -145,26 +152,29 @@ export function setMasterSFXVolume(vol) {
   masterSFXVolume = vol;
 }
 
-// Door accent colours (each floor leans on one accent)
+// Distinct department accent identity per floor
 const doorColors = {
-  classification: P.sage,
-  regression:     P.sage,
-  clustering:     P.sage,
-  anomaly:        P.sage,
-  mystery:        P.sage,
+  classification: 0x14B8A6, // Precision Teal
+  regression:     0xF59E0B, // Amber Gold
+  clustering:     0x38BDF8, // Electric Sapphire
+  anomaly:        0xF43F5E, // Signal Coral
+  mystery:        0xA855F7, // Quantum Violet
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
 export function initWorld(scene, cameraRef = null) {
   worldCamera = cameraRef;
   clearCollisionBoxes();
+  holoPedestals.length = 0;
+  volumetricShaftMaterials.length = 0;
 
-  // ── Shared base materials ─────────────────────────────────────────────────
+  // ── Shared base materials (fast Standard PBR — zero clearcoat lag/glare) ──
   const floorMat = new THREE.MeshStandardMaterial({
     map: createHolographicFloorTexture(),
     color: P.floor,
-    roughness: 0.22,
-    metalness: 0.18,
+    roughness: 0.62,
+    metalness: 0.12,
+    envMapIntensity: 0.42,
   });
 
   // Upper Walls
@@ -529,21 +539,51 @@ function buildFocalWindow(scene, x, y, z) {
     g.add(vMullion);
   }
 
-  // Large dominant light shaft (God-ray effect) spilling from window
-  const lightShaftMat = new THREE.MeshBasicMaterial({
-    color: 0xE8B84B, 
-    transparent: true, 
-    opacity: 0.15, 
+  // Soft Fresnel-feathered volumetric light shaft (zero hard circular edge)
+  const lightShaftMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(0x5EEAD4) },
+      uTime:  { value: 0.0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        vUv = uv;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vNormalView = normalize(normalMatrix * normal);
+        vViewDir = normalize(-mvPos.xyz);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uTime;
+      varying vec2 vUv;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      void main() {
+        float fadeStart = smoothstep(0.0, 0.28, vUv.y);
+        float fadeEnd   = smoothstep(1.0, 0.35, vUv.y);
+        float rim       = pow(abs(dot(vNormalView, vViewDir)), 2.2);
+        float shimmer   = 0.90 + 0.10 * sin(vUv.x * 12.56 + uTime * 0.4);
+        float alpha     = fadeStart * fadeEnd * rim * 0.08 * shimmer;
+        gl_FragColor    = vec4(uColor, alpha);
+      }
+    `,
+    transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
-    side: THREE.DoubleSide
+    side: THREE.DoubleSide,
   });
+  volumetricShaftMaterials.push(lightShaftMat);
   const lightShaft = new THREE.Mesh(
-    new THREE.CylinderGeometry(windowW * 0.4, windowW * 0.5, 20.0, 4, 1, true),
+    new THREE.CylinderGeometry(windowW * 0.34, windowW * 0.50, 20.0, 32, 1, true),
     lightShaftMat
   );
-  lightShaft.rotation.x = Math.PI / 2;
-  lightShaft.position.set(0, 0, -10.0);
+  lightShaft.rotation.x = Math.PI / 2 - 0.16;
+  lightShaft.position.set(0, -0.6, -10.5);
   g.add(lightShaft);
 
   scene.add(g);
@@ -575,14 +615,14 @@ export function createAuroraCeilingMaterial() {
     varying vec2 vUv;
     varying vec3 vWorldPosition;
 
-    // Celestial Color Palette — Luminous Sapphire-Azure Sky (No pitch black)
-    const vec3 cDarkIndigo  = vec3(0.18, 0.30, 0.48); // #2E4D7A - radiant twilight sapphire
-    const vec3 cNearBlack   = vec3(0.12, 0.20, 0.34); // #1F3357 - deep rich azure sky
-    const vec3 cCyan        = vec3(0.00, 0.95, 1.00); // #00F0FF - vibrant electric cyan
-    const vec3 cMagenta     = vec3(0.22, 0.74, 0.97); // #38BDF8 - brilliant sky blue streak
-    const vec3 cViolet      = vec3(0.65, 0.45, 1.00); // #A855F7 - luminous violet transition
-    const vec3 cStarWhite   = vec3(0.95, 0.98, 1.00); // #F0F8FF
-    const vec3 cStarCyan    = vec3(0.70, 0.95, 1.00); // #B0F0FF
+    // Celestial Color Palette — Deep Midnight-Sapphire Sky with luminous aurora
+    const vec3 cDarkIndigo  = vec3(0.07, 0.15, 0.28); // deep twilight sapphire
+    const vec3 cNearBlack   = vec3(0.03, 0.08, 0.16); // rich cosmic navy
+    const vec3 cCyan        = vec3(0.08, 0.90, 0.85); // electric architectural teal
+    const vec3 cMagenta     = vec3(0.22, 0.74, 0.98); // brilliant aurora sky blue
+    const vec3 cViolet      = vec3(0.62, 0.42, 0.98); // luminous violet transition
+    const vec3 cStarWhite   = vec3(0.95, 0.98, 1.00);
+    const vec3 cStarCyan    = vec3(0.68, 0.96, 1.00);
 
     // Stable 2D hash (Shadertoy canonical hash12, robust to large coordinates)
     float hash12(vec2 p) {
@@ -881,10 +921,10 @@ function buildArchitecturalCeilingSystem(scene) {
 
     scene.add(dg);
 
-    // Practical Downlight illuminating room from above
-    const pLight = new THREE.PointLight(P.ceilingDownlight, 3.5, 30.0, 1.5);
-    pLight.position.set(0, h - 1.0, midZ);
-    scene.add(pLight);
+  // Calibrated zone downlight (balanced illumination, zero over-lighting)
+  const pLight = new THREE.PointLight(P.ceilingDownlight, 1.05, 26.0, 2.0);
+  pLight.position.set(0, h - 1.0, midZ);
+  scene.add(pLight);
   });
 }
 
@@ -1160,68 +1200,135 @@ function buildWayfindingTotem(scene, x, z, rotY = 0) {
   addCollisionBox(x - 0.7, x + 0.7, z - 0.35, z + 0.35, "totem");
 }
 
-/** High-Tech Holographic Security Core Pedestal */
+/** Kinetic Holographic Security Core Pedestal */
 function buildHolographicPedestal(scene, x, z) {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
 
-  const metalMat = new THREE.MeshStandardMaterial({ color: P.chrome, metalness: 0.92, roughness: 0.18 });
-  const woodMat  = new THREE.MeshStandardMaterial({ color: P.wallBrown, roughness: 0.5 });
-  // Vivid cyan #4FF2E0 glass containment matching aurora/ceiling accent
-  const glassMat = new THREE.MeshStandardMaterial({ color: 0x4ff2e0, transparent: true, opacity: 0.4, roughness: 0.08, metalness: 0.8 });
-  const goldMat  = new THREE.MeshStandardMaterial({ color: P.gold, metalness: 0.92, roughness: 0.2 });
-  // Bright magenta-pink #FF3EC8 base glow material
-  const baseMagentaMat = new THREE.MeshStandardMaterial({
-    color: 0xff3ec8,
-    emissive: 0xff3ec8,
-    emissiveIntensity: 0.45,
-    metalness: 0.85,
-    roughness: 0.25,
+  const metalMat = new THREE.MeshStandardMaterial({ color: P.chrome, metalness: 0.92, roughness: 0.16 });
+  const darkBaseMat = new THREE.MeshStandardMaterial({ color: P.furniture, metalness: 0.75, roughness: 0.28 });
+  const woodMat  = new THREE.MeshStandardMaterial({ color: P.wallBrown, roughness: 0.45, metalness: 0.08 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: 0x99F6E4,
+    transparent: true,
+    opacity: 0.24,
+    roughness: 0.08,
+    metalness: 0.25,
+    side: THREE.DoubleSide,
+  });
+  const goldMat  = new THREE.MeshStandardMaterial({
+    color: P.gold,
+    emissive: 0xD97706,
+    emissiveIntensity: 0.35,
+    metalness: 0.92,
+    roughness: 0.18,
+  });
+  const glowRingMat = new THREE.MeshStandardMaterial({
+    color: 0x2DD4BF,
+    emissive: 0x14B8A6,
+    emissiveIntensity: 1.4,
+    roughness: 0.2,
+    metalness: 0.5,
   });
 
-  // Hexagonal Base — magenta-pink glow at base
-  const base1 = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.85, 0.35, 6), baseMagentaMat);
-  base1.position.y = 0.175;
+  // Stepped Hexagonal Architectural Plinth
+  const base1 = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.88, 0.26, 6), darkBaseMat);
+  base1.position.y = 0.13;
+  base1.castShadow = true;
+  base1.receiveShadow = true;
   g.add(base1);
 
-  const base2 = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.45, 6), woodMat);
-  base2.position.y = 0.575;
+  const baseRing = new THREE.Mesh(new THREE.TorusGeometry(0.73, 0.025, 10, 36), glowRingMat);
+  baseRing.rotation.x = Math.PI / 2;
+  baseRing.position.y = 0.265;
+  g.add(baseRing);
+
+  const base2 = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.66, 0.48, 6), woodMat);
+  base2.position.y = 0.50;
+  base2.castShadow = true;
   g.add(base2);
 
-  const topPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.55, 0.1, 6), metalMat);
-  topPlate.position.y = 0.85;
+  const topPlate = new THREE.Mesh(new THREE.CylinderGeometry(0.66, 0.56, 0.10, 6), metalMat);
+  topPlate.position.y = 0.79;
   g.add(topPlate);
 
-  // Vivid cyan glass containment cylinder
-  const glassCol = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.48, 1.2, 16), glassMat);
-  glassCol.position.y = 1.5;
+  // Containment Glass Cylinder & Brass Collars
+  const glassCol = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.50, 1.32, 32, 1, true), glassMat);
+  glassCol.position.y = 1.50;
   g.add(glassCol);
 
-  // Top cap
-  const topCap = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.15, 6), metalMat);
-  topCap.position.y = 2.175;
+  [0.86, 2.14].forEach(ry => {
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.51, 0.025, 10, 32), goldMat);
+    collar.rotation.x = Math.PI / 2;
+    collar.position.y = ry;
+    g.add(collar);
+  });
+
+  // Vertical slim titanium struts framing glass tube
+  for (let i = 0; i < 3; i++) {
+    const ang = (i / 3) * Math.PI * 2;
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.34, 8), metalMat);
+    strut.position.set(Math.cos(ang) * 0.53, 1.50, Math.sin(ang) * 0.53);
+    g.add(strut);
+  }
+
+  // Top cap crown
+  const topCap = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.52, 0.14, 6), darkBaseMat);
+  topCap.position.y = 2.22;
   g.add(topCap);
 
-  // Floating Rotating Geometric Architectural Core
-  const holoCore = new THREE.Mesh(new THREE.OctahedronGeometry(0.26, 1), goldMat);
-  holoCore.position.y = 1.5;
-  g.add(holoCore);
+  // Kinetic Rotating Holographic Core Assembly
+  const corePivot = new THREE.Group();
+  corePivot.position.y = 1.50;
 
-  const innerCube = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18), metalMat);
-  innerCube.position.y = 1.5;
-  g.add(innerCube);
+  const holoCore = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.24, 0),
+    new THREE.MeshStandardMaterial({
+      color: 0x5EEAD4,
+      emissive: 0x14B8A6,
+      emissiveIntensity: 1.5,
+      metalness: 0.4,
+      roughness: 0.12,
+    })
+  );
+  corePivot.add(holoCore);
 
-  // Vivid cyan interior illumination #4FF2E0 matching ceiling aurora
-//   const hLight = new THREE.PointLight(0x4ff2e0, 0.80, 5.0);
-// REMOVED hLight
-//   hLight.position.y = 1.5;
-//   g.add(hLight);
+  const wireCage = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.36, 1),
+    new THREE.MeshBasicMaterial({ color: 0xFBBF24, wireframe: true, transparent: true, opacity: 0.65 })
+  );
+  corePivot.add(wireCage);
 
-  // Magenta-pink base glow light #FF3EC8 for cyan-to-magenta gradient
-//   const baseLight = new THREE.PointLight(0xff3ec8, 0.60, 3.5);
-// REMOVED baseLight
-//   baseLight.position.y = 0.3;
-//   g.add(baseLight);
+  const orbRing1 = new THREE.Mesh(
+    new THREE.TorusGeometry(0.38, 0.014, 8, 36),
+    glowRingMat
+  );
+  orbRing1.rotation.x = Math.PI / 3;
+  corePivot.add(orbRing1);
+
+  const orbRing2 = new THREE.Mesh(
+    new THREE.TorusGeometry(0.31, 0.012, 8, 32),
+    goldMat
+  );
+  orbRing2.rotation.y = Math.PI / 3;
+  orbRing2.rotation.x = -Math.PI / 5;
+  corePivot.add(orbRing2);
+
+  g.add(corePivot);
+
+  holoPedestals.push({
+    pivot: corePivot,
+    core: holoCore,
+    cage: wireCage,
+    ring1: orbRing1,
+    ring2: orbRing2,
+    phase: Math.random() * Math.PI * 2,
+  });
+
+  // Focused subtle teal practical glow (physically decayed, low intensity)
+  const hLight = new THREE.PointLight(0x2DD4BF, 1.25, 6.5, 2.0);
+  hLight.position.y = 1.65;
+  g.add(hLight);
 
   scene.add(g);
   addCollisionBox(x - 0.85, x + 0.85, z - 0.85, z + 0.85, "holo_pedestal");
@@ -1866,19 +1973,9 @@ function buildGroundLobby(scene) {
 
 
   // 13. Floor guide strips — architectural brass inlay expansion joints
-  const floorInlayMat = new THREE.MeshStandardMaterial({ color: P.gold, metalness: 0.85, roughness: 0.25 });
+  const floorInlayMat = new THREE.MeshStandardMaterial({ color: P.gold, metalness: 0.88, roughness: 0.22 });
   floorStrip(scene, -1.8, 22.0, 30.0, floorInlayMat);
   floorStrip(scene,  1.8, 22.0, 30.0, floorInlayMat);
-
-  // Main ambient room fill — cool cyan-white #E8F0FF matching ceiling palette
-//   const ambLight1 = new THREE.PointLight(0xe8f0ff, 0.75, 24);
-// REMOVED ambLight1
-//   ambLight1.position.set(-4.0, 6.8, 5.0);
-//   scene.add(ambLight1);
-//   const ambLight2 = new THREE.PointLight(0xe8f0ff, 0.75, 24);
-// REMOVED ambLight2
-//   ambLight2.position.set( 4.0, 6.8, 18.0);
-//   scene.add(ambLight2);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2352,33 +2449,72 @@ function buildFloor5MysteryVault(scene) {
   mysteryOuterRing.position.set(0, vH - 1.4, ZCore);
   scene.add(mysteryOuterRing);
 
-  // Inner ring — chrome
+  // Inner ring — brushed chrome
   mysteryInnerRing = new THREE.Mesh(
-    new THREE.TorusGeometry(5.2, 0.06, 12, 48),
+    new THREE.TorusGeometry(5.2, 0.06, 16, 64),
     colMat
   );
   mysteryInnerRing.rotation.x = -Math.PI / 4;
   mysteryInnerRing.position.set(0, 3.2, ZCore);
   scene.add(mysteryInnerRing);
 
-  // ── WONDER: Vault Lighting (Dominant Core Spot + Golden Fill) ────────────
-  const coreSpot = new THREE.SpotLight(0xFFD090, 4.5, 25.0, Math.PI / 6, 0.6, 1.2);
+  // Third high-speed gyroscope ring — quantum teal
+  mysteryThirdRing = new THREE.Mesh(
+    new THREE.TorusGeometry(3.4, 0.04, 12, 64),
+    new THREE.MeshStandardMaterial({
+      color: 0x2DD4BF,
+      emissive: 0x14B8A6,
+      emissiveIntensity: 1.5,
+      metalness: 0.5,
+      roughness: 0.15,
+    })
+  );
+  mysteryThirdRing.rotation.z = Math.PI / 5;
+  mysteryThirdRing.position.set(0, 3.2, ZCore);
+  scene.add(mysteryThirdRing);
+
+  // ── WONDER: Vault Lighting (Balanced Core Spot + Teal Rim) ──────────────
+  const coreSpot = new THREE.SpotLight(0xFFE1A8, 3.2, 26.0, Math.PI / 5, 0.65, 2.0);
   coreSpot.position.set(0, vH - 0.5, ZCore);
   coreSpot.target.position.set(0, 3.2, ZCore);
   scene.add(coreSpot);
   scene.add(coreSpot.target);
 
-//   const fill1 = new THREE.PointLight(0xFFE8C0, 0.85, 28); fill1.position.set(-10, 6.5, ZCore - 10); scene.add(fill1);
-// REMOVED fill1
-//   const fill2 = new THREE.PointLight(0xC0A0E0, 0.75, 28); fill2.position.set( 10, 6.5, ZCore + 10); scene.add(fill2);
-// REMOVED fill2
+  const coreRimTeal = new THREE.PointLight(0x14B8A6, 1.8, 16.0, 2.0);
+  coreRimTeal.position.set(0, 3.4, ZCore);
+  scene.add(coreRimTeal);
 
-  // Central god-ray shaft
-  const godRayMat = new THREE.MeshStandardMaterial({
-    color: 0xFFD070, emissive: 0xFFD070, emissiveIntensity: 0.60,
-    transparent: true, opacity: 0.08, side: THREE.DoubleSide, depthWrite: false,
+  // Central feathered volumetric god-ray shaft
+  const godRayMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(0xFBBF24) },
+      uTime:  { value: 0.0 },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        float fadeTop = smoothstep(0.0, 0.35, vUv.y);
+        float fadeBot = smoothstep(1.0, 0.25, vUv.y);
+        float alpha = (0.04 + 0.09 * fadeTop) * (0.45 + 0.55 * fadeBot);
+        gl_FragColor = vec4(uColor, alpha);
+      }
+    `,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
   });
-  const centerShaft = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 7.5, vH, 16, 1, true), godRayMat);
+  volumetricShaftMaterials.push(godRayMat);
+  const centerShaft = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 7.8, vH, 32, 1, true), godRayMat);
   centerShaft.position.set(0, vH / 2, ZCore);
   scene.add(centerShaft);
 
@@ -3693,6 +3829,25 @@ export function setDoorActiveState(doorType, isActive, isUnlocked = false) {
     entry.rightEdgeGlow.material.color.setHex(themeColor);
     if (entry.doorLight) { entry.doorLight.color.setHex(themeColor); entry.doorLight.intensity = 2.2; }
     if (entry.screen) entry.screen.material.color.setHex(themeColor);
+
+    // Move floating in-world objective diamond beacon above active terminal
+    if (!objectiveDiamond && _worldSceneRef) {
+      const bGeo = new THREE.OctahedronGeometry(0.22, 0);
+      const bMat = new THREE.MeshStandardMaterial({
+        color: 0xFBBF24,
+        emissive: 0xF59E0B,
+        emissiveIntensity: 1.35,
+        metalness: 0.3,
+        roughness: 0.15,
+      });
+      objectiveDiamond = new THREE.Mesh(bGeo, bMat);
+      _worldSceneRef.add(objectiveDiamond);
+    }
+    if (objectiveDiamond) {
+      objectiveDiamond.visible = true;
+      objectiveDiamond.position.set(entry.position.x, 3.0, entry.position.z);
+      objectiveBaseY = 3.0;
+    }
   } else {
     if (entry.doorLeafMat) {
       entry.doorLeafMat.color.copy(entry.lockedLeafColor);
@@ -3842,16 +3997,37 @@ export function updateWorldAnimations(delta) {
   if (auroraCeilingMaterial && auroraCeilingMaterial.uniforms) {
     auroraCeilingMaterial.uniforms.uTime.value += delta;
   }
+  for (let i = 0; i < volumetricShaftMaterials.length; i++) {
+    volumetricShaftMaterials[i].uniforms.uTime.value = t;
+  }
+  for (let i = 0; i < holoPedestals.length; i++) {
+    const h = holoPedestals[i];
+    h.pivot.position.y = 1.50 + Math.sin(t * 1.6 + h.phase) * 0.08;
+    h.core.rotation.y += delta * 0.9;
+    h.core.rotation.x += delta * 0.45;
+    h.cage.rotation.y -= delta * 0.42;
+    h.cage.rotation.z += delta * 0.25;
+    h.ring1.rotation.z += delta * 0.75;
+    h.ring2.rotation.x -= delta * 0.95;
+  }
   if (mysteryCoreMesh) {
     mysteryCoreMesh.rotation.y += delta * 0.6;
     mysteryCoreMesh.rotation.x += delta * 0.28;
-    mysteryCoreMesh.position.y = 3.2 + Math.sin(t * 1.5) * 0.15;
+    mysteryCoreMesh.position.y = 3.2 + Math.sin(t * 1.5) * 0.16;
   }
   if (mysteryOuterRing) {
     mysteryOuterRing.rotation.z += delta * 0.32;
   }
   if (mysteryInnerRing) {
     mysteryInnerRing.rotation.y += delta * 0.42;
+  }
+  if (mysteryThirdRing) {
+    mysteryThirdRing.rotation.x += delta * 0.68;
+    mysteryThirdRing.rotation.y -= delta * 0.36;
+  }
+  if (objectiveDiamond && objectiveDiamond.visible) {
+    objectiveDiamond.rotation.y += delta * 2.2;
+    objectiveDiamond.position.y = objectiveBaseY + Math.sin(t * 2.8) * 0.16;
   }
 }
 

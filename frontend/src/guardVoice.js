@@ -6,6 +6,7 @@
 import { API_BASE } from "./config.js";
 
 let voiceEnabled = true;
+let subtitleTimer = null;
 
 export function initGuardVoice() {
   const globalBtn = document.getElementById("voice-toggle-btn");
@@ -58,10 +59,12 @@ export async function guardSpeak(event) {
 
   const subtitle = document.getElementById("guard-subtitle");
   if (subtitle) {
+    if (subtitleTimer) clearTimeout(subtitleTimer);
     subtitle.textContent = line;
     subtitle.classList.add("visible");
-    setTimeout(() => {
+    subtitleTimer = setTimeout(() => {
       subtitle.classList.remove("visible");
+      subtitleTimer = null;
     }, 4500);
   }
 

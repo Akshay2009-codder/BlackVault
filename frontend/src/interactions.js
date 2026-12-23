@@ -13,6 +13,24 @@ import { isTerminalLockedOut, getLockoutRemainingSeconds, isTerminalOpen, isEdit
 const INTERACT_RANGE = 5.5;
 const raycaster = new THREE.Raycaster();
 const forward = new THREE.Vector3();
+const _toDoor = new THREE.Vector3();
+const _toTarget = new THREE.Vector3();
+const _camDir = new THREE.Vector3();
+const _cross = new THREE.Vector3();
+const _proj = new THREE.Vector3();
+
+// Dirty-check caches to avoid 60 DOM writes/second
+let lastPromptKey = "";
+let lastMinimapDeg = null;
+let lastMinimapLabel = "";
+let lastDistText = "";
+let lastBeaconKey = "";
+let beaconEl = null;
+let beaconDistEl = null;
+let hudDistEl = null;
+let crosshairEl = null;
+let minimapArrowEl = null;
+let minimapLabelEl = null;
 
 let camera = null;
 let openTerminalCallback = null;
@@ -108,12 +126,27 @@ function onKeyDown(e) {
 export function updateInteractions() {
   if (!camera) return;
 
+  if (!crosshairEl) crosshairEl = document.getElementById("crosshair");
+  if (!beaconEl) beaconEl = document.getElementById("objective-beacon");
+  if (!beaconDistEl) beaconDistEl = document.getElementById("objective-beacon-dist");
+  if (!hudDistEl) hudDistEl = document.getElementById("hud-distance");
+
   targetedDoorType = null;
   targetedIsExit = false;
-  hud.hideInteractPrompt();
 
-  // If terminal is open, do not raycast or show interaction prompts
-  if (isTerminalOpen && isTerminalOpen()) return;
+  // If terminal is open, hide prompt & waypoint cleanly
+  if (isTerminalOpen && isTerminalOpen()) {
+    if (lastPromptKey !== "HIDDEN") {
+      hud.hideInteractPrompt();
+      lastPromptKey = "HIDDEN";
+    }
+    if (crosshairEl) crosshairEl.classList.remove("targeting");
+    if (beaconEl && lastBeaconKey !== "HIDE") {
+      beaconEl.classList.add("hidden");
+      lastBeaconKey = "HIDE";
+    }
+    return;
+  }
 
   const playerPos = getPlayerPosition();
   camera.getWorldDirection(forward);
@@ -125,8 +158,8 @@ export function updateInteractions() {
   for (const [doorType, entry] of Object.entries(doors)) {
     const dist = playerPos.distanceTo(entry.position);
     if (dist > INTERACT_RANGE) continue;
-    const toDoor = entry.position.clone().sub(camera.position).normalize();
-    const angle = forward.angleTo(toDoor);
+    _toDoor.copy(entry.position).sub(camera.position).normalize();
+    const angle = forward.angleTo(_toDoor);
     if (angle < 0.75 && dist < closest.dist) {
       closest = { dist, doorType, isExit: false };
     }
@@ -136,50 +169,87 @@ export function updateInteractions() {
   if (exitDoor) {
     const dist = playerPos.distanceTo(exitDoor.position);
     if (dist <= INTERACT_RANGE) {
-      const toDoor = exitDoor.position.clone().sub(camera.position).normalize();
-      const angle = forward.angleTo(toDoor);
+      _toDoor.copy(exitDoor.position).sub(camera.position).normalize();
+      const angle = forward.angleTo(_toDoor);
       if (angle < 0.5 && dist < closest.dist) {
         closest = { dist, doorType: "exit", isExit: true };
       }
     }
   }
 
+  let promptText = null;
+  let promptMode = "active";
+  let isTargeting = false;
+
   if (closest.doorType) {
     targetedDoorType = closest.doorType;
     targetedIsExit = closest.isExit;
     if (closest.isExit) {
       if (levelManager.isLevelComplete && levelManager.isLevelComplete()) {
-        hud.showInteractPrompt("Press E to advance to the next level");
+        isTargeting = true;
+        promptText = "Press E to advance to the next level";
       } else {
-        hud.showInteractPrompt("DOOR LOCKED — Complete all 5 sector terminals first");
+        promptText = "DOOR LOCKED — Complete all 5 sector terminals first";
+        promptMode = "locked";
       }
     } else {
       if (isTerminalLockedOut && isTerminalLockedOut()) {
         const rem = getLockoutRemainingSeconds ? getLockoutRemainingSeconds() : 3;
-        hud.showInteractPrompt(`⚠️ LOCKOUT ACTIVE — Retry in ${rem}s`);
+        promptText = `LOCKOUT ACTIVE — Retry in ${rem}s`;
+        promptMode = "warning";
       } else {
         const isActive = levelManager.isDoorActive ? levelManager.isDoorActive(closest.doorType) : true;
         if (isActive) {
-          hud.showInteractPrompt(`Press E to access ${closest.doorType} terminal`);
+          isTargeting = true;
+          promptText = `Press E to access ${closest.doorType} terminal`;
         } else {
           const activeDoor = levelManager.getActiveDoor ? levelManager.getActiveDoor() : "active";
-          hud.showInteractPrompt(`DOOR LOCKED — Complete active ${activeDoor} door terminal first`);
+          promptText = `DOOR LOCKED — Complete ${activeDoor} terminal first`;
+          promptMode = "locked";
         }
       }
     }
   }
 
-  // --- Minimap / Compass Update ---
-  updateMinimap();
+  // Dirty-checked DOM updates (zero wasted style/layout writes)
+  const nextPromptKey = promptText ? `${promptMode}:${promptText}` : "HIDDEN";
+  if (nextPromptKey !== lastPromptKey) {
+    lastPromptKey = nextPromptKey;
+    if (promptText) {
+      hud.showInteractPrompt(promptText, promptMode);
+    } else {
+      hud.hideInteractPrompt();
+    }
+    if (crosshairEl) crosshairEl.classList.toggle("targeting", isTargeting);
+  }
+
+  // --- Minimap / Compass + 3D Objective Beacon Update ---
+  updateMinimapAndBeacon(playerPos);
 }
 
-function updateMinimap() {
-  const minimapArrow = document.getElementById("minimap-arrow");
-  if (!minimapArrow || !camera) return;
-  
+const SHORT_NAMES = {
+  classification: "CLASS",
+  regression: "REGR",
+  clustering: "CLUST",
+  anomaly: "ANOM",
+  mystery: "VAULT",
+  exit: "EXIT",
+};
+
+function updateMinimapAndBeacon(playerPos) {
+  if (!minimapArrowEl) minimapArrowEl = document.getElementById("minimap-arrow");
+  if (!minimapLabelEl) minimapLabelEl = document.getElementById("minimap-label");
+  if (!camera) return;
+
   const activeDoorType = levelManager.getActiveDoor ? levelManager.getActiveDoor() : null;
   if (!activeDoorType) return;
-  
+
+  const label = SHORT_NAMES[activeDoorType] || "TARGET";
+  if (minimapLabelEl && label !== lastMinimapLabel) {
+    lastMinimapLabel = label;
+    minimapLabelEl.textContent = label;
+  }
+
   let targetPos = null;
   if (activeDoorType === "exit") {
     const exitDoor = getExitDoor();
@@ -190,39 +260,73 @@ function updateMinimap() {
       targetPos = doors[activeDoorType].position;
     }
   }
-  
-  if (targetPos) {
-    const playerPos = getPlayerPosition();
-    // Calculate angle in XZ plane
-    const dx = targetPos.x - playerPos.x;
-    const dz = targetPos.z - playerPos.z;
-    const targetAngle = Math.atan2(dx, dz);
-    
-    // Player facing angle (yaw)
-    const euler = new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ");
-    const playerYaw = euler.y;
-    
-    // Relative angle
-    let relAngle = targetAngle - playerYaw;
-    // Rotate by PI to match HTML arrow pointing up being forward
-    // Arrow pointing up is 0deg rotation.
-    // Wait, dx/dz is Math.atan2(dx, dz). Forward in Three.js is -Z.
-    // Let's use simple heuristic:
-    const toTarget = new THREE.Vector3(targetPos.x - playerPos.x, 0, targetPos.z - playerPos.z).normalize();
-    const camDir = new THREE.Vector3();
-    camera.getWorldDirection(camDir);
-    camDir.y = 0;
-    camDir.normalize();
-    
-    // Calculate signed angle between camDir and toTarget
-    const angle = Math.atan2(
-      camDir.clone().cross(toTarget).y,
-      camDir.dot(toTarget)
-    );
-    
-    // Convert to degrees and apply to CSS rotation
-    const degrees = angle * (180 / Math.PI);
-    minimapArrow.style.transform = `rotate(${degrees}deg)`;
+
+  if (!targetPos) return;
+
+  const dx = targetPos.x - playerPos.x;
+  const dz = targetPos.z - playerPos.z;
+  const distM = Math.max(0, Math.round(Math.hypot(dx, dz)));
+
+  const distText = `${distM}m`;
+  if (hudDistEl && distText !== lastDistText) {
+    lastDistText = distText;
+    hudDistEl.textContent = distText;
+  }
+
+  // Zero-alloc signed yaw angle between camera forward and target on XZ plane
+  if (minimapArrowEl) {
+    _toTarget.set(dx, 0, dz);
+    if (_toTarget.lengthSq() > 0.001) {
+      _toTarget.normalize();
+      camera.getWorldDirection(_camDir);
+      _camDir.y = 0;
+      _camDir.normalize();
+      _cross.crossVectors(_camDir, _toTarget);
+      const degrees = Math.round(Math.atan2(_cross.y, _camDir.dot(_toTarget)) * (180 / Math.PI));
+      if (degrees !== lastMinimapDeg) {
+        lastMinimapDeg = degrees;
+        minimapArrowEl.style.transform = `rotate(${degrees}deg)`;
+      }
+    }
+  }
+
+  // Screen-space projected floating objective diamond beacon
+  if (beaconEl) {
+    if (distM < 5) {
+      if (lastBeaconKey !== "HIDE") {
+        beaconEl.classList.add("hidden");
+        lastBeaconKey = "HIDE";
+      }
+      return;
+    }
+    _proj.set(targetPos.x, 3.05, targetPos.z);
+    _proj.project(camera);
+
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    let sx = (_proj.x * 0.5 + 0.5) * w;
+    let sy = (-_proj.y * 0.5 + 0.5) * h;
+
+    // If behind camera, hide cleanly instead of inverting
+    if (_proj.z > 1.0) {
+      if (lastBeaconKey !== "HIDE") {
+        beaconEl.classList.add("hidden");
+        lastBeaconKey = "HIDE";
+      }
+      return;
+    }
+
+    // Clamp cleanly inside viewport margin
+    sx = Math.round(Math.max(44, Math.min(w - 44, sx)));
+    sy = Math.round(Math.max(88, Math.min(h - 90, sy)));
+
+    const key = `${sx},${sy},${distText}`;
+    if (key !== lastBeaconKey) {
+      lastBeaconKey = key;
+      beaconEl.classList.remove("hidden");
+      beaconEl.style.transform = `translate3d(${sx}px, ${sy}px, 0) translate(-50%, -50%)`;
+      if (beaconDistEl) beaconDistEl.textContent = distText;
+    }
   }
 }
 
