@@ -1,0 +1,9 @@
+# Exclude unused legacy / draft 3D assets and local tooling from Vercel static deploy
+node_modules/
+dist/
+package-lock.json
+assets/models/character.glb
+assets/models/sukuna.glb
+assets/models/among_us.glb
+assets/models/among_us_repaired.glb
+src/crewmate.js

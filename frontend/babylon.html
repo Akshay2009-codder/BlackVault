@@ -6,8 +6,11 @@
   <meta name="description" content="BlackVault — Babylon.js Edition. Corporate Research Tower 3D ML escape game." />
   <title>BlackVault — Corporate Research Tower (Babylon.js)</title>
   <link rel="icon" type="image/svg+xml" href="assets/brand/blackvault-logo.svg" />
+  <link rel="preconnect" href="https://cdn.babylonjs.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preload" href="assets/brand/hero-vault.jpg" as="image" fetchpriority="high">
+  <link rel="preload" href="assets/models/among_us_perfect.glb" as="fetch" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -27,37 +30,54 @@
     <span id="objective-beacon-dist">0m</span>
   </div>
 
-  <!-- ── Boot / Loading Sequence ──────────────────────────────────── -->
-  <div id="boot-overlay" role="status" aria-live="polite">
-    <div class="boot-backdrop" aria-hidden="true"></div>
+  <!-- ── Studio Full-Bleed Vault Loading Screen ───────────────────── -->
+  <div id="boot-overlay" class="bv-boot-v2" role="status" aria-live="polite">
+    <div class="boot-bg" id="boot-bg" aria-hidden="true">
+      <img src="assets/brand/hero-vault.jpg" alt="" fetchpriority="high" />
+      <div class="boot-bg-scrim"></div>
+    </div>
 
-    <div class="boot-content">
-      <div class="boot-emblem" aria-hidden="true">
-        <img src="assets/brand/blackvault-logo.svg" alt="BlackVault mascot" width="96" height="96" />
-      </div>
+    <div class="boot-frame" aria-hidden="true">
+      <span class="bf-corner bf-tl"></span>
+      <span class="bf-corner bf-tr"></span>
+      <span class="bf-corner bf-bl"></span>
+      <span class="bf-corner bf-br"></span>
+    </div>
 
-      <div class="boot-logo">
-        <h1 class="boot-logo-text"><span class="bv-paper">BLACK</span><span class="bv-yellow">VAULT</span></h1>
-        <p class="boot-logo-sub">Learn ML · Solve Puzzles · Escape</p>
-      </div>
-
-      <div class="boot-progress-shell">
-        <div class="boot-progress-meta">
-          <span class="boot-status" id="boot-status">Initializing Babylon.js engine…</span>
-          <span class="boot-pct" id="boot-pct">0%</span>
+    <div class="boot-shell">
+      <header class="boot-topbar">
+        <div class="boot-brand">
+          <img src="assets/brand/blackvault-logo.svg" alt="BlackVault mascot" width="38" height="38" />
+          <span class="boot-brand-name"><span class="bv-paper">BLACK</span><span class="bv-yellow">VAULT</span></span>
         </div>
-        <div class="boot-bar-wrap">
-          <div class="boot-bar" id="boot-bar"></div>
+        <div class="boot-meta-right">
+          <span class="boot-meta-label" id="boot-stage-label">SECTOR 01 · HQ</span>
+          <span class="boot-elapsed" id="boot-elapsed">0.0s</span>
+        </div>
+      </header>
+
+      <div class="boot-bottom">
+        <div class="boot-info-col">
+          <h1 class="boot-title"><span class="bv-paper">BLACK</span><span class="bv-yellow">VAULT</span></h1>
+          <p class="boot-status-line" id="boot-status">Initializing Babylon.js WebGL2 engine</p>
+          <div class="boot-hint-row">
+            <button class="boot-hint-btn" id="boot-tip-btn" type="button" title="Next tip (Space or click)">
+              <span class="boot-hint-idx" id="boot-tip-tag">01 / 04</span>
+              <span class="boot-hint-text" id="boot-tip-text">Press E near the Espresso Bar for +18% sprint speed.</span>
+              <span class="boot-hint-arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="boot-pct-col">
+          <span class="boot-pct" id="boot-pct">00</span>
+          <span class="boot-pct-unit">%</span>
         </div>
       </div>
+    </div>
 
-      <div class="boot-footer">
-        <span>Babylon.js PBR</span>
-        <span class="boot-sep">•</span>
-        <span>Among Us Crewmate</span>
-        <span class="boot-sep">•</span>
-        <span>Monaco Python IDE</span>
-      </div>
+    <div class="boot-bar-wrap" aria-hidden="true">
+      <div class="boot-bar" id="boot-bar"></div>
     </div>
   </div>
 
@@ -67,7 +87,7 @@
       <img class="hud-brand-logo" src="assets/brand/blackvault-logo.svg" alt="" width="20" height="20" aria-hidden="true" />
       <span class="hud-eyebrow">Active Sector</span>
       <span class="hud-dist-pill" id="hud-distance">--m</span>
-      <span class="hud-stars-pill" id="stars-total">★ 0 / 15</span>
+      <span class="hud-stars-pill" id="stars-total"><svg class="bv-ico bv-ico-star" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2.4l2.92 5.92 6.53.95-4.73 4.6 1.12 6.51L12 17.3l-5.84 3.08 1.12-6.51-4.73-4.6 6.53-.95L12 2.4z"/></svg> 0 / 15</span>
     </div>
 
     <div class="hud-sector" id="level-label">Room 1 — Classification Lab</div>
@@ -87,7 +107,7 @@
   </div>
 
   <!-- ── Top-Right Voice Control ──────────────────────────────────── -->
-  <button id="voice-toggle-btn" type="button" title="Toggle WARDEN voice synthesis">🔊 VOICE</button>
+  <button id="voice-toggle-btn" type="button" title="Toggle WARDEN voice synthesis"><svg class="bv-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg> <span>VOICE</span></button>
 
   <!-- ── Bottom-Left Quick Controls Bar ───────────────────────────── -->
   <div id="controls-strip" aria-hidden="true">
@@ -107,7 +127,7 @@
 
   <!-- ── Sector Cleared Notification ──────────────────────────────── -->
   <div id="sector-cleared-banner" class="hidden" role="status">
-    <div class="cleared-icon" aria-hidden="true">✓</div>
+    <div class="cleared-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
     <div class="cleared-content">
       <h2 id="cleared-title">Room Cleared!</h2>
       <p id="cleared-desc">Blast door open. Advance into the next wing.</p>
@@ -122,7 +142,7 @@
       <p class="modal-lead">Babylon.js Research Tower suspended. Progress is saved automatically.</p>
 
       <div class="pause-options">
-        <button id="resume-btn" class="primary-btn" type="button">▶ Resume Exploration</button>
+        <button id="resume-btn" class="primary-btn" type="button"><svg class="bv-ico" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg> Resume Exploration</button>
         <button id="restart-level-btn" class="secondary-btn" type="button">↺ Restart Tower</button>
         <a href="game.html" class="secondary-btn pause-home-link">Switch to Three.js Edition</a>
         <a href="index.html" class="secondary-btn pause-home-link">← Overview Page</a>
@@ -132,7 +152,7 @@
         <h3>Audio &amp; Telemetry</h3>
         <div class="setting-row">
           <label for="pause-voice-toggle-btn">WARDEN Voice Synthesis</label>
-          <button id="pause-voice-toggle-btn" type="button">🔊 ON</button>
+          <button id="pause-voice-toggle-btn" type="button"><svg class="bv-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg> <span>ON</span></button>
         </div>
         <div class="setting-row">
           <label for="render-scale-btn">Render Quality</label>
@@ -175,7 +195,7 @@
 
   <!-- ── Achievement Popup ────────────────────────────────────────── -->
   <div id="achievement-popup" class="hidden" role="status">
-    <div class="ach-icon" aria-hidden="true">★</div>
+    <div class="ach-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2.4l2.92 5.92 6.53.95-4.73 4.6 1.12 6.51L12 17.3l-5.84 3.08 1.12-6.51-4.73-4.6 6.53-.95L12 2.4z"/></svg></div>
     <div class="ach-body">
       <div class="ach-title">3-Star Clear!</div>
       <div class="ach-sub">Perfect execution.</div>
@@ -190,7 +210,7 @@
         <h1 id="finale-headline">You Made It Through.</h1>
         <p id="finale-sub">Five floors. Five puzzles. The whole tower — yours.</p>
         <div id="finale-tagline">— BLACKVAULT CORP —</div>
-        <button id="finale-back-btn" type="button">✓ Return to Lobby</button>
+        <button id="finale-back-btn" type="button"><svg class="bv-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg> Return to Lobby</button>
       </div>
     </div>
   </div>
@@ -271,7 +291,7 @@
 
           <div class="ide-action-bar">
             <button id="submit-btn" class="primary-btn" type="button">
-              <span>▶ Run &amp; Unlock Door</span>
+              <span><svg class="bv-ico" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg> Run &amp; Unlock Door</span>
               <kbd>Ctrl+Enter</kbd>
             </button>
           </div>
@@ -279,7 +299,7 @@
       </div>
 
       <div class="ide-statusbar" aria-hidden="true">
-        <span class="status-pill-ok">● Ready</span>
+        <span class="status-pill-ok"><svg class="bv-ico" viewBox="0 0 12 12" width="8" height="8" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg> Ready</span>
         <span>Babylon.js Engine · UTF-8</span>
         <span class="status-spacer"></span>
         <span>Write real Python — no shortcut selectors</span>

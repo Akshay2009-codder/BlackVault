@@ -67,7 +67,7 @@
       <img class="hud-brand-logo" src="assets/brand/blackvault-logo.svg" alt="" width="20" height="20" aria-hidden="true" />
       <span class="hud-eyebrow">Active Sector</span>
       <span class="hud-dist-pill" id="hud-distance">--m</span>
-      <span class="hud-stars-pill" id="stars-total">★ 0 / 15</span>
+      <span class="hud-stars-pill" id="stars-total"><svg class="bv-ico bv-ico-star" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2.4l2.92 5.92 6.53.95-4.73 4.6 1.12 6.51L12 17.3l-5.84 3.08 1.12-6.51-4.73-4.6 6.53-.95L12 2.4z"/></svg> 0 / 15</span>
     </div>
 
     <div class="hud-sector" id="level-label">Room 1 — Classification Lab</div>
@@ -87,7 +87,7 @@
   </div>
 
   <!-- ── Top-Right Voice Control ──────────────────────────────────── -->
-  <button id="voice-toggle-btn" type="button" title="Toggle WARDEN voice synthesis">🔊 VOICE</button>
+  <button id="voice-toggle-btn" type="button" title="Toggle WARDEN voice synthesis"><svg class="bv-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg> <span>VOICE</span></button>
 
   <!-- ── Bottom-Left Quick Controls Bar ───────────────────────────── -->
   <div id="controls-strip" aria-hidden="true">
@@ -107,7 +107,7 @@
 
   <!-- ── Sector Cleared Notification ──────────────────────────────── -->
   <div id="sector-cleared-banner" class="hidden" role="status">
-    <div class="cleared-icon" aria-hidden="true">✓</div>
+    <div class="cleared-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></div>
     <div class="cleared-content">
       <h2 id="cleared-title">Room Cleared!</h2>
       <p id="cleared-desc">Door is open. Walk through to the next room.</p>
@@ -122,7 +122,7 @@
       <p class="modal-lead">Navigation suspended. Your terminal drafts remain saved.</p>
 
       <div class="pause-options">
-        <button id="resume-btn" class="primary-btn" type="button">▶ Resume Exploration</button>
+        <button id="resume-btn" class="primary-btn" type="button"><svg class="bv-ico" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg> Resume Exploration</button>
         <button id="restart-level-btn" class="secondary-btn" type="button">↺ Restart Session</button>
         <a href="babylon.html" class="secondary-btn pause-home-link">Switch to Babylon.js Edition</a>
         <a href="index.html" class="secondary-btn pause-home-link">← Overview Page</a>
@@ -132,7 +132,7 @@
         <h3>Audio &amp; Telemetry</h3>
         <div class="setting-row">
           <label for="pause-voice-toggle-btn">WARDEN Voice Synthesis</label>
-          <button id="pause-voice-toggle-btn" type="button">🔊 ON</button>
+          <button id="pause-voice-toggle-btn" type="button"><svg class="bv-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg> <span>ON</span></button>
         </div>
         <div class="setting-row">
           <label for="sfx-volume-slider">Master SFX Volume</label>
@@ -175,7 +175,7 @@
 
   <!-- ── Achievement Popup ────────────────────────────────────────── -->
   <div id="achievement-popup" class="hidden" role="status">
-    <div class="ach-icon" aria-hidden="true">★</div>
+    <div class="ach-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 2.4l2.92 5.92 6.53.95-4.73 4.6 1.12 6.51L12 17.3l-5.84 3.08 1.12-6.51-4.73-4.6 6.53-.95L12 2.4z"/></svg></div>
     <div class="ach-body">
       <div class="ach-title">3-Star Clear!</div>
       <div class="ach-sub">Perfect execution.</div>
@@ -193,7 +193,7 @@
         <h1 id="finale-headline">You Made It Through.</h1>
         <p id="finale-sub">Five floors. Five puzzles. The whole tower — yours.</p>
         <div id="finale-tagline">— BLACKVAULT CORP —</div>
-        <button id="finale-back-btn" type="button">✓ Return to Lobby</button>
+        <button id="finale-back-btn" type="button"><svg class="bv-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg> Return to Lobby</button>
       </div>
     </div>
   </div>
@@ -238,7 +238,7 @@
         <div class="ide-left">
           <div class="tiered-steps-bar" id="tiered-steps-bar">
             <div class="step-chip active" id="chip-step-1">
-              <span class="chip-num">★</span>
+              <span class="chip-num"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M12 2.4l2.92 5.92 6.53.95-4.73 4.6 1.12 6.51L12 17.3l-5.84 3.08 1.12-6.51-4.73-4.6 6.53-.95L12 2.4z"/></svg></span>
               <span class="chip-label">Task: Write Solution &amp; Run</span>
             </div>
           </div>
@@ -282,7 +282,7 @@
 
           <div class="ide-action-bar">
             <button id="submit-btn" class="primary-btn" type="button">
-              <span>▶ Run &amp; Unlock Door</span>
+              <span><svg class="bv-ico" viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg> Run &amp; Unlock Door</span>
               <kbd>Ctrl+Enter</kbd>
             </button>
           </div>
@@ -291,7 +291,7 @@
 
       <!-- Subtle status footer -->
       <div class="ide-statusbar" aria-hidden="true">
-        <span class="status-pill-ok">● Ready</span>
+        <span class="status-pill-ok"><svg class="bv-ico" viewBox="0 0 12 12" width="8" height="8" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg> Ready</span>
         <span>UTF-8 · 4 Spaces</span>
         <span class="status-spacer"></span>
         <span>Write real Python — no shortcut selectors</span>

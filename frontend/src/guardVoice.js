@@ -4,6 +4,7 @@
 // speechSynthesis is unavailable.
 
 import { API_BASE } from "./config.js";
+import { ICON_VOL_ON, ICON_VOL_OFF } from "./icons.js";
 
 let voiceEnabled = true;
 let subtitleTimer = null;
@@ -24,11 +25,11 @@ export function setVoiceEnabled(enabled) {
   const pauseBtn = document.getElementById("pause-voice-toggle-btn");
   
   if (globalBtn) {
-    globalBtn.textContent = voiceEnabled ? "🔊 VOICE" : "🔇 MUTED";
+    globalBtn.innerHTML = voiceEnabled ? `${ICON_VOL_ON} <span>VOICE</span>` : `${ICON_VOL_OFF} <span>MUTED</span>`;
     globalBtn.classList.toggle("muted", !voiceEnabled);
   }
   if (pauseBtn) {
-    pauseBtn.textContent = voiceEnabled ? "🔊 ON" : "🔇 OFF";
+    pauseBtn.innerHTML = voiceEnabled ? `${ICON_VOL_ON} <span>ON</span>` : `${ICON_VOL_OFF} <span>OFF</span>`;
   }
 }
 

@@ -7,6 +7,7 @@ import { initAmbient, setRoomAmbient, playFootstepSFX } from "./ambient.js";
 import { initGuardVoice, onPuzzlePassed, onPuzzleFailed } from "./guardVoice.js";
 import { triggerFinale } from "./finale.js";
 import { updateTimerRing, maybeShowAchievement } from "./hud.js";
+import { ICON_STAR_FILLED, starSvgs } from "./icons.js";
 import {
   createStudioEnvironment,
   makeLightShaftMaterial,
@@ -170,13 +171,103 @@ let timeRemaining = 600;
 let attemptsRemaining = 3;
 const drafts = {};
 
-function setBoot(pct, label) {
-  const bar = document.getElementById("boot-bar");
+const bootStartMs = performance.now();
+let bootTargetPct = 8;
+let bootDisplayPct = 0;
+let bootCtrl = null;
+
+const BOOT_STAGE_LABELS = [
+  "SECTOR 01 · ENGINE",
+  "SECTOR 01 · LIGHTING",
+  "SECTOR 01 · ARCHITECTURE",
+  "SECTOR 01 · CREWMATE",
+  "SECTOR 01 · READY",
+];
+
+function setBoot(pct, label, stageIdx = null) {
+  bootTargetPct = Math.max(bootTargetPct, Math.min(100, pct));
   const status = document.getElementById("boot-status");
+  if (status && label) status.textContent = label;
+  if (stageIdx !== null) {
+    const sl = document.getElementById("boot-stage-label");
+    if (sl && BOOT_STAGE_LABELS[stageIdx]) sl.textContent = BOOT_STAGE_LABELS[stageIdx];
+  }
+}
+
+function initInteractiveBoot() {
+  const overlay = document.getElementById("boot-overlay");
+  const bg = document.getElementById("boot-bg");
+  const bar = document.getElementById("boot-bar");
   const pctEl = document.getElementById("boot-pct");
-  if (bar) bar.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
-  if (pctEl) pctEl.textContent = `${Math.round(pct)}%`;
-  if (status) status.textContent = label;
+  const elapsedEl = document.getElementById("boot-elapsed");
+  const tipBtn = document.getElementById("boot-tip-btn");
+  const tipTag = document.getElementById("boot-tip-tag");
+  const tipText = document.getElementById("boot-tip-text");
+
+  const tips = [
+    "Press E near the Espresso Bar for +18% sprint speed.",
+    "Press E by any command chair or lounge sofa to sit down.",
+    "Press V anytime to switch between 3rd-person and 1st-person.",
+    "Write real Python in Monaco — Ctrl+Enter runs and unlocks doors.",
+  ];
+  let tipIdx = 0;
+  const cycleTip = () => {
+    tipIdx = (tipIdx + 1) % tips.length;
+    if (tipTag) tipTag.textContent = `0${tipIdx + 1} / 0${tips.length}`;
+    if (tipText) tipText.textContent = tips[tipIdx];
+  };
+  tipBtn?.addEventListener("click", cycleTip);
+
+  let rafId = 0;
+  let running = true;
+  let lastTs = performance.now();
+
+  // Lightweight GPU-only cursor parallax on hero backdrop (zero 2D canvas cost!)
+  const onMove = (e) => {
+    if (!bg) return;
+    const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * -18;
+    const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * -12;
+    bg.style.transform = `translate3d(${nx.toFixed(1)}px, ${ny.toFixed(1)}px, 0)`;
+  };
+  const onKey = (e) => {
+    if (running && (e.code === "ArrowRight" || e.code === "Space")) cycleTip();
+  };
+  window.addEventListener("pointermove", onMove, { passive: true });
+  window.addEventListener("keydown", onKey);
+
+  const tick = (now) => {
+    if (!running) return;
+    const dt = Math.min(0.05, (now - lastTs) * 0.001);
+    lastTs = now;
+    const ease = 1 - Math.exp(-12.0 * dt);
+    bootDisplayPct += (bootTargetPct - bootDisplayPct) * ease;
+    if (bootTargetPct === 100 && bootDisplayPct > 99.4) bootDisplayPct = 100;
+
+    if (bar) bar.style.transform = `scaleX(${(bootDisplayPct / 100).toFixed(4)})`;
+    if (pctEl) pctEl.textContent = String(Math.round(bootDisplayPct)).padStart(2, "0");
+    if (elapsedEl) elapsedEl.textContent = `${((now - bootStartMs) * 0.001).toFixed(1)}s`;
+    rafId = requestAnimationFrame(tick);
+  };
+  rafId = requestAnimationFrame(tick);
+
+  return {
+    finish() {
+      setBoot(100, "Entering BlackVault HQ", 4);
+      bootDisplayPct = 100;
+      if (bar) bar.style.transform = "scaleX(1)";
+      if (pctEl) pctEl.textContent = "100";
+      if (elapsedEl) elapsedEl.textContent = `${((performance.now() - bootStartMs) * 0.001).toFixed(1)}s`;
+      overlay?.classList.add("boot-done");
+      setTimeout(() => {
+        running = false;
+        cancelAnimationFrame(rafId);
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("keydown", onKey);
+        tipBtn?.removeEventListener("click", cycleTip);
+        overlay?.classList.add("boot-gone");
+      }, 680);
+    },
+  };
 }
 
 // ── Clean Procedural Office & Material Textures (No Film Grain) ───────────
@@ -1116,7 +1207,7 @@ function buildTower(scene, mats, shadowGen, auroraMat) {
   officeInteractables.push(
     { id: "plinth_l", kind: "log", label: "Read data cleaning log", pos: new B.Vector3(-4.6, 0, 2.4), radius: 2.5, note: "LAB LOG 01 · Always strip strings, clamp negatives, and drop None rows before training." },
     { id: "plinth_r", kind: "log", label: "Read tower memo", pos: new B.Vector3(4.6, 0, 2.4), radius: 2.5, note: "MEMO · Espresso at the Brew Bar boosts sprint speed. Try sitting at any desk chair with E!" },
-    { id: "water_1", kind: "log", label: "Sip sparkling water", pos: new B.Vector3(11.6, 0, 12.2), radius: 2.4, note: "💧 Hydrated! Stay sharp — Sector 01 terminal is straight ahead on the right." }
+    { id: "water_1", kind: "log", label: "Sip sparkling water", pos: new B.Vector3(11.6, 0, 12.2), radius: 2.4, note: "Hydrated! Stay sharp — Sector 01 terminal is straight ahead on the right." }
   );
 
   buildCommandIsland(scene, mats, shadowGen, 0, 11.2);
@@ -1333,7 +1424,7 @@ function spawnUnlockSparks(scene, pos, hexColor) {
 // Built from the user's uploaded among-us-character.zip (source/1.fbx + 1K PBR
 // albedo, metallic/roughness ORM, and normal maps) with 6 smooth looping
 // skeletal clips: Idle, Walk (original FBX stride), Run, Jump, Sit, Victory!
-async function loadSukuna(scene, shadowGen) {
+async function loadSukuna(scene, shadowGen, onProgress) {
   playerRoot = new B.TransformNode("playerRoot", scene);
   playerRoot.position.set(0, 0, 0);
 
@@ -1341,7 +1432,17 @@ async function loadSukuna(scene, shadowGen) {
   charLeanPivot.parent = playerRoot;
 
   try {
-    const res = await B.SceneLoader.ImportMeshAsync("", "assets/models/", "among_us_perfect.glb", scene);
+    const res = await B.SceneLoader.ImportMeshAsync(
+      "",
+      "assets/models/",
+      "among_us_perfect.glb",
+      scene,
+      (evt) => {
+        if (onProgress && evt && evt.lengthComputable && evt.total > 0) {
+          onProgress(evt.loaded / evt.total);
+        }
+      }
+    );
     const holder = new B.TransformNode("amongUsHolder", scene);
     holder.parent = charLeanPivot;
 
@@ -1823,7 +1924,7 @@ function submitCode(scene) {
     const key = activeDoorKey;
     const d = doors[key];
     const stars = attemptsRemaining === 3 ? 3 : attemptsRemaining === 2 ? 2 : 1;
-    out.innerHTML += `<div class="console-line success"><span class="console-tag ok">PASS</span>Verified with ${"★".repeat(stars)}! Unlocking bulkhead door…</div>`;
+    out.innerHTML += `<div class="console-line success"><span class="console-tag ok">PASS</span>Verified with ${starSvgs(stars, 3)} Unlocking bulkhead door…</div>`;
     onPuzzlePassed(stars);
     maybeShowAchievement(key, stars);
 
@@ -1852,7 +1953,7 @@ function submitCode(scene) {
       closeTerminal();
       const banner = document.getElementById("sector-cleared-banner");
       if (banner) {
-        document.getElementById("cleared-title").textContent = `CONGRATULATIONS — ${key.toUpperCase()} (${"★".repeat(stars)})`;
+        document.getElementById("cleared-title").textContent = `CONGRATULATIONS — ${key.toUpperCase()} (${stars}/3 Stars)`;
         banner.classList.remove("hidden");
         setTimeout(() => banner.classList.add("hidden"), 4000);
       }
@@ -1875,7 +1976,7 @@ function showCompleteModal() {
   document.getElementById("level-complete-summary").textContent = `All 5 sectors cleared — ${total} / 15 stars earned.`;
   document.getElementById("level-results-grid").innerHTML = ROOMS.map((r) => {
     const s = state.stars[r.key] || 0;
-    return `<div class="result-row"><span class="result-door">${r.key.toUpperCase()}</span><span class="result-stars">${"★".repeat(s)}${"☆".repeat(3 - s)}</span></div>`;
+    return `<div class="result-row"><span class="result-door">${r.key.toUpperCase()}</span><span class="result-stars">${starSvgs(s, 3)}</span></div>`;
   }).join("");
   document.getElementById("level-complete").classList.remove("hidden");
   document.getElementById("level-complete").classList.add("animate-in");
@@ -1886,7 +1987,7 @@ function updateHud() {
   const total = Object.values(state.stars).reduce((a, b) => a + b, 0);
   const rem = ROOMS.length - state.cleared.length;
   document.getElementById("level-label").textContent = room.label;
-  document.getElementById("stars-total").textContent = `★ ${total} / 15`;
+  document.getElementById("stars-total").innerHTML = `${ICON_STAR_FILLED} ${total} / 15`;
   document.getElementById("doors-remaining").textContent = rem === 0 ? "All rooms cleared!" : `Rooms remaining: ${rem}`;
   document.querySelectorAll("#hud-room-track .room-seg").forEach((seg) => {
     const k = seg.dataset.room;
@@ -1895,9 +1996,10 @@ function updateHud() {
   });
 }
 
-// ── Main Boot & Babylon.js Engine Init ────────────────────────────────────
+// ── Main Boot & Parallelized Babylon.js Engine Init ───────────────────────
 (async () => {
-  setBoot(18, "Initializing high-FPS Babylon.js WebGL2 engine…");
+  bootCtrl = initInteractiveBoot();
+  setBoot(14, "Initializing Babylon.js WebGL2 engine…", 0);
   const engine = new B.Engine(canvas, true, {
     preserveDrawingBuffer: false,
     stencil: false,
@@ -1919,7 +2021,7 @@ function updateHud() {
   const camera = new B.FreeCamera("mainCam", new B.Vector3(0, 2.55, -6.55), scene);
   camera.fov = 0.94; camera.minZ = 0.15; camera.maxZ = 280;
 
-  setBoot(36, "Calibrating fast single-pass ACES lighting…");
+  setBoot(32, "Calibrating studio IBL & tight ACES shadows…", 1);
   const hemi = new B.HemisphericLight("hemi", new B.Vector3(0, 1, 0), scene);
   hemi.intensity = 0.82;
   hemi.diffuse = new B.Color3(0.95, 0.97, 1.0);
@@ -1952,7 +2054,12 @@ function updateHud() {
   scene.imageProcessingConfiguration.contrast = 1.08;
   scene.imageProcessingConfiguration.applyByPostProcess = false;
 
-  setBoot(58, "Building AI Research HQ office & 5 wings…");
+  // START GLB DOWNLOAD IN PARALLEL while office geometry builds on the main thread!
+  const avatarPromise = loadSukuna(scene, shadowGen, (frac) => {
+    setBoot(52 + frac * 34, `Streaming animated crewmate… ${Math.round(frac * 100)}%`, 3);
+  });
+
+  setBoot(48, "Assembling skylight atrium & 5 HQ wings…", 2);
   const mats = createMaterials(scene);
   const auroraMat = createAuroraShader(scene);
   buildTower(scene, mats, shadowGen, auroraMat);
@@ -1980,12 +2087,10 @@ function updateHud() {
   landingRing.material = lRingMat;
   landingRing.isPickable = false;
 
-  setBoot(78, "Loading Among Us crewmate…");
-  await loadSukuna(scene, shadowGen);
+  setBoot(72, "Waiting for crewmate PBR stream…", 3);
+  await avatarPromise;
 
-  setBoot(92, "Wiring structured Monaco IDE, HUD & audio…");
-  initGuardVoice();
-  initMonaco();
+  setBoot(94, "Freezing static materials & lighting…", 4);
   updateHud();
   // Freeze all static materials for maximum FPS!
   scene.materials.forEach((m) => {
@@ -1994,6 +2099,14 @@ function updateHud() {
   });
   scene.blockMaterialDirtyMechanism = true;
   document.addEventListener("click", () => { initAmbient(); setRoomAmbient("classification"); }, { once: true });
+
+  // Defer Monaco IDE + WARDEN voice initialization off the critical boot path for instant entry!
+  const warmBackground = () => {
+    try { initGuardVoice(); } catch {}
+    try { initMonaco(); } catch {}
+  };
+  if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(warmBackground, { timeout: 1200 });
+  else setTimeout(warmBackground, 180);
 
   // Mouse orbit (drag works seamlessly everywhere)
   let dragging = false, lastX = 0, lastY = 0;
@@ -2131,7 +2244,7 @@ function updateHud() {
           state.interactTimer = 1.1;
           state.caffeineBoostTimer = 12.0;
           playFootstepSFX(false);
-          showQuickNotice("☕ Fresh espresso brewed! +18% sprint boost for 12s.");
+          showQuickNotice("Fresh espresso brewed! +18% sprint boost for 12s.");
         } else if (item.kind === "log") {
           state.interactTimer = 1.0;
           showQuickNotice(item.note, 4800);
@@ -2141,8 +2254,9 @@ function updateHud() {
   });
   window.addEventListener("keyup", (e) => setMoveKey(e.code, false));
 
-  setBoot(100, "Office tower ready");
-  setTimeout(() => document.getElementById("boot-overlay")?.classList.add("boot-done"), 300);
+  scene.render();
+  if (bootCtrl) bootCtrl.finish();
+  else document.getElementById("boot-overlay")?.classList.add("boot-done");
 
   // Cached DOM refs + dirty-check vars for zero wasted layout writes
   const beaconEl = document.getElementById("objective-beacon");

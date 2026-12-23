@@ -1052,14 +1052,18 @@ export function createDoorTerminalScreenTexture(doorType = "classification", sta
   ctx.fillText("DIFFICULTY: SEQUENTIAL", 40, 220);
   ctx.fillText("ENCRYPTION: 4096-BIT", 40, 246);
 
-  // Steps indicator preview
+  // Steps indicator preview (crisp drawn vector markers — no OS emojis)
   ctx.fillStyle = "#c9a66b";
   ctx.fillText("TIERED VERIFICATION:", 40, 290);
   ctx.fillStyle = "#7a9471";
-  ctx.fillText("▶ 1. Data Sanitization", 52, 318);
+  ctx.beginPath(); ctx.moveTo(52, 307); ctx.lineTo(62, 313); ctx.lineTo(52, 319); ctx.closePath(); ctx.fill();
+  ctx.fillText("1. Data Sanitization", 68, 318);
   ctx.fillStyle = "#8a7572";
-  ctx.fillText("🔒 2. Feature Engineering", 52, 344);
-  ctx.fillText("🔒 3. Model Pipeline", 52, 370);
+  ctx.strokeStyle = "#8a7572"; ctx.lineWidth = 1.6;
+  ctx.strokeRect(52, 336, 10, 8); ctx.beginPath(); ctx.arc(57, 336, 3.2, Math.PI, 0); ctx.stroke();
+  ctx.fillText("2. Feature Engineering", 68, 344);
+  ctx.strokeRect(52, 362, 10, 8); ctx.beginPath(); ctx.arc(57, 362, 3.2, Math.PI, 0); ctx.stroke();
+  ctx.fillText("3. Model Pipeline", 68, 370);
 
   // Large lock icon / badge
   ctx.strokeStyle = statusColor;

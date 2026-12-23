@@ -4,6 +4,7 @@
 // Ejection on 3 failed trials + unobstructed visible door opening animation.
 
 import { API_BASE } from "./config.js";
+import { ICON_CHECK, ICON_STAR_FILLED, ICON_PLAY, ICON_UNLOCK, ICON_WARN, ICON_ERROR, ICON_CLOCK } from "./icons.js";
 import { setDoorUnlocked, playSecurityAlarmSFX, playErrorBuzzerSFX } from "./world.js";
 import { standPlayerUp, ejectPlayerFromDesk } from "./player.js";
 import * as levelManager from "./levelManager.js";
@@ -195,12 +196,12 @@ export function updateStepChips(step, taskName = "Write Code & Run") {
   if (step >= 2) {
     chip.classList.add("completed");
     chip.classList.remove("active");
-    if (numEl) numEl.textContent = "✓";
+    if (numEl) numEl.innerHTML = ICON_CHECK;
     if (labelEl) labelEl.textContent = "Task Verified — Clearance Granted!";
   } else {
     chip.classList.add("active");
     chip.classList.remove("completed");
-    if (numEl) numEl.textContent = "★";
+    if (numEl) numEl.innerHTML = ICON_STAR_FILLED;
     if (labelEl) labelEl.textContent = `Task: ${taskName}`;
   }
 }
@@ -242,7 +243,7 @@ export function initTerminalUI() {
 export async function openTerminal(doorType, roomIndex = 1) {
   if (isTerminalLockedOut()) {
     const rem = getLockoutRemainingSeconds();
-    showSecurityAlertBanner(`⚠️ TERMINAL LOCKED OUT: ${rem}s remaining after 3 failed attempts.`);
+    showSecurityAlertBanner(`TERMINAL LOCKED OUT: ${rem}s remaining after 3 failed attempts.`);
     return;
   }
 
@@ -282,8 +283,8 @@ export async function openTerminal(doorType, roomIndex = 1) {
   if (consoleOut) {
     consoleOut.innerHTML = `
       <div class="console-line sys">BlackVault Security Mainframe — Sector ${doorType.toUpperCase()}</div>
-      <div class="console-line info">📋 Objective: ${escapeHtml(stepData.shortSummary)}</div>
-      <div class="console-line warning">⚡ Security policy: You have 3 trials to pass verification.</div>
+      <div class="console-line info">OBJECTIVE: ${escapeHtml(stepData.shortSummary)}</div>
+      <div class="console-line warning">${ICON_WARN} Security policy: You have 3 trials to pass verification.</div>
     `;
   }
 
@@ -394,7 +395,7 @@ function updateTimerDisplay() {
   if (!el) return;
   const mins = Math.floor(Math.max(0, timeRemaining) / 60);
   const secs = Math.max(0, timeRemaining) % 60;
-  el.textContent = `⏱ ${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+  el.innerHTML = `${ICON_CLOCK} ${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
 function updateAttemptsDisplay() {
@@ -420,7 +421,7 @@ function updateAttemptsDisplay() {
 function onTimeExpired() {
   const consoleOut = document.getElementById("terminal-result");
   if (consoleOut) {
-    consoleOut.innerHTML += `<div class="console-line error">⏱ TIME EXPIRED: Session terminated.</div>`;
+    consoleOut.innerHTML += `<div class="console-line error">${ICON_CLOCK} TIME EXPIRED: Session terminated.</div>`;
   }
   handleFailedAttempt("Session time limit expired.");
 }
@@ -451,7 +452,7 @@ async function submitCode() {
     consoleOut.classList.add("fade-update");
     consoleOut.innerHTML += `
       <div class="console-line sys">━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━</div>
-      <div class="console-line info">▶ Running script & verifying output...</div>
+      <div class="console-line info">${ICON_PLAY} Running script &amp; verifying output...</div>
     `;
     consoleOut.scrollTop = consoleOut.scrollHeight;
   }
@@ -517,10 +518,10 @@ function evaluatePlayerCode(code) {
       passed = true;
       successMsg = `
         <div class="console-line sys">──────────────── DATA CLEANING VERIFIED ────────────────</div>
-        <div class="console-line success">✓ None rows filtered: security scan passed</div>
-        <div class="console-line success">✓ Invalid salary corrected: data integrity OK</div>
-        <div class="console-line success">✓ Name whitespace stripped: records normalised</div>
-        <div class="console-line success">✓ Clean record count: 4 — Gate 1 cleared!</div>
+        <div class="console-line success">${ICON_CHECK} None rows filtered: security scan passed</div>
+        <div class="console-line success">${ICON_CHECK} Invalid salary corrected: data integrity OK</div>
+        <div class="console-line success">${ICON_CHECK} Name whitespace stripped: records normalised</div>
+        <div class="console-line success">${ICON_CHECK} Clean record count: 4 — Gate 1 cleared!</div>
       `;
     }
 
@@ -549,9 +550,9 @@ function evaluatePlayerCode(code) {
     if (passed) {
       successMsg = `
         <div class="console-line sys">──────────────── FEATURE SCALING VERIFIED ────────────────</div>
-        <div class="console-line success">✓ Test: [10.0, 30.0, 60.0, 100.0] → [0.0, 0.22, 0.56, 1.0] (PASS)</div>
-        <div class="console-line success">✓ All features bounded in [0.0, 1.0]</div>
-        <div class="console-line success">✓ Gate 2 — Scale calibrated!</div>
+        <div class="console-line success">${ICON_CHECK} Test: [10.0, 30.0, 60.0, 100.0] → [0.0, 0.22, 0.56, 1.0] (PASS)</div>
+        <div class="console-line success">${ICON_CHECK} All features bounded in [0.0, 1.0]</div>
+        <div class="console-line success">${ICON_CHECK} Gate 2 — Scale calibrated!</div>
       `;
     }
 
@@ -567,8 +568,8 @@ function evaluatePlayerCode(code) {
       passed = true;
       successMsg = `
         <div class="console-line sys">──────────────── THREAT CLASSIFIER VERIFIED ────────────────</div>
-        <div class="console-line success">✓ Signals [15, 82, 45, 99, 12, 67] → [0, 1, 0, 1, 0, 1] (PASS)</div>
-        <div class="console-line success">✓ Threat precision: 100.0% — Gate 3 cleared!</div>
+        <div class="console-line success">${ICON_CHECK} Signals [15, 82, 45, 99, 12, 67] → [0, 1, 0, 1, 0, 1] (PASS)</div>
+        <div class="console-line success">${ICON_CHECK} Threat precision: 100.0% — Gate 3 cleared!</div>
       `;
     }
 
@@ -585,8 +586,8 @@ function evaluatePlayerCode(code) {
       passed = true;
       successMsg = `
         <div class="console-line sys">──────────────── ANOMALY DETECTION VERIFIED ────────────────</div>
-        <div class="console-line success">✓ Overheating spikes found: [95.0, 88.4] — Gate 4 cleared!</div>
-        <div class="console-line success">✓ Anomaly recall rate: 100.0%</div>
+        <div class="console-line success">${ICON_CHECK} Overheating spikes found: [95.0, 88.4] — Gate 4 cleared!</div>
+        <div class="console-line success">${ICON_CHECK} Anomaly recall rate: 100.0%</div>
       `;
     }
 
@@ -604,8 +605,8 @@ function evaluatePlayerCode(code) {
       passed = true;
       successMsg = `
         <div class="console-line sys">──────────────── MASTER VAULT CLEARANCE ────────────────</div>
-        <div class="console-line success">✓ Accuracy = 0.8333 — threshold met!</div>
-        <div class="console-line success">🔓 BULKHEAD DOOR DISENGAGING...</div>
+        <div class="console-line success">${ICON_CHECK} Accuracy = 0.8333 — threshold met!</div>
+        <div class="console-line success">${ICON_UNLOCK} BULKHEAD DOOR DISENGAGING...</div>
       `;
     }
   }
@@ -614,8 +615,8 @@ function evaluatePlayerCode(code) {
     if (consoleOut) {
       consoleOut.innerHTML += successMsg;
       consoleOut.innerHTML += `
-        <div class="console-line success">✓ GATE VERIFICATION PASSED: Clearance Granted (3 Stars)!</div>
-        <div class="console-line success">🔓 BULKHEAD OPENING IN FULL VIEW...</div>
+        <div class="console-line success">${ICON_CHECK} GATE VERIFICATION PASSED: Clearance Granted (3 Stars)!</div>
+        <div class="console-line success">${ICON_UNLOCK} BULKHEAD OPENING IN FULL VIEW...</div>
       `;
       consoleOut.scrollTop = consoleOut.scrollHeight;
     }
@@ -667,8 +668,8 @@ function handleFailedAttempt(errorMsg) {
   if (attemptsRemaining > 0) {
     if (consoleOut) {
       consoleOut.innerHTML += `
-        <div class="console-line error">❌ VERIFICATION FAILED: ${escapeHtml(errorMsg)}</div>
-        <div class="console-line warning">⚠️ Trials remaining: ${attemptsRemaining} / ${MAX_ATTEMPTS}. Check your code and try again.</div>
+        <div class="console-line error">${ICON_ERROR} VERIFICATION FAILED: ${escapeHtml(errorMsg)}</div>
+        <div class="console-line warning">${ICON_WARN} Trials remaining: ${attemptsRemaining} / ${MAX_ATTEMPTS}. Check your code and try again.</div>
       `;
       consoleOut.scrollTop = consoleOut.scrollHeight;
     }
@@ -691,8 +692,8 @@ function handleFailedAttempt(errorMsg) {
     // 3rd FAILURE: OUT THE PLAYER (EJECT & LOCKOUT)!
     if (consoleOut) {
       consoleOut.innerHTML += `
-        <div class="console-line error">🚨 CRITICAL FAILURE: 3 Failed Trials Exhausted!</div>
-        <div class="console-line error">🚨 SECURITY VIOLATION: EJECTING USER FROM MAINFRAME...</div>
+        <div class="console-line error">${ICON_ERROR} CRITICAL FAILURE: 3 Failed Trials Exhausted!</div>
+        <div class="console-line error">${ICON_ERROR} SECURITY VIOLATION: EJECTING USER FROM MAINFRAME...</div>
       `;
       consoleOut.scrollTop = consoleOut.scrollHeight;
     }
@@ -704,7 +705,7 @@ function handleFailedAttempt(errorMsg) {
     lockoutUntil = Date.now() + 4000;
 
     // Show prominent ejection alert banner
-    showSecurityAlertBanner("🚨 SECURITY BREACH: 3 Failed Trials! Ejected from terminal. Resetting in 4s...");
+    showSecurityAlertBanner("SECURITY BREACH: 3 Failed Trials! Ejected from terminal. Resetting in 4s...");
 
     // Close terminal immediately and eject player backward from desk
     setTimeout(() => {
@@ -731,8 +732,8 @@ function getOfflineStepInfo(doorType) {
       shortSummary: "Clean raw records: skip None rows, clamp negative salary to 0, and strip name whitespace",
       instructions: `ROOM 1 — DATA CLEANING & RECTIFICATION
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📖 Concept: Data Cleaning & Preprocessing
-🎯 Objective: Machine learning models require clean, valid input data.
+Concept: Data Cleaning & Preprocessing
+Objective: Machine learning models require clean, valid input data.
 Write a data cleaning function to clean incoming employee logs:
 
 Requirements:
@@ -782,8 +783,8 @@ print("Cleaned Records:", result)
       shortSummary: "Normalize raw numbers between 0.0 and 1.0 using Min-Max scaling",
       instructions: `ROOM 2 — FEATURE NORMALIZATION
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📖 Concept: Min-Max Feature Scaling
-🎯 Objective: Machine learning models require scaled inputs between 0.0 and 1.0.
+Concept: Min-Max Feature Scaling
+Objective: Machine learning models require scaled inputs between 0.0 and 1.0.
 Scale the raw network speed readings using the Min-Max formula:
    normalized = (data - min) / (max - min)
 
@@ -827,8 +828,8 @@ print("Normalized Features (0-1):", result)
       shortSummary: "Classify network signals: 1 if signal > 50, else 0",
       instructions: `ROOM 3 — THREAT CLASSIFICATION
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📖 Concept: Binary Classification via Decision Threshold
-🎯 Objective: Classify incoming network frequency signals.
+Concept: Binary Classification via Decision Threshold
+Objective: Classify incoming network frequency signals.
 If signal strength > 50, classify as 1 (Threat).
 Otherwise, classify as 0 (Safe).
 
@@ -875,8 +876,8 @@ print("Classified Threat Labels:", threat_flags)
       shortSummary: "Filter and return server temperature spikes exceeding 80.0 °C",
       instructions: `ROOM 4 — ANOMALY DETECTION
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📖 Concept: Outlier & Sensor Anomaly Detection
-🎯 Objective: Identify overheating server hardware by filtering temperatures
+Concept: Outlier & Sensor Anomaly Detection
+Objective: Identify overheating server hardware by filtering temperatures
 that exceed the maximum safe threshold of 80.0 °C.
 
 Input:
@@ -922,8 +923,8 @@ print("Detected Overheating Spikes:", anomalies)
       shortSummary: "Calculate model prediction accuracy: np.mean(y_true == y_pred)",
       instructions: `ROOM 5 — MASTER VAULT CORE
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-📖 Concept: Model Evaluation & Accuracy Score
-🎯 Objective: Calculate the final model accuracy to unlock the Master Core Vault.
+Concept: Model Evaluation & Accuracy Score
+Objective: Calculate the final model accuracy to unlock the Master Core Vault.
 Accuracy is the proportion of predictions that match actual ground-truth labels.
 
 Formula:
@@ -979,7 +980,7 @@ function showSectorClearedBanner(doorType, stars) {
 
   if (!banner) return;
 
-  if (title) title.textContent = `${doorType.toUpperCase()} Sector Cleared! (${"★".repeat(stars)})`;
+  if (title) title.textContent = `${doorType.toUpperCase()} Sector Cleared! (${stars}/3 Stars)`;
   if (desc) desc.textContent = `Bulkhead doors fully open. Walk through the doorway to enter next sector.`;
 
   banner.classList.remove("hidden");

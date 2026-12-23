@@ -5,6 +5,7 @@
 //  - Achievement popup: "3 Stars!" toast for the first perfect clear
 
 import { DOOR_TYPES } from "./config.js";
+import { ICON_STAR_FILLED, starSvgs } from "./icons.js";
 
 const ROOM_DISPLAY = {
   "classification": "Room 1 — Classification Lab",
@@ -58,7 +59,7 @@ export function renderHud(state) {
 
 function _updateStarEl(val) {
   const starsEl = document.getElementById("stars-total");
-  if (starsEl) starsEl.textContent = `★ ${val} / ${DOOR_TYPES.length * 3}`;
+  if (starsEl) starsEl.innerHTML = `${ICON_STAR_FILLED} ${val} / ${DOOR_TYPES.length * 3}`;
 }
 
 function _animateStarCount() {
@@ -129,7 +130,7 @@ export function showLevelComplete(state) {
     let html = "";
     for (const doorType of DOOR_TYPES) {
       const stars = starsMap[doorType] || 0;
-      const starsDisplay = "★".repeat(stars) + "☆".repeat(3 - stars);
+      const starsDisplay = starSvgs(stars, 3);
       const timeTaken = state.timeByDoor && state.timeByDoor[doorType] !== undefined ? state.timeByDoor[doorType] : 0;
       const timeStr = timeTaken > 0 ? `${Math.floor(timeTaken / 60)}m ${timeTaken % 60}s` : "--";
       html += `
@@ -172,7 +173,7 @@ export function maybeShowAchievement(doorType, stars) {
 
   const titleEl = popup.querySelector(".ach-title");
   const subEl   = popup.querySelector(".ach-sub");
-  if (titleEl) titleEl.textContent = "⭐ 3-Star Clear!";
+  if (titleEl) titleEl.textContent = "3-Star Clear!";
   if (subEl)   subEl.textContent   = `${doorType.toUpperCase()} sector — perfect execution.`;
 
   popup.classList.remove("hidden", "ach-hide");
