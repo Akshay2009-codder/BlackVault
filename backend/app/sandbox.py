@@ -15,9 +15,43 @@ loops," not a production-grade untrusted-code sandbox):
   function and read its return value.
 """
 
+import ast
 import multiprocessing as mp
 from dataclasses import dataclass
 from typing import Any, Callable
+
+ALLOWED_IMPORTS = frozenset({"numpy", "pandas", "sklearn", "math", "statistics", "collections", "itertools", "functools"})
+BLOCKED_CALLS = frozenset({"open", "eval", "exec", "compile", "input", "__import__", "globals", "locals", "vars", "breakpoint", "exit", "quit"})
+
+
+def _validate_ast(code: str) -> None:
+    """Reject disallowed imports, dunder attribute access, and dangerous builtins before exec."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError as e:
+        raise CodeRunError(f"SyntaxError: {e.msg} (line {e.lineno})") from e
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                root = alias.name.split(".")[0]
+                if root not in ALLOWED_IMPORTS:
+                    raise CodeRunError(f"Import '{alias.name}' is not allowed in the security sandbox.")
+        elif isinstance(node, ast.ImportFrom):
+            mod = (node.module or "").split(".")[0]
+            if mod not in ALLOWED_IMPORTS:
+                raise CodeRunError(f"Import from '{node.module}' is not allowed in the security sandbox.")
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in BLOCKED_CALLS:
+            raise CodeRunError(f"Call to '{node.func.id}()' is blocked in the security sandbox.")
+        elif isinstance(node, ast.Attribute) and node.attr.startswith("__") and node.attr.endswith("__"):
+            raise CodeRunError(f"Access to dunder attribute '{node.attr}' is blocked.")
+
+
+def _restricted_import(name, globals=None, locals=None, fromlist=(), level=0):
+    root = name.split(".")[0]
+    if root not in ALLOWED_IMPORTS:
+        raise ImportError(f"Module '{name}' is blocked in sandbox.")
+    return __import__(name, globals, locals, fromlist, level)
 
 
 class CodeRunError(Exception):
@@ -53,7 +87,7 @@ def _safe_globals() -> dict:
         "any": any, "AttributeError": AttributeError, "IndexError": IndexError,
         "StopIteration": StopIteration, "getattr": getattr, "hasattr": hasattr,
         "RuntimeError": RuntimeError, "ZeroDivisionError": ZeroDivisionError,
-        "__import__": __import__,
+        "__import__": _restricted_import,
     }
 
     return {
@@ -108,6 +142,8 @@ def run_player_code(code: str, entry_point: str, call_args: tuple, timeout_sec: 
     value, or raises CodeRunError with a player-facing message."""
     if not code or not code.strip():
         raise CodeRunError("You haven't written any code yet.")
+
+    _validate_ast(code)
 
     parent_conn, child_conn = mp.Pipe()
     proc = mp.Process(target=_worker, args=(code, entry_point, call_args, child_conn))

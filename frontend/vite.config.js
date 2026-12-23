@@ -8,6 +8,7 @@ export default defineConfig({
         main: resolve(__dirname, "index.html"),
         game: resolve(__dirname, "game.html"),
         babylon: resolve(__dirname, "babylon.html"),
+        tower: resolve(__dirname, "tower.html"),
       },
     },
   },
