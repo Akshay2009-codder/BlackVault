@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="BlackVault — Corporate Research Tower. Solve 5 rooms of ML puzzles to clear the vault." />
-  <title>BlackVault — Corporate Research Tower</title>
+  <title>Kestrel Dynamics HQ — Downside by BlackVault (Three.js)</title>
   <link rel="icon" type="image/svg+xml" href="assets/brand/blackvault-logo.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -65,24 +65,26 @@
   <div id="hud">
     <div class="hud-top-row">
       <img class="hud-brand-logo" src="assets/brand/blackvault-logo.svg" alt="" width="20" height="20" aria-hidden="true" />
-      <span class="hud-eyebrow">Active Sector</span>
-      <span class="hud-dist-pill" id="hud-distance">--m</span>
-      <span class="hud-stars-pill" id="stars-total"><svg class="bv-ico bv-ico-star" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><path d="M12 2.4l2.92 5.92 6.53.95-4.73 4.6 1.12 6.51L12 17.3l-5.84 3.08 1.12-6.51-4.73-4.6 6.53-.95L12 2.4z"/></svg> 0 / 15</span>
+      <span class="hud-eyebrow">Active Floor</span>
+      <span class="hud-dist-pill" id="hud-floor-pill" title="Current floor">5F</span>
+      <span class="hud-dist-pill" id="hud-distance">0%</span>
+      <span class="hud-stars-pill" id="stars-total">★ 0/15</span>
     </div>
 
-    <div class="hud-sector" id="level-label">Room 1 — Classification Lab</div>
+    <div class="hud-sector" id="level-label">5F · Executive &amp; Master Control</div>
+    <div id="hud-room-name" class="hud-room-sub">Executive Atrium Hall</div>
 
-    <div class="hud-room-track" id="hud-room-track" aria-label="Tower room progress">
-      <span class="room-seg active" data-room="classification" title="Room 1 — Classification Lab"></span>
-      <span class="room-seg" data-room="regression" title="Room 2 — Regression Lab"></span>
-      <span class="room-seg" data-room="clustering" title="Room 3 — Clustering Hub"></span>
-      <span class="room-seg" data-room="anomaly" title="Room 4 — Anomaly Wing"></span>
-      <span class="room-seg" data-room="mystery" title="Room 5 — The Vault"></span>
+    <div class="hud-room-track" id="hud-room-track" aria-label="Floor progress">
+      <span class="room-seg active" data-floor="5" title="5F · Executive &amp; Master Control"></span>
+      <span class="room-seg" data-floor="4" title="4F · Cybersecurity &amp; Servers"></span>
+      <span class="room-seg" data-floor="3" title="3F · AI &amp; Data Research"></span>
+      <span class="room-seg" data-floor="2" title="2F · Software Development"></span>
+      <span class="room-seg" data-floor="1" title="1F · Reception &amp; Corporate Ops"></span>
     </div>
 
     <div class="hud-footer-row">
-      <span id="doors-remaining">Rooms remaining: 5</span>
-      <span id="build-tag"></span>
+      <span id="doors-remaining">Floors left: 5</span>
+      <span id="build-tag">KESTREL HQ</span>
     </div>
   </div>
 
@@ -94,9 +96,59 @@
     <span class="ctrl-item"><kbd>WASD</kbd> Move</span>
     <span class="ctrl-item"><kbd>Shift</kbd> Run</span>
     <span class="ctrl-item"><kbd>Space</kbd> Jump</span>
-    <span class="ctrl-item"><kbd>V</kbd> View <span class="cam-mode-pill" id="cam-mode-pill">1P</span></span>
     <span class="ctrl-item"><kbd>E</kbd> Interact</span>
+    <span class="ctrl-item"><kbd>M</kbd> Floor Map</span>
     <span class="ctrl-item"><kbd>Esc</kbd> Pause</span>
+  </div>
+
+  <!-- ── Minimal Building Orbit Intro Overlay ─────────────────────── -->
+  <div id="drone-intro-bar" class="hidden" aria-live="polite">
+    <div class="drone-bar drone-bar-bottom">
+      <div class="drone-caption">
+        <div class="drone-kicker">BLACKVAULT RESEARCH TOWER</div>
+        <div class="drone-title">KESTREL <span class="bv-yellow">DYNAMICS</span></div>
+      </div>
+      <button id="drone-skip-btn" type="button">Skip <kbd>Space</kbd></button>
+    </div>
+  </div>
+
+  <!-- ── Live Architectural Floor Minimap (Bottom-Right) ──────────── -->
+  <div id="hq-minimap-wrap" title="Click or press M for full floor map">
+    <canvas id="hq-minimap-canvas" width="180" height="136"></canvas>
+    <div class="hq-mm-hint">[M] MAP</div>
+  </div>
+
+  <!-- ── Full Architectural Floor Map Modal ───────────────────────── -->
+  <div id="hq-map-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Full floor map">
+    <div class="modal-card hq-fullmap-card">
+      <div class="hq-pz-head">
+        <div>
+          <div class="hq-pz-eyebrow">ARCHITECTURAL FLOOR PLAN</div>
+          <h2 id="hq-fullmap-title" class="hq-pz-title">5F · Executive &amp; Master Control</h2>
+        </div>
+        <button type="button" class="hq-pz-close" id="hq-map-close" aria-label="Close">&times;</button>
+      </div>
+      <canvas id="hq-fullmap-canvas" width="640" height="460" style="width:100%;height:auto;border-radius:10px;margin-top:12px;border:1px solid rgba(212,168,79,0.4);"></canvas>
+      <div class="hq-map-legend">
+        <span><i style="background:#FFD400"></i>Puzzle Terminal</span>
+        <span><i style="background:#38BDF8"></i>Clue</span>
+        <span><i style="background:#22C55E"></i>Unlocked / Open</span>
+        <span><i style="background:#F43F5E"></i>Locked Lift Door</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Interactive Per-Floor Puzzle Modal ───────────────────────── -->
+  <div id="hq-puzzle-overlay" class="overlay hidden" role="dialog" aria-modal="true"></div>
+
+  <!-- ── 6-Floor Elevator Navigator Modal ─────────────────────────── -->
+  <div id="hq-lift-overlay" class="overlay hidden" role="dialog" aria-modal="true" aria-label="Floor Navigator">
+    <div class="modal-card lift-card">
+      <div class="lift-eyebrow">KESTREL DYNAMICS ELEVATOR</div>
+      <h2>Select Floor (Top → Bottom)</h2>
+      <div class="lift-buttons" id="hq-lift-list"></div>
+      <button type="button" id="hq-lift-close" class="secondary-btn" style="margin-top:12px;width:100%;">Close (Esc)</button>
+    </div>
   </div>
 
   <!-- ── Interact Prompt ──────────────────────────────────────────── -->
@@ -123,6 +175,7 @@
 
       <div class="pause-options">
         <button id="resume-btn" class="primary-btn" type="button"><svg class="bv-ico" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg> Resume Exploration</button>
+        <button id="replay-drone-btn" class="secondary-btn" type="button">Replay Drone Flyover Intro</button>
         <button id="restart-level-btn" class="secondary-btn" type="button">↺ Restart Session</button>
         <a href="babylon.html" class="secondary-btn pause-home-link">Switch to Babylon.js Edition</a>
         <a href="index.html" class="secondary-btn pause-home-link">← Overview Page</a>
@@ -315,16 +368,7 @@
     </div>
   </div>
 
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://unpkg.com/three@0.168.0/build/three.module.js",
-      "three/addons/": "https://unpkg.com/three@0.168.0/examples/jsm/",
-      "three/examples/jsm/": "https://unpkg.com/three@0.168.0/examples/jsm/"
-    }
-  }
-  </script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
-  <script type="module" src="main.js"></script>
+  <script type="module" src="src/hq/hqApp.js"></script>
 </body>
 </html>
