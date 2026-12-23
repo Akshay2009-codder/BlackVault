@@ -421,7 +421,7 @@ function buildGrandEntranceDoors(scene, x, z) {
 //   const downlight = new THREE.PointLight(0xe8f0ff, 0.75, 6.0);
 // REMOVED downlight
 //   downlight.position.set(0, doorH + 0.3, 0.6);
-  g.add(downlight);
+//   g.add(downlight);
 
   // Electronic RFID Security Badge Scanner on right side wall
   const scanner = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.38, 0.06), scannerMat);
@@ -1214,13 +1214,13 @@ function buildHolographicPedestal(scene, x, z) {
   // Vivid cyan interior illumination #4FF2E0 matching ceiling aurora
 //   const hLight = new THREE.PointLight(0x4ff2e0, 0.80, 5.0);
 // REMOVED hLight
-  hLight.position.y = 1.5;
+//   hLight.position.y = 1.5;
 //   g.add(hLight);
 
   // Magenta-pink base glow light #FF3EC8 for cyan-to-magenta gradient
 //   const baseLight = new THREE.PointLight(0xff3ec8, 0.60, 3.5);
 // REMOVED baseLight
-  baseLight.position.y = 0.3;
+//   baseLight.position.y = 0.3;
 //   g.add(baseLight);
 
   scene.add(g);
@@ -1924,7 +1924,7 @@ function buildFloor1Classification(scene) {
 // REMOVED ml
     buildWorkstationDesk(scene, {
       x: pos.x, z: pos.z, rotY: i % 2 === 0 ? 0 : Math.PI, accentColor: accent,
-      screenTexture: createLeftUltrawideScreenTexture(), monitorLight: ml,
+      screenTexture: createLeftUltrawideScreenTexture(), monitorLight: null,
     });
 //     registerFlickerLight(ml, 2.0);
   });
@@ -2037,7 +2037,7 @@ function buildFloor2Regression(scene) {
 // REMOVED mMon
   buildWorkstationDesk(scene, {
     x: 0, z: ZMid - 1.5, rotY: 0, accentColor: accent,
-    screenTexture: createRightUltrawideScreenTexture(), monitorLight: mMon,
+    screenTexture: createRightUltrawideScreenTexture(), monitorLight: null,
   });
 //   registerFlickerLight(mMon, 2.0);
 
@@ -2209,7 +2209,7 @@ function buildFloor4AnomalyWing(scene) {
 // REMOVED ml
     buildWorkstationDesk(scene, {
       x, z, rotY, accentColor: col,
-      screenTexture: createLeftUltrawideScreenTexture(), monitorLight: ml,
+      screenTexture: createLeftUltrawideScreenTexture(), monitorLight: null,
     });
 //     registerFlickerLight(ml, 2.0);
   });
@@ -2297,7 +2297,7 @@ function buildFloor5MysteryVault(scene) {
 //     const bl = new THREE.PointLight(0xddeeff, 1.2, 7.0);
 // REMOVED bl
 //     bl.position.set(cx, 0.5, cz);
-    scene.add(bl);
+//     scene.add(bl);
 //     registerFlickerLight(bl, 1.2);
     addCollisionBox(cx - 0.35, cx + 0.35, cz - 0.35, cz + 0.35, "vault_entrance_column");
   });
