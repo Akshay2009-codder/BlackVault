@@ -1,4 +1,4 @@
-// BlackVault — Babylon.js Edition (Modern AI Research HQ)
+// BlackVault — Babylon.js 9 Edition (Modern AI Research HQ)
 // Clean zero-grain PBR surfaces, smooth velocity/animation-blended Voxel Sukuna,
 // rich architectural office props, static world-matrix freezing for smooth FPS,
 // and a clear, structured Monaco Python problem-solving interface.
@@ -11,6 +11,9 @@ import { updateTimerRing, maybeShowAchievement } from "./hud.js";
 import { ICON_STAR_FILLED, starSvgs } from "./icons.js";
 import { buildBlackVaultExterior, sampleBuildingIntro } from "./babylonExterior.js";
 import { buildFloorRoomSuites, updateRoomAnimations, getRoomLabelAt, makeFloorBiomeMaterial, makeWallBiomeMaterial } from "./babylonRooms.js";
+import { synthPBRPack, applyBabylonPBR, attachFresnelRim, enableSubsurfaceScattering, createPlanarMirror, createHalfResSSAO, bvLoadAssetContainerAsync, bvImportMeshAsync, getBabylonVersionLabel } from "./pbrSynth.js";
+import { applyFilmicColorGrading } from "./worldEngine.js";
+import { applyBiomeHDRI, createCascadedDirectionalShadows } from "./lightingEngine.js";
 import {
   createStudioEnvironment,
   makeLightShaftMaterial,
@@ -131,6 +134,7 @@ const moveKeys = { f: false, b: false, l: false, r: false, shift: false };
 const doors = {};
 let doorList = [];
 const floorRoots = {};
+const floorMirrors = {};
 const collidersByFloor = { 1: [], 2: [], 3: [], 4: [], 5: [] };
 let currentBuildFloor = 1;
 const animSpinners = [];
@@ -585,16 +589,32 @@ function createAuroraShader(scene) {
     uniform float uTime;
     varying vec2 vUv;
     float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+    float vnoise(vec2 p) {
+      vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                 mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+    }
+    float fbm(vec2 p) {
+      float v = 0.0; float a = 0.5;
+      mat2 rot = mat2(0.877, 0.479, -0.479, 0.877);
+      for (int i = 0; i < 4; i++) {
+        v += a * vnoise(p);
+        p = rot * p * 2.02 + vec2(17.13, 23.47);
+        a *= 0.5;
+      }
+      return v;
+    }
     void main() {
       vec3 top = vec3(0.03, 0.08, 0.16);
       vec3 bot = vec3(0.07, 0.22, 0.30);
       vec3 col = mix(bot, top, vUv.y);
-      float w1 = sin(vUv.x * 5.8 + uTime * 0.32 + sin(vUv.y * 2.8) * 1.3);
-      float w2 = cos(vUv.x * 4.4 - uTime * 0.24 + vUv.y * 2.2);
-      float r1 = smoothstep(0.28, 0.95, w1) * smoothstep(0.1, 0.85, vUv.y) * smoothstep(1.0, 0.55, vUv.y);
-      float r2 = smoothstep(0.38, 0.98, w2) * smoothstep(0.2, 0.95, vUv.y);
-      col += vec3(0.08, 0.72, 0.65) * r1 * 0.42;
-      col += vec3(0.24, 0.56, 0.95) * r2 * 0.30;
+      float t = uTime * 0.16;
+      float n1 = fbm(vec2(vUv.x * 5.2 + t * 0.5, vUv.y * 2.4 + sin(t) * 0.2));
+      float n2 = fbm(vec2(vUv.x * 4.1 - t * 0.4, vUv.y * 2.1 + cos(t * 0.7) * 0.25));
+      float r1 = exp(-abs(sin(vUv.y * 3.8 + n1 * 3.1 + t)) * 4.2) * smoothstep(0.24, 0.78, n1);
+      float r2 = exp(-abs(sin(vUv.y * 3.2 + n2 * 3.4 - t * 0.8)) * 4.8) * smoothstep(0.28, 0.80, n2);
+      col += vec3(0.08, 0.82, 0.74) * r1 * 0.62;
+      col += vec3(0.32, 0.54, 1.0) * r2 * 0.42;
       vec2 grid = vUv * vec2(80.0, 40.0);
       vec2 id = floor(grid);
       vec2 f = fract(grid) - 0.5;
@@ -624,26 +644,16 @@ function createMaterials(scene) {
     return m;
   };
   const floor = new B.PBRMaterial("floorMat", scene);
-  floor.albedoTexture = makeFloorTexture(scene);
-  floor.roughness = 0.36;
-  floor.metallic = 0.22;
+  applyBabylonPBR(scene, floor, synthPBRPack("tileGrid", { size: 256, baseHex: "#C9C3B8", groutHex: "#5B544B", tiles: 4, groutWidth: 0.014, veins: true, roughness: 0.34, metallic: 0.14, normalStrength: 2.0, seed: 601 }), { uScale: 6, vScale: 8, normalLevel: 0.46, aoStrength: 0.80, aniso: 4 });
 
   const wallStone = new B.PBRMaterial("wallStone", scene);
-  wallStone.albedoTexture = makeWallPanelTexture(scene);
-  wallStone.roughness = 0.82;
-  wallStone.metallic = 0.02;
+  applyBabylonPBR(scene, wallStone, synthPBRPack("concrete", { size: 128, baseHex: "#DDD7CC", tiles: 2, roughness: 0.82, metallic: 0.02, normalStrength: 1.6, seed: 602 }), { uScale: 8, vScale: 2, normalLevel: 0.42, aoStrength: 0.72, aniso: 4 });
 
   const walnut = new B.PBRMaterial("walnut", scene);
-  walnut.albedoTexture = makeWoodTexture(scene);
-  walnut.bumpTexture = makeWoodBumpTexture(scene);
-  walnut.bumpTexture.level = 0.42;
-  walnut.roughness = 0.50;
-  walnut.metallic = 0.06;
+  applyBabylonPBR(scene, walnut, synthPBRPack("walnut", { size: 128, baseHex: "#623C25", slats: 8, roughness: 0.52, metallic: 0.04, normalStrength: 2.2, seed: 603 }), { uScale: 6, vScale: 1, normalLevel: 0.48, aoStrength: 0.72, aniso: 4 });
 
   const rug = new B.PBRMaterial("rugMat", scene);
-  rug.albedoTexture = makeRugTexture(scene);
-  rug.roughness = 0.94;
-  rug.metallic = 0.0;
+  applyBabylonPBR(scene, rug, synthPBRPack("fabric", { size: 256, baseHex: "#D4DCE5", normalStrength: 3.6, seed: 604 }), { uScale: 2, vScale: 2, normalLevel: 0.80 });
 
   const caution = new B.PBRMaterial("cautionMat", scene);
   caution.albedoTexture = makeCautionTexture(scene);
@@ -653,9 +663,10 @@ function createMaterials(scene) {
   const glass = new B.PBRMaterial("glassMat", scene);
   glass.albedoColor = B.Color3.FromHexString("#99F6E4");
   glass.alpha = 0.18;
-  glass.roughness = 0.08;
+  glass.roughness = 0.06;
   glass.metallic = 0.25;
   glass.backFaceCulling = false;
+  attachFresnelRim(glass, "#5EEAD4", 3.0, 0.38);
 
   const codeTex = makeChartScreenTexture(scene, "code", "#14B8A6");
   const codeScr = new B.StandardMaterial("codeScrMat", scene);
@@ -1118,7 +1129,7 @@ function mergeFloorMeshes(scene, startIdx, floorRoot, isDynamicMesh) {
     while (p && p !== floorRoot) { chain.push(p); p = p.parent; }
     for (let k = chain.length - 1; k >= 0; k--) chain[k].computeWorldMatrix(true);
     m.computeWorldMatrix(true);
-    const isTrans = (m.material.alpha !== undefined && m.material.alpha < 0.99) || m.material.alphaMode === B.Engine.ALPHA_ADD;
+    const isTrans = (m.material.alpha !== undefined && m.material.alpha < 0.99) || m.material.alphaMode === B.Constants.ALPHA_ADD;
     const key = `${m.material.uniqueId}|${m.receiveShadows ? 1 : 0}|${isTrans ? 1 : 0}`;
     let list = buckets.get(key);
     if (!list) { list = []; buckets.set(key, list); }
@@ -1198,6 +1209,13 @@ function buildTower(scene, mats, shadowGen, auroraMat) {
     const wallMat = makeWallBiomeMaterial(scene, f);
     const slab = B.MeshBuilder.CreateGround("floor", { width: TOWER_W, height: floorLen }, scene);
     slab.position.set(0, 0, midZ); slab.material = floorMat; slab.receiveShadows = true;
+    // Subtle floor-gated planar MirrorTexture on polished 1F limestone & 5F cathedral marble!
+    if (f === 1 || f === 5) {
+      const fm = createPlanarMirror(scene, floorMat, {
+        name: `bvFloorMirror_${f}F`, resolution: 256, planeY: 0.0, level: f === 5 ? 0.10 : 0.08, blurKernel: 22, refreshRate: 0,
+      });
+      if (fm) floorMirrors[f] = fm;
+    }
 
     const ceil = B.MeshBuilder.CreateBox("ceil_" + room.key, { width: TOWER_W, height: 0.40, depth: floorLen }, scene);
     ceil.position.set(0, room.h, midZ); ceil.material = mats.ceiling;
@@ -1563,15 +1581,18 @@ async function loadSukuna(scene, shadowGen, onProgress) {
   charLeanPivot.parent = playerRoot;
 
   try {
-    const res = await B.SceneLoader.ImportMeshAsync(
+    const res = await bvImportMeshAsync(
+      B,
       "",
       "assets/models/",
       "among_us_perfect.glb",
       scene,
-      (evt) => {
-        if (onProgress && evt && evt.lengthComputable && evt.total > 0) {
-          onProgress(evt.loaded / evt.total);
-        }
+      {
+        onProgress: (evt) => {
+          if (onProgress && evt && evt.lengthComputable && evt.total > 0) {
+            onProgress(evt.loaded / evt.total);
+          }
+        },
       }
     );
     const holder = new B.TransformNode("amongUsHolder", scene);
@@ -1600,10 +1621,12 @@ async function loadSukuna(scene, shadowGen, onProgress) {
           }
           if (m.material.clearCoat) {
             m.material.clearCoat.isEnabled = true;
-            m.material.clearCoat.intensity = 0.55;
-            m.material.clearCoat.roughness = 0.14;
+            m.material.clearCoat.intensity = 0.20;
+            m.material.clearCoat.roughness = 0.36;
           }
-          if ("environmentIntensity" in m.material) m.material.environmentIntensity = 1.05;
+          attachFresnelRim(m.material, "#FFD400", 3.6, 0.16);
+          enableSubsurfaceScattering(m.material, "#FF9E80", 0.12, { minThickness: 0.3, maxThickness: 1.2 });
+          if ("environmentIntensity" in m.material) m.material.environmentIntensity = 0.65;
         }
       }
     });
@@ -2209,7 +2232,9 @@ function updateHud() {
 // ── Main Boot & Parallelized Babylon.js Engine Init ───────────────────────
 (async () => {
   bootCtrl = initInteractiveBoot();
-  setBoot(14, "Initializing Babylon.js WebGL2 engine…", 0);
+  const bjsVer = getBabylonVersionLabel(B);
+  setBoot(14, `Initializing ${bjsVer} WebGL2 engine…`, 0);
+  console.info(`[BlackVault] Runtime: ${bjsVer}`);
   const engine = new B.Engine(canvas, true, {
     preserveDrawingBuffer: false,
     stencil: false,
@@ -2226,7 +2251,7 @@ function updateHud() {
   scene.fogMode = B.Scene.FOGMODE_EXP2;
   scene.fogColor = new B.Color3(0.075, 0.075, 0.082);
   scene.fogDensity = 0.0036;
-  createStudioEnvironment(scene); // Zero-cost metallic PBR reflections + rim wrap!
+  applyBiomeHDRI(scene, 0, 128); // 128px float/HDR biome IBL with GI bounce lobes!
 
   const camera = new B.FreeCamera("mainCam", new B.Vector3(0, 2.55, -6.55), scene);
   camera.fov = 0.94; camera.minZ = 0.15; camera.maxZ = 560;
@@ -2241,28 +2266,17 @@ function updateHud() {
   keyLight.position.set(16, 26, 12); keyLight.intensity = 1.48;
   keyLight.diffuse = new B.Color3(1.0, 0.95, 0.86);
 
-  // Crisp 1024px tight player-tracking shadow map refreshed every 2nd frame (25x sharper local shadows!)
-  keyLight.autoUpdateExtends = false;
-  keyLight.shadowOrthoScale = 0.0;
-  keyLight.orthoLeft = -18;
-  keyLight.orthoRight = 18;
-  keyLight.orthoTop = 18;
-  keyLight.orthoBottom = -18;
-  keyLight.shadowMinZ = 2;
-  keyLight.shadowMaxZ = 72;
-  const shadowGen = new B.ShadowGenerator(2048, keyLight);
-  try {
-    shadowGen.usePercentageCloserFiltering = true;
-    shadowGen.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
-    shadowGen.bias = 0.0009;
-    shadowGen.normalBias = 0.025;
-  } catch {
-    shadowGen.usePercentageCloserFiltering = false;
-    shadowGen.bias = 0.0014;
-  }
-  shadowGen.darkness = 0.30;
-  const sm = shadowGen.getShadowMap();
-  if (sm) sm.refreshRate = B.RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYTWOFRAMES;
+  // Stabilized 3-Cascade Shadow Maps (CSM: razor-sharp foreground + full-campus shadow coverage!)
+  const shadowGen = createCascadedDirectionalShadows(keyLight, {
+    mapSize: 1024,
+    cascades: 3,
+    lambda: 0.68,
+    maxZ: 140,
+    quality: B.ShadowGenerator.QUALITY_MEDIUM,
+    darkness: 0.28,
+    refreshRate: 2,
+  });
+  const sm = shadowGen.getShadowMap ? shadowGen.getShadowMap() : null;
 
   // Babylon.js Post-Processing Pipeline (Crisp FXAA + subtle Sharpen + selective Bloom!)
   let renderPipeline = null;
@@ -2287,6 +2301,9 @@ function updateHud() {
   const glowLayer = new B.GlowLayer("bvGlow", scene, { mainTextureRatio: 0.25, blurKernelSize: 28 });
   glowLayer.intensity = 0.44;
 
+  // Real half-res SSAO2 Ambient Occlusion (linked to Pause Menu Render Quality toggle!)
+  const ssaoPipeline = createHalfResSSAO(scene, camera, { ssaoRatio: 0.5, radius: 1.35, strength: 0.65, samples: 12 });
+
   // Low-range rim/specular fill following the crewmate so suit & visor always pop cinematically!
   const playerFill = new B.PointLight("playerFill", new B.Vector3(0, 3.0, -4.0), scene);
   playerFill.intensity = 0.62;
@@ -2294,7 +2311,7 @@ function updateHud() {
   playerFill.diffuse = new B.Color3(1.0, 0.96, 0.88);
 
   const FLOOR_MOODS = {
-    0: { clear: [0.54, 0.72, 0.90], fog: [0.80, 0.87, 0.94], fogD: 0.0014, hemiD: [0.86, 0.93, 1.0], hemiG: [0.46, 0.44, 0.40], hemiI: 1.16, keyD: [1.0, 0.96, 0.88], keyI: 2.25, glow: 0.08 },
+    0: { clear: [0.54, 0.72, 0.90], fog: [0.80, 0.87, 0.94], fogD: 0.0009, hemiD: [0.86, 0.93, 1.0], hemiG: [0.40, 0.39, 0.36], hemiI: 0.84, keyD: [1.0, 0.96, 0.88], keyI: 1.42, glow: 0.06 },
     1: { clear: [0.16, 0.20, 0.26], fog: [0.76, 0.80, 0.85], fogD: 0.0018, hemiD: [1.0, 0.98, 0.94], hemiG: [0.56, 0.54, 0.50], hemiI: 1.16, keyD: [1.0, 0.95, 0.86], keyI: 1.82, glow: 0.24 },
     2: { clear: [0.055, 0.038, 0.024], fog: [0.105, 0.072, 0.045], fogD: 0.0062, hemiD: [1.0, 0.82, 0.60], hemiG: [0.24, 0.16, 0.10], hemiI: 0.76, keyD: [1.0, 0.74, 0.36], keyI: 1.62, glow: 0.46 },
     3: { clear: [0.030, 0.058, 0.085], fog: [0.048, 0.090, 0.135], fogD: 0.0052, hemiD: [0.84, 0.96, 1.0], hemiG: [0.20, 0.30, 0.38], hemiI: 0.88, keyD: [0.68, 0.92, 1.0], keyI: 1.48, glow: 0.44 },
@@ -2315,25 +2332,25 @@ function updateHud() {
     playerFill.diffuse.set(m.keyD[0], m.keyD[1], m.keyD[2]);
     const accent = floorOrZero > 0 && ROOMS[floorOrZero - 1] ? ROOMS[floorOrZero - 1].color : "#FFD400";
     document.documentElement.style.setProperty("--bv-floor-accent", accent);
+    applyBiomeHDRI(scene, floorOrZero, 128);
   };
 
   // Single-pass native ACES Filmic grading (keeps highlights rich & cinema crisp!)
-  scene.imageProcessingConfiguration.toneMappingEnabled = true;
-  scene.imageProcessingConfiguration.toneMappingType = B.ImageProcessingConfiguration.TONEMAPPING_ACES;
-  scene.imageProcessingConfiguration.exposure = 1.08;
-  scene.imageProcessingConfiguration.contrast = 1.12;
+  applyFilmicColorGrading(scene, "daylight");
+  scene.imageProcessingConfiguration.exposure = 1.06;
+  scene.imageProcessingConfiguration.contrast = 1.10;
   scene.imageProcessingConfiguration.applyByPostProcess = false;
 
   // START BOTH GLB DOWNLOADS IN PARALLEL while office geometry & exterior build!
   const avatarPromise = loadSukuna(scene, shadowGen, (frac) => {
     setBoot(52 + frac * 26, `Streaming animated crewmate… ${Math.round(frac * 100)}%`, 3);
   });
-  const pcAssetPromise = B.SceneLoader.LoadAssetContainerAsync("assets/models/", "gaming_setup_opt.glb", scene)
+  const pcAssetPromise = bvLoadAssetContainerAsync(B, "assets/models/", "gaming_setup_opt.glb", scene)
     .catch((err) => {
       console.warn("[BlackVault] gaming_setup_opt.glb load skipped:", err);
       return null;
     });
-  const plantAssetPromise = B.SceneLoader.LoadAssetContainerAsync("assets/models/", "indoor_plant.glb", scene)
+  const plantAssetPromise = bvLoadAssetContainerAsync(B, "assets/models/", "indoor_plant.glb", scene)
     .catch((err) => {
       console.warn("[BlackVault] indoor_plant.glb load skipped:", err);
       return null;
@@ -2446,6 +2463,11 @@ function updateHud() {
     const rawH = pMaxY - pMinY;
     const baseScale = isFinite(rawH) && rawH > 0.1 ? 2.25 / rawH : 0.33;
     const baseOffsetY = isFinite(pMinY) ? -pMinY * baseScale : 0;
+    plantContainer.meshes.forEach((pm) => {
+      if (pm.material && /leaf|foliage|plant|green/i.test(pm.material.name || "")) {
+        enableSubsurfaceScattering(pm.material, "#7DE07A", 0.72);
+      }
+    });
 
     plantPlacements.forEach((cfg, idx) => {
       const fRoot = floorRoots[cfg.floor];
@@ -2748,6 +2770,17 @@ function updateHud() {
         renderPipeline.bloomEnabled = m.bloom;
         renderPipeline.sharpenEnabled = m.fxaa;
       }
+      if (ssaoPipeline) {
+        try {
+          const mgr = scene.postProcessRenderPipelineManager;
+          if (m.val > 1.2) {
+            mgr.detachCamerasFromPipeline("bvSSAO2", camera);
+          } else {
+            mgr.attachCamerasToPipeline("bvSSAO2", camera);
+            ssaoPipeline.totalStrength = m.val < 0.9 ? 0.85 : 0.62;
+          }
+        } catch {}
+      }
       scaleBtn.textContent = m.label;
     });
   }
@@ -2949,7 +2982,7 @@ function updateHud() {
   const beaconWorld = new B.Vector3();
   const identityMat = B.Matrix.Identity();
 
-  scene.registerBeforeRender(() => {
+  scene.onBeforeRenderObservable.add(() => {
     const dt = Math.min(0.033, Math.max(0.001, engine.getDeltaTime() * 0.001));
     const t = performance.now() * 0.001;
     auroraMat.setFloat("uTime", t);
@@ -3022,7 +3055,7 @@ function updateHud() {
     if (state.introActive) {
       state.introElapsed += dt;
       state.introU += dt / state.introDuration;
-      exterior.update(t, dt);
+      exterior.update(t, dt, camera.position);
       if (introProgressBar) {
         introProgressBar.style.transform = `scaleX(${Math.min(1, state.introU).toFixed(4)})`;
       }
@@ -3162,6 +3195,17 @@ function updateHud() {
         // Keep tight 36m shadow frustum + player rim fill centered on active floor!
         keyLight.position.set(state.pos.x + 12, curFloorY + 24, state.pos.z - 10);
         playerFill.position.set(state.pos.x - Math.sin(state.yaw) * 1.4, state.pos.y + 2.35, state.pos.z - Math.cos(state.yaw) * 1.4);
+        // Gate planar floor reflections (every 4th frame on active floor; 0 ms on inactive floors!)
+        [1, 5].forEach((mf) => {
+          const mr = floorMirrors[mf];
+          if (!mr) return;
+          const active = state.currentFloor === mf && !state.introActive;
+          mr.refreshRate = active ? 6 : 0;
+          if (active && (!mr.renderList || mr.renderList.length === 0) && floorRoots[mf]) {
+            mr.renderList = floorRoots[mf].getChildMeshes(false).filter((m) => !m.material?._isBvMirror && m.name !== "floor" && !m.name.startsWith("ceil_"));
+          }
+          if (active) mr.mirrorPlane.d = curFloorY;
+        });
 
         let targetAnim = "idle";
         if (state.victoryTimer > 0) { state.victoryTimer -= dt; targetAnim = "victory"; }

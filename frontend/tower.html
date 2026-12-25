@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="BlackVault — Babylon.js Edition. Corporate Research Tower 3D ML escape game." />
-  <title>BlackVault — Corporate Research Tower (Babylon.js)</title>
+  <meta name="description" content="BlackVault — Babylon.js 9 Edition. Corporate Research Tower 3D ML escape game." />
+  <title>BlackVault — Corporate Research Tower (Babylon.js 9)</title>
   <link rel="icon" type="image/svg+xml" href="assets/brand/blackvault-logo.svg" />
-  <link rel="preconnect" href="https://cdn.babylonjs.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preload" href="assets/brand/hero-vault.jpg" as="image" fetchpriority="high">
@@ -61,7 +61,7 @@
       <div class="boot-bottom">
         <div class="boot-info-col">
           <h1 class="boot-title"><span class="bv-paper">BLACK</span><span class="bv-yellow">VAULT</span></h1>
-          <p class="boot-status-line" id="boot-status">Initializing Babylon.js WebGL2 engine</p>
+          <p class="boot-status-line" id="boot-status">Initializing Babylon.js 9 WebGL2 engine</p>
           <div class="boot-hint-row">
             <button class="boot-hint-btn" id="boot-tip-btn" type="button" title="Next tip (Space or click)">
               <span class="boot-hint-idx" id="boot-tip-tag">01 / 04</span>
@@ -210,7 +210,7 @@
     <div class="modal-card pause-card">
       <img class="modal-brand-logo" src="assets/brand/blackvault-logo.svg" alt="BlackVault logo" width="48" height="48" />
       <h2 id="pause-title">Paused</h2>
-      <p class="modal-lead">Babylon.js Research Tower suspended. Progress is saved automatically.</p>
+      <p class="modal-lead">Babylon.js 9 Research Tower suspended. Progress is saved automatically.</p>
 
       <div class="pause-options">
         <button id="resume-btn" class="primary-btn" type="button"><svg class="bv-ico" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg> Resume Exploration</button>
@@ -373,7 +373,7 @@
       <div class="ide-statusbar" aria-hidden="true">
         <span class="status-pill-ok"><svg class="bv-ico" viewBox="0 0 12 12" width="8" height="8" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg> Ready</span>
         <span id="ide-backend-status">Local Sandbox</span>
-        <span>Babylon.js 7 · UTF-8</span>
+        <span>Babylon.js 9 · UTF-8</span>
         <span class="status-spacer"></span>
         <span>Write real Python — no shortcut selectors</span>
       </div>
@@ -386,14 +386,14 @@
       <h2 id="sector-complete-title">Sector Complete</h2>
       <div id="level-results-grid"></div>
       <div id="level-complete-summary"></div>
-      <p class="sub-text">All five wings cleared on Babylon.js.</p>
+      <p class="sub-text">All five wings cleared on Babylon.js 9.</p>
       <button id="next-sector-btn" class="primary-btn" type="button">Play Again →</button>
     </div>
   </div>
 
-  <!-- Babylon.js 7 + Loaders + Monaco -->
-  <script src="https://cdn.babylonjs.com/babylon.js"></script>
-  <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+  <!-- Babylon.js 9.40.0 + Loaders + Monaco -->
+  <script src="https://cdn.jsdelivr.net/npm/babylonjs@9.40.0/babylon.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/babylonjs-loaders@9.40.0/babylonjs.loaders.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
   <script type="module" src="src/babylonGame.js"></script>
 </body>

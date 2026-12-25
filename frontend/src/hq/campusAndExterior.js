@@ -2,8 +2,10 @@
 // Plus complete realistic daylight corporate campus surroundings.
 
 import * as THREE from "three";
+import { Reflector } from "three/addons/objects/Reflector.js";
 import { BLDG_X0, BLDG_X1, BLDG_Z0, BLDG_Z1, FLOOR_COUNT, FLOOR_H, ROOF_Y } from "./floorPlan.js";
 import { makeSignMaterial, mergeStaticGroupByMaterial } from "./materials.js";
+import { buildLayeredTerrainThree, buildInstancedDensityThree } from "../worldEngine.js";
 
 const BLDG_W = BLDG_X1 - BLDG_X0; // 52m
 const BLDG_D = BLDG_Z1 - BLDG_Z0; // 38m
@@ -30,18 +32,26 @@ export function createDaylightSkyDome() {
         vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f);
         return mix(mix(hash(i), hash(i+vec2(1.,0.)), f.x), mix(hash(i+vec2(0.,1.)), hash(i+vec2(1.,1.)), f.x), f.y);
       }
+      float fbm(vec2 p){
+        float v = 0.0; float a = 0.5;
+        mat2 rot = mat2(0.877, 0.479, -0.479, 0.877);
+        for (int i = 0; i < 4; i++) { v += a * noise(p); p = rot * p * 2.04 + vec2(11.3, 27.9); a *= 0.5; }
+        return v;
+      }
       void main() {
         float h = clamp(vDir.y, 0.0, 1.0);
         vec3 col = mix(vec3(0.84,0.88,0.93), vec3(0.50,0.69,0.88), smoothstep(0.0, 0.28, h));
         col = mix(col, vec3(0.20,0.43,0.74), smoothstep(0.24, 0.88, h));
         vec3 sun = normalize(vec3(0.56, 0.44, -0.70));
         float sd = max(dot(vDir, sun), 0.0);
-        col += vec3(1.0,0.93,0.80) * pow(sd, 20.0) * 0.28;
+        col += vec3(1.0,0.93,0.80) * pow(sd, 16.0) * 0.30;
         col += vec3(1.0,0.98,0.92) * smoothstep(0.996, 0.9993, sd) * 1.1;
         if (vDir.y > 0.04) {
-          vec2 uv = vDir.xz / (vDir.y + 0.16) * 1.4 + vec2(uTime * 0.008, uTime * 0.003);
-          float c = noise(uv)*0.55 + noise(uv*2.3)*0.30 + noise(uv*4.8)*0.15;
-          col = mix(col, vec3(0.97,0.98,1.0), smoothstep(0.54, 0.78, c) * smoothstep(0.04, 0.24, vDir.y) * 0.56);
+          vec2 uv = vDir.xz / (vDir.y + 0.16) * 1.3 + vec2(uTime * 0.008, uTime * 0.003);
+          float c = fbm(uv + vec2(fbm(uv * 0.55) * 0.32));
+          float rim = smoothstep(0.45, 0.70, c) * (0.35 + 0.65 * sd);
+          vec3 cloudCol = mix(vec3(0.76,0.83,0.92), vec3(1.0,0.99,0.96), rim);
+          col = mix(col, cloudCol, smoothstep(0.49, 0.76, c) * smoothstep(0.04, 0.24, vDir.y) * 0.72);
         }
         gl_FragColor = vec4(col, 1.0);
       }
@@ -226,10 +236,19 @@ export function buildCampusSurroundings(scene, mats) {
   [-36, -18, -8, 8, 18, 36].forEach((gx) => addBox(grp, 1.1, 0.03, 0.55, gx, -0.05, -44.0, mats.steel));
   [-42.0, -58.0].forEach((sz) => addBox(grp, 250, 0.16, 3.2, 0, -0.06, sz, mats.limestone));
 
-  // Flanking reflecting pools
+  // Flanking reflecting pools with real planar Reflector mirrors
   [-18.0, 18.0].forEach((px) => {
     addBox(grp, 10.6, 0.30, 5.2, px, 0.04, -22.0, mats.charcoal);
-    addBox(grp, 9.8, 0.24, 4.4, px, 0.09, -22.0, mats.waterPool);
+    const mirror = new Reflector(new THREE.PlaneGeometry(9.8, 4.4), {
+      clipBias: 0.003,
+      textureWidth: 512,
+      textureHeight: 512,
+      color: 0x5c8fa8,
+    });
+    mirror.rotation.x = -Math.PI / 2;
+    mirror.position.set(px, 0.20, -22.0);
+    grp.add(mirror);
+    addBox(grp, 9.8, 0.22, 4.4, px, 0.10, -22.0, mats.waterPool);
   });
 
   // East & West parking lots
@@ -309,16 +328,40 @@ export function buildCampusSurroundings(scene, mats) {
     addBox(grp, 0.44, 0.08, 0.92, lx, 7.34, -44.5, mats.ceilingLight);
   });
 
-  // Distant daylight mid-rise corporate skyline blocks
-  [
-    [-98, -16, 26, 30, 24], [-96, 40, 28, 22, 22], [100, -12, 24, 26, 24], [98, 44, 30, 34, 26],
-    [-40, 80, 34, 24, 22], [20, 82, 38, 28, 24],
-  ].forEach(([nx, nz, nw, nh, nd]) => {
-    addBox(grp, nw, nh, nd, nx, nh / 2 - 0.15, nz, mats.limestone, false, true);
-    for (let wy = 5; wy < nh - 3; wy += 5) addBox(grp, nw + 0.16, 1.4, nd + 0.16, nx, wy, nz, mats.extGlass);
+  // Distant multi-ring glass skyline, shrubs & grass tufts via Three.js InstancedMesh + 4-Layer Splat Terrain!
+  const terrain = buildLayeredTerrainThree(THREE, { size: 540, segments: 64, flatRadius: 64, fogHex: 0xc4d5e6, fogDensity: 0.0024 });
+  grp.add(terrain.mesh);
+  buildInstancedDensityThree(THREE, grp, { seed: 4412 });
+
+  // 1-Draw-Call Instanced Contact Shadows under campus trees & parked vehicles
+  const csCan = document.createElement("canvas"); csCan.width = 64; csCan.height = 64;
+  const csCtx = csCan.getContext("2d");
+  const csG = csCtx.createRadialGradient(32, 32, 2, 32, 32, 31);
+  csG.addColorStop(0, "rgba(0,0,0,0.48)"); csG.addColorStop(0.6, "rgba(0,0,0,0.18)"); csG.addColorStop(1, "rgba(0,0,0,0)");
+  csCtx.fillStyle = csG; csCtx.fillRect(0, 0, 64, 64);
+  const csTex = new THREE.CanvasTexture(csCan);
+  const csMat = new THREE.MeshBasicMaterial({ map: csTex, transparent: true, depthWrite: false, opacity: 0.85 });
+  const csPos = [
+    [-26.5, -22.5, 4.2, 4.2], [26.5, -22.5, 4.2, 4.2],
+    [-32.5, -4, 4.6, 4.6], [-32.5, 3, 4.2, 4.2], [-32.5, 10, 4.8, 4.8],
+    [32.5, -4, 4.4, 4.4], [32.5, 3, 4.6, 4.6], [32.5, 10, 4.2, 4.2],
+    [-22, 33, 4.8, 4.8], [22, 33, 4.8, 4.8],
+    [-53.6, -24.2, 2.8, 5.2], [-47.4, -24.2, 2.8, 5.2], [-44.3, -24.2, 2.8, 5.2], [-50.5, -13.8, 2.8, 5.2],
+    [44.3, -24.2, 2.8, 5.2], [50.5, -24.2, 2.8, 5.2], [53.6, -24.2, 2.8, 5.2], [47.4, -13.8, 2.8, 5.2],
+  ];
+  const csInst = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), csMat, csPos.length);
+  const csDummy = new THREE.Object3D();
+  csPos.forEach(([x, z, w, d], i) => {
+    csDummy.position.set(x, -0.01, z);
+    csDummy.scale.set(w, 1, d);
+    csDummy.updateMatrix();
+    csInst.setMatrixAt(i, csDummy.matrix);
   });
+  csInst.instanceMatrix.needsUpdate = true;
+  grp.add(csInst);
 
   mergeStaticGroupByMaterial(grp);
+  grp.userData.terrain = terrain;
   scene.add(grp);
   return grp;
 }

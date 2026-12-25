@@ -1,0 +1,57 @@
+<!-- Gameplay HUD (BlackVault Obsidian / Paper / Alert Yellow Instruments — Center Clear) -->
+<div id="heist-hud" class="hidden">
+  <div class="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+  <!-- Top-Left Telemetry Panel -->
+  <div class="hud-tl megapolis-panel">
+    <div class="hud-top-row">
+      <img src="assets/brand/blackvault-logo.svg" width="16" height="16" alt="" />
+      <span class="eyebrow-sm">FL <b id="hud-floor">04</b></span>
+      <span class="hud-chip" id="hud-data">DATA COLLECTED: 0/4</span>
+      <span id="hud-you" class="hud-you-pill">YOU: 0/1</span>
+      <span id="hud-security" class="hud-sec sec-normal">NORMAL</span>
+    </div>
+    <div class="hud-floor-name" id="hud-floor-name">Central Data &amp; Security Floor</div>
+    <div class="hud-room-track" id="hud-floor-track" aria-label="Floor progression 4F to 1F">
+      <span class="room-seg active" data-floor="4" title="4F Security Vault"></span>
+      <span class="room-seg" data-floor="3" title="3F AI & Data"></span>
+      <span class="room-seg" data-floor="2" title="2F R&D Labs"></span>
+      <span class="room-seg" data-floor="1" title="1F Executive HQ"></span>
+    </div>
+    <div id="hud-objective" class="hud-obj">Extract confidential nodes.</div>
+    <div class="meter"><i id="hud-health-bar" style="width:100%"></i></div>
+  </div>
+
+  <!-- Top-Center Detection Readout -->
+  <div id="hud-detect-wrap" class="megapolis-panel hidden">
+    <div class="detect-label">SECURITY LOCK // DETECTION</div>
+    <div class="meter"><i id="hud-detect-fill" style="width:0%"></i></div>
+  </div>
+
+  <!-- Top-Right Round Radar Instrument -->
+  <div class="hud-radar megapolis-panel">
+    <div class="radar-head">
+      <span>RADAR // <b id="radar-floor">4F</b></span>
+      <span id="hud-fps">60 FPS</span>
+    </div>
+    <canvas id="radar-canvas" width="164" height="164"></canvas>
+  </div>
+
+  <!-- Bottom-Left Minimal Keybind Strip -->
+  <div class="hud-bl megapolis-panel">
+    <span id="hud-stance" class="hud-stance">STAND</span>
+    <span><kbd>WASD</kbd> / <kbd>Scroll</kbd> Move</span>
+    <span><kbd>Shift</kbd> Run</span>
+    <span><kbd>Space</kbd> Jump</span>
+    <span><kbd>E</kbd> Collect</span>
+    <span><kbd>Esc</kbd> Pause</span>
+  </div>
+
+  <div id="interact-prompt" class="hidden">[ E ] Interact</div>
+</div>
+
+<!-- Radio Comms Toast -->
+<div id="radio-toast" class="diagnostics-overlay hidden" role="status" aria-live="polite">
+  <span id="radio-sender">CIPHER · Arjun Mehta</span>
+  <b id="radio-text">Comms online.</b>
+</div>

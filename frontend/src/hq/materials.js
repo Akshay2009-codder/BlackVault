@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { synthPBRPack, applyThreePBR, attachThreeFresnelRim } from "../pbrSynth.js";
 
 /**
  * Merges static meshes inside `root` sharing the exact same material into 1 draw call per material.
@@ -18,7 +19,7 @@ export function mergeStaticGroupByMaterial(root, skipSet = new Set()) {
   const toRemove = [];
 
   root.traverse((obj) => {
-    if (!obj.isMesh || !obj.geometry || !obj.material || Array.isArray(obj.material)) return;
+    if (!obj.isMesh || obj.isInstancedMesh || obj.isLOD || !obj.geometry || !obj.material || Array.isArray(obj.material)) return;
     if (skipSet.has(obj)) return;
     // Skip anything whose ancestor is inside skipSet (e.g. door handles attached to moving leaves)
     let p = obj.parent;
@@ -290,25 +291,35 @@ export function makeMonitorScreenMaterial(label = "KESTREL // OS", accent = "#D4
 }
 
 export function createHQMaterials() {
-  const blackConc = makeConcreteMaps("#22242C", 3, 2);
-  const darkAcp = makeConcreteMaps("#14151A", 2, 1);
+  const mkStd = (preset, packOpts, rx, ry, applyOpts = {}) => {
+    const m = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    applyThreePBR(THREE, m, synthPBRPack(preset, { size: 256, ...packOpts }), rx, ry, applyOpts);
+    return m;
+  };
   const rackGoldTex = makeRackMap("#D4A84F");
   const rackPinkTex = makeRackMap("#B03060");
 
+  const extGlass = new THREE.MeshStandardMaterial({
+    color: 0x243444, metalness: 0.48, roughness: 0.06, transparent: true, opacity: 0.46, side: THREE.DoubleSide, depthWrite: false,
+  });
+  attachThreeFresnelRim(THREE, extGlass, 0xbae6fd, 2.8, 0.42);
+  const intGlass = new THREE.MeshStandardMaterial({
+    color: 0x9ec0d4, metalness: 0.28, roughness: 0.06, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false,
+  });
+  attachThreeFresnelRim(THREE, intGlass, 0x7dd3fc, 3.0, 0.34);
+
+  const mkLeaf = (colHex, sheenHex) => new THREE.MeshPhysicalMaterial({
+    color: colHex, roughness: 0.72, metalness: 0.0, sheen: 0.45, sheenRoughness: 0.65, sheenColor: new THREE.Color(sheenHex),
+  });
+
   return {
-    // Primary: Matte Black & Charcoal
-    matteBlack: new THREE.MeshStandardMaterial({
-      color: 0x20222a, map: blackConc.map, bumpMap: blackConc.bumpMap, bumpScale: 0.04, roughness: 0.76, metalness: 0.14,
-    }),
-    charcoal: new THREE.MeshStandardMaterial({
-      color: 0x2d303a, map: darkAcp.map, roughness: 0.64, metalness: 0.24,
-    }),
-    acpDark: new THREE.MeshStandardMaterial({
-      color: 0x121318, map: darkAcp.map, roughness: 0.42, metalness: 0.54,
-    }),
+    // Primary: Sleek Graphite & Charcoal (readable dark tones in linear sRGB with refined micro-normal)
+    matteBlack: mkStd("concrete", { baseHex: "#363C49", tiles: 2, roughness: 0.72, metallic: 0.18, normalStrength: 1.6, seed: 701 }, 3, 2, { normalScale: 0.34, aoIntensity: 0.55 }),
+    charcoal: mkStd("concrete", { baseHex: "#424957", tiles: 2, roughness: 0.62, metallic: 0.22, normalStrength: 1.6, seed: 702 }, 2, 1, { normalScale: 0.34, aoIntensity: 0.55 }),
+    acpDark: mkStd("concrete", { baseHex: "#2E3542", tiles: 3, roughness: 0.42, metallic: 0.38, normalStrength: 1.3, seed: 703 }, 2, 1, { normalScale: 0.24, aoIntensity: 0.45 }),
     // Secondary: Metallic Gold
-    brass: new THREE.MeshStandardMaterial({ color: 0xd4a84f, roughness: 0.24, metalness: 0.90 }),
-    gold: new THREE.MeshStandardMaterial({ color: 0xd4a84f, roughness: 0.24, metalness: 0.90 }),
+    brass: mkStd("brushedMetal", { baseHex: "#D4A84F", roughness: 0.24, metallic: 0.90, normalStrength: 1.6, seed: 704 }, 2, 2, { normalScale: 0.30, aoIntensity: 0.45 }),
+    gold: mkStd("brushedMetal", { baseHex: "#D4A84F", roughness: 0.24, metallic: 0.90, normalStrength: 1.6, seed: 704 }, 2, 2, { normalScale: 0.30, aoIntensity: 0.45 }),
     // Accent: Deep Pink
     deepPink: new THREE.MeshStandardMaterial({ color: 0xa22456, roughness: 0.42, metalness: 0.28 }),
     pinkGlow: new THREE.MeshStandardMaterial({ color: 0xc22b66, emissive: 0xb0255d, emissiveIntensity: 0.9, roughness: 0.25 }),
@@ -316,41 +327,37 @@ export function createHQMaterials() {
     darkRed: new THREE.MeshStandardMaterial({ color: 0x731c22, roughness: 0.54, metalness: 0.22 }),
     yellowAccent: new THREE.MeshStandardMaterial({ color: 0xe5b82a, roughness: 0.50, metalness: 0.14 }),
     bvYellow: new THREE.MeshStandardMaterial({ color: 0xffd400, emissive: 0xffd400, emissiveIntensity: 0.85, roughness: 0.25 }),
-    // Glass (StandardMaterial instead of heavy PhysicalMaterial -> 3x faster fragment shader!)
-    extGlass: new THREE.MeshStandardMaterial({
-      color: 0x243444, metalness: 0.42, roughness: 0.08, transparent: true, opacity: 0.46, side: THREE.DoubleSide, depthWrite: false,
-    }),
-    intGlass: new THREE.MeshStandardMaterial({
-      color: 0x9ec0d4, metalness: 0.25, roughness: 0.08, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false,
-    }),
-    // Interiors
-    stoneFloor: new THREE.MeshStandardMaterial({ map: makeFloorTileMap("#3E4753", "#1A2029", 8, 6), roughness: 0.36, metalness: 0.22 }),
-    darkFloor: new THREE.MeshStandardMaterial({ map: makeFloorTileMap("#222B38", "#121720", 8, 6), roughness: 0.38, metalness: 0.24 }),
-    carpet: new THREE.MeshStandardMaterial({ color: 0x2c3240, roughness: 0.96, metalness: 0.0 }),
-    wallCream: new THREE.MeshStandardMaterial({ color: 0xe4dfd5, roughness: 0.84, metalness: 0.02 }),
+    // Glass (with true grazing Fresnel rim light)
+    extGlass,
+    intGlass,
+    // Interiors (honed architectural marble & refined wood relief — zero puffy pillow bevels!)
+    stoneFloor: mkStd("tileGrid", { baseHex: "#495360", groutHex: "#262E38", accentHex: "#CBD5E1", tiles: 4, groutWidth: 0.012, veins: false, roughness: 0.36, metallic: 0.14, normalStrength: 1.4, seed: 705 }, 8, 6, { normalScale: 0.32, aoIntensity: 0.55 }),
+    darkFloor: mkStd("tileGrid", { baseHex: "#283240", groutHex: "#18202B", accentHex: "#D4A84F", tiles: 4, groutWidth: 0.012, veins: false, roughness: 0.34, metallic: 0.18, normalStrength: 1.5, seed: 706 }, 8, 6, { normalScale: 0.34, aoIntensity: 0.55 }),
+    carpet: mkStd("fabric", { baseHex: "#2C3240", normalStrength: 2.2, seed: 707 }, 6, 6, { normalScale: 0.48 }),
+    wallCream: mkStd("concrete", { baseHex: "#E4DFD5", tiles: 2, roughness: 0.84, metallic: 0.02, normalStrength: 1.4, seed: 708 }, 4, 2, { normalScale: 0.34 }),
     ceilingSlate: new THREE.MeshStandardMaterial({ color: 0x222b38, roughness: 0.85, metalness: 0.04 }),
-    obsidian: new THREE.MeshStandardMaterial({ color: 0x141922, roughness: 0.34, metalness: 0.44 }),
-    walnut: new THREE.MeshStandardMaterial({ map: makeWoodMap(2, 1), roughness: 0.56, metalness: 0.05 }),
-    oak: new THREE.MeshStandardMaterial({ color: 0x9e7551, roughness: 0.58, metalness: 0.04 }),
-    steel: new THREE.MeshStandardMaterial({ color: 0x2c3645, roughness: 0.36, metalness: 0.72 }),
-    chrome: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.18, metalness: 0.90 }),
-    fabric: new THREE.MeshStandardMaterial({ color: 0x394b5e, roughness: 0.88, metalness: 0.02 }),
-    leather: new THREE.MeshStandardMaterial({ color: 0x7c3e26, roughness: 0.58, metalness: 0.04 }),
-    ceramic: new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.30, metalness: 0.05 }),
+    obsidian: mkStd("concrete", { baseHex: "#252C38", tiles: 3, roughness: 0.36, metallic: 0.38, normalStrength: 1.2, seed: 709 }, 2, 2, { normalScale: 0.25, aoIntensity: 0.45 }),
+    walnut: mkStd("walnut", { baseHex: "#664028", slats: 8, roughness: 0.54, metallic: 0.04, normalStrength: 2.2, seed: 710 }, 2, 1, { normalScale: 0.44, aoIntensity: 0.55 }),
+    oak: mkStd("walnut", { baseHex: "#9E7551", slats: 8, roughness: 0.56, metallic: 0.04, normalStrength: 2.0, seed: 711 }, 2, 1, { normalScale: 0.40, aoIntensity: 0.50 }),
+    steel: mkStd("brushedMetal", { baseHex: "#364152", roughness: 0.36, metallic: 0.72, normalStrength: 1.6, seed: 712 }, 2, 2, { normalScale: 0.30, aoIntensity: 0.45 }),
+    chrome: new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.16, metalness: 0.92 }),
+    fabric: mkStd("fabric", { baseHex: "#394B5E", normalStrength: 3.6, seed: 713 }, 4, 4, { normalScale: 0.8 }),
+    leather: mkStd("stone", { baseHex: "#7C3E26", roughness: 0.52, metallic: 0.04, normalStrength: 2.8, seed: 714 }, 2, 2, { normalScale: 0.7 }),
+    ceramic: new THREE.MeshStandardMaterial({ color: 0xe5e7eb, roughness: 0.28, metalness: 0.05 }),
     ceilingLight: new THREE.MeshStandardMaterial({ color: 0xf8fafc, emissive: 0xfff3d8, emissiveIntensity: 1.0, roughness: 0.2 }),
     greenLed: new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x16a34a, emissiveIntensity: 1.35 }),
     redLed: new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.35 }),
     // Campus
-    asphalt: new THREE.MeshStandardMaterial({ map: makeAsphaltMap(14, 14), roughness: 0.94 }),
-    grass: new THREE.MeshStandardMaterial({ map: makeGrassMap(20, 20), roughness: 0.96 }),
-    paver: new THREE.MeshStandardMaterial({ map: makePaverMap(14, 12), roughness: 0.86 }),
-    limestone: new THREE.MeshStandardMaterial({ color: 0xc8c0b1, roughness: 0.86 }),
+    asphalt: mkStd("asphalt", { baseHex: "#3A3F47", roughness: 0.88, metallic: 0.04, normalStrength: 4.2, seed: 715 }, 14, 14, { normalScale: 1.0 }),
+    grass: mkStd("lawn", { baseHex: "#4D8B52", normalStrength: 4.5, seed: 716 }, 20, 20, { normalScale: 1.0 }),
+    paver: mkStd("tileGrid", { baseHex: "#B5AFA4", groutHex: "#555049", tiles: 4, groutWidth: 0.024, roughness: 0.78, metallic: 0.04, seed: 717 }, 14, 12, { normalScale: 0.9 }),
+    limestone: mkStd("concrete", { baseHex: "#C8C0B1", tiles: 2, roughness: 0.84, metallic: 0.02, seed: 718 }, 6, 2, { normalScale: 0.78 }),
     roadWhite: new THREE.MeshStandardMaterial({ color: 0xeceee8, roughness: 0.85 }),
-    waterPool: new THREE.MeshStandardMaterial({ color: 0x103648, roughness: 0.06, metalness: 0.80, transparent: true, opacity: 0.92 }),
-    bark: new THREE.MeshStandardMaterial({ color: 0x564130, roughness: 0.94 }),
-    leafDark: new THREE.MeshStandardMaterial({ color: 0x24523a, roughness: 0.78 }),
-    leafMid: new THREE.MeshStandardMaterial({ color: 0x357652, roughness: 0.74 }),
-    leafLight: new THREE.MeshStandardMaterial({ color: 0x4b9368, roughness: 0.72 }),
+    waterPool: new THREE.MeshStandardMaterial({ color: 0x103648, roughness: 0.04, metalness: 0.85, transparent: true, opacity: 0.52 }),
+    bark: mkStd("walnut", { baseHex: "#564130", slats: 10, roughness: 0.92, metallic: 0.0, normalStrength: 4.4, seed: 719 }, 2, 2, { normalScale: 1.0 }),
+    leafDark: mkLeaf(0x24523a, 0x5ad47e),
+    leafMid: mkLeaf(0x357652, 0x7de07a),
+    leafLight: mkLeaf(0x4b9368, 0xa2f09a),
     rubber: new THREE.MeshStandardMaterial({ color: 0x16171c, roughness: 0.94 }),
     solar: new THREE.MeshStandardMaterial({ map: makeSolarMap(), roughness: 0.18, metalness: 0.58 }),
     helipad: new THREE.MeshStandardMaterial({ map: makeHelipadMap(), roughness: 0.78 }),
@@ -359,6 +366,6 @@ export function createHQMaterials() {
     screenGold: makeMonitorScreenMaterial("KESTREL // CTRL", "#D4A84F"),
     screenPink: makeMonitorScreenMaterial("AI RESEARCH // ML", "#B03060"),
     screenTeal: makeMonitorScreenMaterial("DEV // SYSTEMS", "#14B8A6"),
-    matteBlackSmooth: new THREE.MeshStandardMaterial({ color: 0x16171c, map: darkAcp.map, roughness: 0.52, metalness: 0.34 }),
+    matteBlackSmooth: mkStd("concrete", { baseHex: "#2D3340", tiles: 2, roughness: 0.48, metallic: 0.34, normalStrength: 1.2, seed: 720 }, 2, 1, { normalScale: 0.24, aoIntensity: 0.45 }),
   };
 }

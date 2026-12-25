@@ -4,7 +4,10 @@
 // turquoise reflecting pools, sunlit surrounding skyline, and glass panorama elevator.
 // Entire `exteriorRoot` is disabled indoors for 0 FPS overhead.
 
-import { makeMarqueeTexture } from "./officeHQ.js";
+import { makeMarqueeTexture, makeContactShadowTexture } from "./officeHQ.js";
+import { synthPBRPack, applyBabylonPBR, enableSubsurfaceScattering, attachFresnelRim, createPlanarMirror } from "./pbrSynth.js";
+import { buildLayeredTerrainBabylon, buildInstancedDensityBabylon, buildCausticOverlayBabylon } from "./worldEngine.js";
+import { buildInstancedContactShadowsBabylon, buildVolumetricGodRaysBabylon } from "./lightingEngine.js";
 
 const B = window.BABYLON;
 
@@ -43,6 +46,16 @@ function makeDaySkyShader(scene) {
         f.y
       );
     }
+    float fbm(vec2 p) {
+      float v = 0.0; float a = 0.5;
+      mat2 rot = mat2(0.877, 0.479, -0.479, 0.877);
+      for (int i = 0; i < 4; i++) {
+        v += a * vnoise(p);
+        p = rot * p * 2.04 + vec2(11.3, 27.9);
+        a *= 0.5;
+      }
+      return v;
+    }
     void main() {
       vec3 d = normalize(vLocalDir);
       float h = clamp(d.y, 0.0, 1.0);
@@ -58,11 +71,11 @@ function makeDaySkyShader(scene) {
       col += vec3(1.0, 0.93, 0.78) * pow(sd, 14.0) * 0.34;
       col += vec3(1.0, 0.98, 0.90) * smoothstep(0.9962, 0.9993, sd) * 1.15;
 
-      // Soft sunlit white cumulus cloud bands drifting smoothly overhead
+      // Soft sunlit 4-octave rotated fBM cumulus cloud bands drifting smoothly overhead
       if (d.y > 0.04) {
-        vec2 cuv = d.xz / (d.y + 0.16) * 1.35 + vec2(uTime * 0.010, uTime * 0.004);
-        float c = vnoise(cuv) * 0.54 + vnoise(cuv * 2.3 + 2.4) * 0.30 + vnoise(cuv * 4.8 - 1.2) * 0.16;
-        float mask = smoothstep(0.50, 0.78, c) * smoothstep(0.04, 0.22, d.y) * smoothstep(0.96, 0.42, d.y);
+        vec2 cuv = d.xz / (d.y + 0.16) * 1.25 + vec2(uTime * 0.010, uTime * 0.004);
+        float c = fbm(cuv + vec2(fbm(cuv * 0.55) * 0.35));
+        float mask = smoothstep(0.47, 0.76, c) * smoothstep(0.04, 0.22, d.y) * smoothstep(0.96, 0.42, d.y);
         vec3 cloudCol = mix(vec3(0.84, 0.89, 0.95), vec3(1.0, 0.99, 0.96), smoothstep(0.45, 0.80, c) * 0.75 + pow(sd, 2.0) * 0.25);
         col = mix(col, cloudCol, mask * 0.68);
       }
@@ -206,7 +219,7 @@ function mergeExteriorByMaterial(root, skipSet) {
   const kids = root.getChildMeshes(false);
   for (let i = 0; i < kids.length; i++) {
     const m = kids[i];
-    if (!m || !m.material || skipSet.has(m) || m.getTotalVertices() === 0) continue;
+    if (!m || !m.material || skipSet.has(m) || m.hasThinInstances || m.getTotalVertices() === 0) continue;
     if (m.material.getClassName && m.material.getClassName() === "ShaderMaterial") continue;
     if (!m.isVerticesDataPresent || !m.isVerticesDataPresent(B.VertexBuffer.UVKind)) continue;
     let p = m.parent;
@@ -285,28 +298,33 @@ export function buildBlackVaultExterior(scene, mats) {
   skyDome.material = skyMat; skyDome.position.set(0, 0, 12); skyDome.isPickable = false; skyDome.parent = root;
   skipSet.add(skyDome);
 
-  // Realistic Daytime Architectural PBR Materials
+  // Realistic Daytime Architectural PBR Materials (balanced exposure — zero blown-out white!)
   const limestoneMat = new B.PBRMaterial("extLimestone", scene);
-  limestoneMat.albedoColor = B.Color3.FromHexString("#DDD6C9"); limestoneMat.roughness = 0.72; limestoneMat.metallic = 0.04;
+  applyBabylonPBR(scene, limestoneMat, synthPBRPack("concrete", { size: 128, baseHex: "#B8B0A3", tiles: 2, roughness: 0.78, metallic: 0.03, normalStrength: 1.6, seed: 301 }), { uScale: 6, vScale: 2, normalLevel: 0.35, aoStrength: 0.65, aniso: 4 });
 
   const charcoalMat = new B.PBRMaterial("extCharcoal", scene);
-  charcoalMat.albedoColor = B.Color3.FromHexString("#262A33"); charcoalMat.roughness = 0.48; charcoalMat.metallic = 0.34;
+  applyBabylonPBR(scene, charcoalMat, synthPBRPack("concrete", { size: 128, baseHex: "#2F3540", tiles: 2, roughness: 0.56, metallic: 0.24, normalStrength: 1.6, seed: 302 }), { uScale: 6, vScale: 2, normalLevel: 0.32, aoStrength: 0.65, aniso: 4 });
 
   const asphaltMat = new B.PBRMaterial("extAsphaltDay", scene);
-  asphaltMat.albedoColor = B.Color3.FromHexString("#3A3F47"); asphaltMat.roughness = 0.94; asphaltMat.metallic = 0.02;
+  applyBabylonPBR(scene, asphaltMat, synthPBRPack("asphalt", { size: 128, baseHex: "#2E333B", roughness: 0.88, metallic: 0.03, normalStrength: 2.4, seed: 303 }), { uScale: 16, vScale: 16, normalLevel: 0.48, aoStrength: 0.70, aniso: 4 });
 
   const lawnMat = new B.PBRMaterial("extLawnDay", scene);
-  lawnMat.albedoTexture = makeLawnTex(scene); lawnMat.roughness = 0.95; lawnMat.metallic = 0.0;
+  applyBabylonPBR(scene, lawnMat, synthPBRPack("lawn", { size: 128, baseHex: "#3C703F", normalStrength: 2.4, seed: 304 }), { uScale: 24, vScale: 24, normalLevel: 0.48, aoStrength: 0.68, aniso: 4 });
 
   const plazaMat = new B.PBRMaterial("extPlazaDay", scene);
-  plazaMat.albedoTexture = makeLimestonePlazaTex(scene); plazaMat.roughness = 0.76; plazaMat.metallic = 0.06;
+  applyBabylonPBR(scene, plazaMat, synthPBRPack("tileGrid", { size: 128, baseHex: "#968F84", groutHex: "#514C46", tiles: 4, groutWidth: 0.016, roughness: 0.74, metallic: 0.04, normalStrength: 1.8, seed: 305 }), { uScale: 14, vScale: 12, normalLevel: 0.40, aoStrength: 0.70, aniso: 4 });
 
   const poolWaterMat = new B.PBRMaterial("extPoolDay", scene);
-  poolWaterMat.albedoColor = B.Color3.FromHexString("#1F88A8"); poolWaterMat.roughness = 0.06; poolWaterMat.metallic = 0.72;
+  poolWaterMat.albedoColor = B.Color3.FromHexString("#1F88A8"); poolWaterMat.roughness = 0.06; poolWaterMat.metallic = 0.74;
+  attachFresnelRim(poolWaterMat, "#E0F2FE", 2.8, 0.38);
+  const poolMirror = createPlanarMirror(scene, poolWaterMat, {
+    name: "extPoolMirror", resolution: 256, planeY: 0.25, level: 0.26, blurKernel: 16, refreshRate: 0,
+  });
 
   const glassShaftMat = new B.PBRMaterial("extLiftGlassDay", scene);
   glassShaftMat.albedoColor = B.Color3.FromHexString("#CBE6F8");
-  glassShaftMat.alpha = 0.36; glassShaftMat.roughness = 0.06; glassShaftMat.metallic = 0.48;
+  glassShaftMat.alpha = 0.36; glassShaftMat.roughness = 0.05; glassShaftMat.metallic = 0.48;
+  attachFresnelRim(glassShaftMat, "#E0F2FE", 2.6, 0.50);
 
   const dayWinTex = makeDayGlassTex(scene, "extDayGlass", 3, 1);
   const dayWinMat = new B.StandardMaterial("extDayWinMat", scene);
@@ -319,12 +337,12 @@ export function buildBlackVaultExterior(scene, mats) {
   skyWinMat.diffuseTexture = skyWinTex;
   skyWinMat.emissiveColor = new B.Color3(0.14, 0.16, 0.19);
 
-  const leafBright = new B.PBRMaterial("extLeafB", scene);
-  leafBright.albedoColor = B.Color3.FromHexString("#528F46"); leafBright.roughness = 0.78;
-  const leafRich = new B.PBRMaterial("extLeafR", scene);
-  leafRich.albedoColor = B.Color3.FromHexString("#356E37"); leafRich.roughness = 0.80;
+  const leafBright = enableSubsurfaceScattering(new B.PBRMaterial("extLeafB", scene), "#8AE67E", 0.78);
+  leafBright.albedoColor = B.Color3.FromHexString("#528F46"); leafBright.roughness = 0.72;
+  const leafRich = enableSubsurfaceScattering(new B.PBRMaterial("extLeafR", scene), "#5CCB6E", 0.68);
+  leafRich.albedoColor = B.Color3.FromHexString("#356E37"); leafRich.roughness = 0.76;
   const barkMat = new B.PBRMaterial("extBark", scene);
-  barkMat.albedoColor = B.Color3.FromHexString("#5C4634"); barkMat.roughness = 0.94;
+  applyBabylonPBR(scene, barkMat, synthPBRPack("walnut", { size: 128, baseHex: "#5C4634", slats: 10, roughness: 0.90, metallic: 0.0, normalStrength: 4.5, seed: 309 }), { uScale: 2, vScale: 2, normalLevel: 1.0 });
 
   const yellowAccent = new B.PBRMaterial("extYelDay", scene);
   yellowAccent.albedoColor = B.Color3.FromHexString("#FFD400"); yellowAccent.roughness = 0.32; yellowAccent.metallic = 0.18;
@@ -342,17 +360,17 @@ export function buildBlackVaultExterior(scene, mats) {
   const carWin = new B.PBRMaterial("extCarWin", scene);
   carWin.albedoColor = B.Color3.FromHexString("#26394D"); carWin.roughness = 0.08; carWin.metallic = 0.80;
 
-  const toFreeze = [limestoneMat, charcoalMat, asphaltMat, lawnMat, plazaMat, poolWaterMat, glassShaftMat, dayWinMat, skyWinMat, leafBright, leafRich, barkMat, yellowAccent, carWhite, carNavy, carSilver, carWin];
+  const toFreeze = [limestoneMat, charcoalMat, asphaltMat, lawnMat, plazaMat, glassShaftMat, dayWinMat, skyWinMat, barkMat, yellowAccent, carWhite, carNavy, carSilver, carWin];
 
-  // Manicured Sunlit Campus Lawn, Limestone Plaza & Arrival Boulevard
-  addBox(scene, root, "extLawn", 440, 0.3, 440, 0, -0.24, 12, lawnMat);
-  addBox(scene, root, "extPlazaDeck", 92, 0.20, 124, 0, -0.10, 12, plazaMat);
-  addBox(scene, root, "extRoadMain", 260, 0.14, 14.0, 0, -0.12, -39.0, asphaltMat);
-  addBox(scene, root, "extDriveway", 14.0, 0.14, 24.0, 0, -0.10, -24.5, asphaltMat);
-  for (let x = -110; x <= 110; x += 8) addBox(scene, root, "extDash", 3.6, 0.03, 0.22, x, -0.02, -39.0, yellowAccent);
-  for (let cx = -5.4; cx <= 5.4; cx += 1.35) addBox(scene, root, "extWalk", 0.68, 0.03, 3.0, cx, -0.02, -22.5, mats.ceramic);
-  addBox(scene, root, "extEntryWalk", 11.4, 0.05, 16.5, 0, 0.01, -16.8, charcoalMat);
-  [-5.75, 5.75].forEach((bx) => addBox(scene, root, "extEntryBrass", 0.14, 0.07, 16.5, bx, 0.03, -16.8, yellowAccent));
+  // Manicured Sunlit Campus Lawn, Limestone Plaza & Arrival Boulevard (clean vertical stacking — zero z-fighting!)
+  addBox(scene, root, "extLawn", 180, 0.20, 180, 0, -0.22, 12, lawnMat);
+  addBox(scene, root, "extPlazaDeck", 92, 0.14, 124, 0, -0.05, 12, plazaMat);
+  addBox(scene, root, "extRoadMain", 260, 0.12, 14.0, 0, -0.04, -39.0, asphaltMat);
+  addBox(scene, root, "extDriveway", 14.0, 0.12, 24.0, 0, -0.03, -24.5, asphaltMat);
+  for (let x = -110; x <= 110; x += 8) addBox(scene, root, "extDash", 3.6, 0.025, 0.22, x, 0.035, -39.0, yellowAccent);
+  for (let cx = -5.4; cx <= 5.4; cx += 1.35) addBox(scene, root, "extWalk", 0.68, 0.025, 3.0, cx, 0.04, -22.5, mats.ceramic);
+  addBox(scene, root, "extEntryWalk", 11.4, 0.04, 16.5, 0, 0.045, -16.8, charcoalMat);
+  [-5.75, 5.75].forEach((bx) => addBox(scene, root, "extEntryBrass", 0.14, 0.06, 16.5, bx, 0.055, -16.8, yellowAccent));
 
   // Twin Sparkling Turquoise Reflecting Pools & Limestone Curbs
   [-16.0, 16.0].forEach((px) => {
@@ -537,18 +555,40 @@ export function buildBlackVaultExterior(scene, mats) {
     movingCars.push({ node: g, x: mc.x0, dir: mc.dir, spd: mc.spd });
   });
 
-  // Sunlit Surrounding Modern Downtown Mid-Rise Skyline
-  [
-    [-86, -22, 26, 60, 26], [-96, 42, 30, 74, 28], [-82, 102, 28, 52, 28],
-    [88, -20, 26, 66, 26],  [96, 44, 30, 54, 28],  [84, 104, 30, 78, 28],
-    [-46, -98, 32, 48, 26], [42, -98, 34, 62, 26], [0, 126, 44, 64, 28],
-    [-48, 120, 28, 46, 24], [52, 120, 30, 52, 24],
-  ].forEach(([tx, tz, tw, th, td]) => {
-    addBox(scene, root, "extSkyT", tw, th, td, tx, th / 2 - 0.3, tz, skyWinMat);
-    addBox(scene, root, "extSkyCap", tw + 0.8, 1.4, td + 0.8, tx, th, tz, limestoneMat);
+  // Dense Multi-Ring Skyline, Layered 4-Biome Splat Terrain (flatRadius 88 > plaza corner 87m!), Shrubs, Grass, HVAC, Birds & Caustics
+  const terrain = buildLayeredTerrainBabylon(scene, root, {
+    size: 540, segments: 64, flatRadius: 88, fogDensity: 0.0022,
   });
+  const density = buildInstancedDensityBabylon(scene, root, {
+    seed: 2501, clearRadius: 50, flatRadius: 88, roofY: EXT_TOWER_H + 1.2, roofRadius: 12,
+  });
+  const caustics = buildCausticOverlayBabylon(scene, root, [
+    { x: -16.0, z: -19.5, w: 12.8, d: 5.1 },
+    { x:  16.0, z: -19.5, w: 12.8, d: 5.1 },
+  ], 0.258);
+
+  // 1-Draw-Call GPU ThinInstance Contact Shadows beneath trees, lamps, parked cars & bollards!
+  const cTex = makeContactShadowTexture(scene);
+  const contactItems = [];
+  [
+    [-26, -24, 1.15], [-30, -10, 1.0], [-27, 10, 1.2], [-26, 26, 1.05],
+    [26, -24, 1.15],  [30, -10, 1.08], [27, 10, 1.05], [26, 26, 1.18],
+    [-20, -31, 0.95], [20, -31, 0.95], [-38, -28, 1.22], [38, -28, 1.22],
+  ].forEach(([tx, tz, sc]) => contactItems.push({ x: tx, z: tz, y: 0.035, w: 4.4 * sc, d: 4.4 * sc }));
+  [-19.5, -12.5, 15.2, 22.8].forEach((cx, i) => contactItems.push({ x: cx, z: i % 2 === 0 ? -27.5 : -33.0, y: 0.038, w: 5.2, d: 2.8 }));
+  [-34, -17, 17, 34].forEach((lx) => contactItems.push({ x: lx, z: -32.2, y: 0.035, w: 1.5, d: 1.5 }));
+  buildInstancedContactShadowsBabylon(scene, root, contactItems, cTex);
+
+  // Subtle Feathered Volumetric Sun God-Ray Shafts slanting past the tower crown
+  const extGodRays = buildVolumetricGodRaysBabylon(scene, root, [
+    { x: -24, y: 34, z: 22, top: 3.5, bot: 13.0, h: 68, rx: 0.14, rz: -0.34 },
+    { x:  22, y: 32, z: 26, top: 3.0, bot: 11.5, h: 64, rx: 0.12, rz: -0.32 },
+  ], "#FFF0C2", 0.038);
 
   mergeExteriorByMaterial(root, skipSet);
+  if (poolMirror) {
+    poolMirror.renderList = root.getChildMeshes(false).filter((m) => m.material !== poolWaterMat && !m.name.startsWith("bvCaustic") && !m.name.startsWith("bvGodRay") && !m.name.startsWith("bvInstContact") && m.name !== "bvLayeredTerrain");
+  }
   toFreeze.forEach((m) => { if (typeof m.freeze === "function") m.freeze(); });
 
   return {
@@ -556,9 +596,20 @@ export function buildBlackVaultExterior(scene, mats) {
     skyMat,
     beacons,
     liftCab,
-    setEnabled(flag) { root.setEnabled(!!flag); },
-    update(t, dt = 0.016) {
+    terrain,
+    density,
+    caustics,
+    extGodRays,
+    setEnabled(flag) {
+      root.setEnabled(!!flag);
+      if (poolMirror) poolMirror.refreshRate = flag ? 6 : 0;
+    },
+    update(t, dt = 0.016, camPos = null) {
       skyMat.setFloat("uTime", t);
+      if (caustics) caustics.update(t);
+      if (extGodRays) extGodRays.update(t);
+      if (density) density.update(t);
+      if (terrain && camPos) terrain.updateCam(camPos);
       const pulse = 0.78 + Math.sin(t * 4.0) * 0.22;
       for (let i = 0; i < beacons.length; i++) beacons[i].scaling.setAll(pulse);
       for (let i = 0; i < movingCars.length; i++) {

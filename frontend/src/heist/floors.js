@@ -163,7 +163,11 @@ function addElevatorLobby(scene, parent, mats, floorDef, floorId) {
   ctx.fillText(floorId === 0 ? "EXIT SOUTH TO SUV" : floorId === 1 ? "DESCEND TO EXTRACTION" : `DESCEND TO FL 0${floorId - 1}`, 256, 98);
   signTex.update();
   const sMat = new B.StandardMaterial(`elvSMat_${floorId}`, scene);
-  sMat.diffuseTexture = signTex; sMat.emissiveTexture = signTex; sMat.emissiveColor = new B.Color3(0.95, 0.95, 0.95);
+  sMat.diffuseTexture = signTex;
+  sMat.emissiveTexture = signTex;
+  sMat.emissiveColor = new B.Color3(0.92, 0.92, 0.92);
+  sMat.specularColor = B.Color3.Black();
+  sMat.disableLighting = true;
   const sign = B.MeshBuilder.CreatePlane(`elvSignP_${floorId}`, { width: 3.6, height: 0.9 }, scene);
   sign.position.set(0, 3.92, CORE_R + 0.28); sign.rotation.y = Math.PI; sign.material = sMat; sign.parent = parent;
 
@@ -256,7 +260,7 @@ function addDataNode(scene, parent, mats, nodeDef, accentHex) {
 
 function addCeilingRings(scene, parent, mats, glowMat) {
   const ceil = B.MeshBuilder.CreateCylinder("ceilSlab", { diameter: OUTER_R * 2 + 0.6, height: 0.14, tessellation: 56 }, scene);
-  ceil.position.y = FLOOR_H - 0.18; ceil.material = mats.obsidian; ceil.isPickable = false; ceil.parent = parent;
+  ceil.position.y = FLOOR_H - 0.18; ceil.material = mats.ceiling || mats.obsidian; ceil.isPickable = false; ceil.parent = parent;
   // Architectural circular walnut soffit halo & LED accent ring
   const ring = B.MeshBuilder.CreateTorus("ceilLedRing", { diameter: 28.5, thickness: 0.14, tessellation: 56 }, scene);
   ring.position.y = FLOOR_H - 0.34; ring.material = glowMat; ring.parent = parent;

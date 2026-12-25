@@ -1,4 +1,4 @@
-// BlackVault — Blender 5.3 GLB Asset Loader & Instancer (Babylon.js 7)
+// BlackVault — Blender 5.2 GLB Asset Loader & Instancer (Babylon.js 9)
 // Streams exported Y-up PBR GLBs created by assets/blender/generate_blackvault_assets.py:
 //   - /assets/models/architecture/hatch_frame.glb
 //   - /assets/models/interactive/roof_jali.glb
@@ -6,11 +6,13 @@
 //   - /assets/models/furniture/server_rack.glb
 //   - /assets/models/furniture/data_console.glb
 
+import { attachFresnelRim, bvLoadAssetContainerAsync } from "../pbrSynth.js";
+
 const B = window.BABYLON;
 
 async function loadGLB(scene, folder, file) {
   try {
-    return await B.SceneLoader.LoadAssetContainerAsync(folder, file, scene);
+    return await bvLoadAssetContainerAsync(B, folder, file, scene);
   } catch (err) {
     console.warn(`[BlackVault Blender GLB] Failed to load ${folder}${file}:`, err);
     return null;
@@ -53,6 +55,9 @@ export async function mountBlenderBreachGLBs(scene, breachPack, shadowGen = null
         m.isPickable = false;
         m.receiveShadows = true;
         if (shadowGen) shadowGen.addShadowCaster(m, false);
+        if (m.material && m.material.getClassName?.() === "PBRMaterial") {
+          attachFresnelRim(m.material, "#FFD400", 3.2, 0.36);
+        }
         if (m.name.includes("jali_bolt_") || (m.parent?.name && m.parent.name.includes("jali_bolt_"))) {
           m._baseY = m.position.y;
           foundBolts.push(m);
@@ -154,6 +159,9 @@ export async function mountBlenderFurnitureGLBs(scene, floors, shadowGen = null)
           rn.getChildMeshes(false).forEach((m) => {
             m.isPickable = false;
             m.receiveShadows = true;
+            if (m.material && m.material.getClassName?.() === "PBRMaterial") {
+              attachFresnelRim(m.material, "#38BDF8", 3.0, 0.34);
+            }
           });
         });
         consoles++;

@@ -125,7 +125,7 @@ export function initScene() {
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   // ── Real Image-Based Lighting (IBL) via RoomEnvironment + PMREM ───
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -148,8 +148,9 @@ export function initScene() {
   skyDirLight = new THREE.DirectionalLight(0xffe7ba, 1.32);
   skyDirLight.position.set(14, 24.0, 16);
   skyDirLight.castShadow = true;
-  skyDirLight.shadow.mapSize.width = 512;
-  skyDirLight.shadow.mapSize.height = 512;
+  skyDirLight.shadow.mapSize.width = 2048;
+  skyDirLight.shadow.mapSize.height = 2048;
+  skyDirLight.shadow.radius = 2.8;
   skyDirLight.shadow.bias = -0.0005;
   skyDirLight.shadow.normalBias = 0.03;
   skyDirLight.shadow.camera.near = 0.5;

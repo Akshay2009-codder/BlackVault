@@ -4,6 +4,8 @@
 // rigged animated indoor_plant.glb plants, ergonomic chairs, espresso lounge bar,
 // acoustic focus pods, glass ML whiteboards, floor glow pools & hero sculptures.
 
+import { bvLoadAssetContainerAsync } from "../pbrSynth.js";
+
 const B = window.BABYLON;
 
 export function makeAccentGlowMat(scene, name, hex, power = 1.2) {
@@ -35,7 +37,7 @@ export function makeFloorGlowMat(scene, hex, alpha = 0.30) {
   mat.emissiveColor = c.scale(0.95);
   mat.disableLighting = true;
   mat.backFaceCulling = false;
-  mat.alphaMode = B.Engine.ALPHA_ADD;
+  mat.alphaMode = B.Constants.ALPHA_ADD;
   mat.zOffset = -2;
   return mat;
 }
@@ -480,11 +482,11 @@ export function buildHeroCenterpiece(scene, parent, mats, fObj, theme, x, z, acc
  */
 export async function loadAndMountGLBDecor(scene, mats, floors, pcPlacements, plantPlacements, shadowGen) {
   const [pcContainer, plantContainer] = await Promise.all([
-    B.SceneLoader.LoadAssetContainerAsync("assets/models/", "gaming_setup_opt.glb", scene).catch((err) => {
+    bvLoadAssetContainerAsync(B, "assets/models/", "gaming_setup_opt.glb", scene).catch((err) => {
       console.warn("[BlackVault] gaming_setup_opt.glb skipped:", err);
       return null;
     }),
-    B.SceneLoader.LoadAssetContainerAsync("assets/models/", "indoor_plant.glb", scene).catch((err) => {
+    bvLoadAssetContainerAsync(B, "assets/models/", "indoor_plant.glb", scene).catch((err) => {
       console.warn("[BlackVault] indoor_plant.glb skipped:", err);
       return null;
     }),

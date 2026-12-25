@@ -1,0 +1,75 @@
+/* ── Obsidian Python/ML Authentication IDE ── */
+#pycharm-ide {
+  position: fixed; inset: 0; z-index: 300; background: rgba(8, 8, 8, 0.94);
+  backdrop-filter: blur(12px); display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.ide-shell {
+  width: min(1360px, 98vw); height: min(860px, 95vh);
+  background: var(--bg-sq); border: 1px solid var(--border-strong); border-radius: var(--r-lg);
+  display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 30px 90px rgba(0,0,0,0.82);
+}
+.ide-topbar {
+  height: 48px; background: var(--bg-sq-side); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 14px;
+}
+.ide-brand { display: flex; align-items: center; gap: 10px; }
+.ide-sq-logo {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border-radius: var(--r-xs);
+  background: var(--accent); color: #080808; font: 800 11px var(--font-mono);
+}
+.ide-meta { display: flex; align-items: center; gap: 12px; font: 500 11px var(--font-mono); }
+.ide-timer-wrap { display: flex; align-items: center; gap: 6px; font-weight: 700; color: var(--ink); }
+.ide-status-badge { padding: 3px 9px; border-radius: var(--r-xs); font-size: 10px; font-weight: 600; }
+.status-pending { background: var(--accent-soft); color: var(--accent); }
+.status-ok, .status-warn { background: var(--accent-soft); color: var(--ink); }
+.status-granted { background: rgba(34, 197, 94, 0.20); color: var(--green); }
+.status-denied { background: rgba(244, 63, 94, 0.22); color: var(--red); }
+#ide-close-btn { background: none; border: none; color: var(--muted); font-size: 22px; cursor: pointer; padding: 0 6px; }
+
+.ide-grid { flex: 1; display: grid; grid-template-columns: 212px 326px 1fr; min-height: 0; }
+.ide-tree { background: var(--bg-sq-side); border-right: 1px solid var(--border); padding: 14px 10px; font: 500 11.5px var(--font-mono); color: var(--ink-2); }
+.tree-head { font-size: 9.5px; letter-spacing: 0.14em; color: var(--muted); margin-bottom: 8px; padding: 0 8px; }
+.tree-item { padding: 7px 10px; border-radius: var(--r-xs); margin-bottom: 3px; }
+.tree-item.active { background: var(--bg-sq-elev); color: var(--accent); border: 1px solid var(--border-accent); }
+
+.ide-brief-pane { background: var(--bg-sq); border-right: 1px solid var(--border); padding: 18px; overflow-y: auto; }
+.pill-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.ide-pill { font: 600 9.5px var(--font-mono); padding: 3px 7px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
+.ide-pill.diff { background: var(--bg-sq-elev); color: var(--ink-2); }
+#ide-challenge-title { font: 800 18px var(--font-display); margin-bottom: 10px; }
+#ide-brief { font-size: 12.5px; line-height: 1.58; color: var(--ink-2); }
+#ide-brief code { font-family: var(--font-mono); background: var(--bg-sq-elev); color: var(--accent); padding: 1px 4px; border-radius: 3px; }
+#ide-hint-btn { margin-top: 14px; background: var(--bg-sq-elev); border: 1px solid var(--border-strong); color: var(--accent); padding: 6px 10px; border-radius: var(--r-xs); font: 600 11px var(--font-mono); cursor: pointer; }
+#ide-hint-box { margin-top: 10px; padding: 10px; background: var(--accent-soft); border-left: 2px solid var(--accent); font: 500 11px var(--font-mono); color: var(--ink); }
+
+.ide-work-pane { display: flex; flex-direction: column; min-height: 0; background: var(--bg); }
+.ide-tabs { display: flex; align-items: center; background: var(--bg-sq-side); border-bottom: 1px solid var(--border); }
+.ide-tab { background: none; border: none; border-right: 1px solid var(--border); color: var(--muted); padding: 10px 14px; font: 500 11.5px var(--font-mono); cursor: pointer; }
+.ide-tab.active { background: var(--bg); color: var(--accent); border-top: 2px solid var(--accent); }
+.ide-tab-spacer { flex: 1; }
+#ide-reset-btn { background: none; border: none; color: var(--muted); font: 500 10.5px var(--font-mono); padding: 0 12px; cursor: pointer; }
+
+#ide-editor-host { flex: 1; min-height: 240px; position: relative; }
+.ide-fallback-editor { width: 100%; height: 100%; background: var(--bg); color: var(--ink); border: none; outline: none; font: 500 13.5px/1.5 var(--font-mono); padding: 14px; resize: none; }
+#ide-preview-pre { flex: 1; min-height: 240px; padding: 16px; overflow: auto; font: 500 12.5px var(--font-mono); color: var(--ink-2); background: var(--bg); }
+
+.ide-console-wrap { height: 192px; border-top: 1px solid var(--border); background: #050505; display: flex; flex-direction: column; }
+.ide-console-head { font: 600 9.5px var(--font-mono); letter-spacing: 0.14em; color: var(--muted); padding: 6px 12px; background: var(--bg-sq-side); border-bottom: 1px solid var(--border); }
+#ide-console { flex: 1; overflow-y: auto; padding: 9px 12px; font: 500 12px/1.5 var(--font-mono); user-select: text; }
+.con-head { color: var(--accent); font-weight: 700; margin-top: 4px; }
+.con-out { color: var(--ink); }
+.con-muted { color: var(--muted); }
+.con-err { color: var(--red); font-weight: 600; }
+.con-sec { color: var(--accent); font-weight: 600; }
+.con-granted { color: var(--green); font-weight: 700; margin-top: 8px; }
+.con-tc { margin-top: 3px; }
+.tc-pass { background: rgba(34, 197, 94, 0.2); color: var(--green); padding: 1px 6px; border-radius: 4px; font-size: 10px; margin-right: 6px; }
+.tc-fail { background: rgba(244, 63, 94, 0.24); color: var(--red); padding: 1px 6px; border-radius: 4px; font-size: 10px; margin-right: 6px; }
+.tc-hid { color: var(--accent); font-size: 10px; }
+.con-diff { margin-left: 48px; color: var(--red); font-size: 11px; }
+
+.ide-actions { height: 54px; background: var(--bg-sq-side); border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 0 14px; }
+#ide-run-btn { background: var(--bg-sq-elev); color: var(--ink); border: 1px solid var(--border-strong); border-radius: var(--r-xs); padding: 8px 14px; font: 600 11.5px var(--font-mono); cursor: pointer; }
+#ide-submit-btn { background: var(--accent); color: #080808; border: none; border-radius: var(--r-xs); padding: 8px 18px; font: 700 11.5px var(--font-mono); cursor: pointer; }
+#ide-submit-btn:hover { background: var(--accent-hover); }

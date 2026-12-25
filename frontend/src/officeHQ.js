@@ -108,7 +108,7 @@ export function makeLightShaftMaterial(scene, hex = "#99F6E4", opacity = 0.085) 
   mat.emissiveColor = c.scale(0.95);
   mat.disableLighting = true;
   mat.backFaceCulling = false;
-  mat.alphaMode = B.Engine.ALPHA_ADD;
+  mat.alphaMode = B.Constants.ALPHA_ADD;
   mat.zOffset = -1;
   return mat;
 }
@@ -594,7 +594,7 @@ export function mergeStaticMeshesByMaterial(scene, isDynamicFn, shadowCasterSet)
     // Group per-room band (20m buckets?) so distant wings remain frustum-cullable!
     m.computeWorldMatrix(true);
     const wz = m.getAbsolutePosition().z;
-    const isTransparent = m.material.alpha < 0.99 || (m.material.hasAlpha && m.material.hasAlpha()) || m.material.alphaMode === B.Engine.ALPHA_ADD;
+    const isTransparent = m.material.alpha < 0.99 || (m.material.hasAlpha && m.material.hasAlpha()) || m.material.alphaMode === B.Constants.ALPHA_ADD;
     const zone = Math.max(-1, Math.floor((wz + 10) / 36));
     // Global long spans stay in their own single bucket; furniture groups cleanly by zone
     const spansTower = m.name === "sideU" || m.name === "sideL" || m.name === "sideR" || m.name === "guide" || m.name === "skirt" || m.name === "skirtAcc";

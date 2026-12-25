@@ -1,0 +1,77 @@
+/* BlackVault Round HQ — Official Obsidian / Paper / Alert Yellow Design System
+ * Harmonized with style.css & index.html:
+ *   Void (#080808) · Obsidian (#0E0E0E) · Surface (#141414) · Elevated (#1C1C1C)
+ *   Paper (#F2EDE4) · Alert Yellow (#FFD400) · Emerald (#22C55E) · Coral (#F43F5E)
+ *   Archivo + JetBrains Mono
+ */
+
+:root {
+  --bg: #080808;
+  --bg-obsidian: #0E0E0E;
+  --bg-card: rgba(14, 14, 14, 0.88);
+  --bg-sq: #0E0E0E;
+  --bg-sq-side: #080808;
+  --bg-sq-elev: #1C1C1C;
+  --border: rgba(242, 237, 228, 0.14);
+  --border-strong: rgba(242, 237, 228, 0.24);
+  --border-accent: rgba(255, 212, 0, 0.56);
+  --accent: #FFD400;
+  --accent-hover: #FFE047;
+  --accent-soft: rgba(255, 212, 0, 0.14);
+  --red: #F43F5E;
+  --green: #22C55E;
+  --ink: #F2EDE4;
+  --ink-2: #D8D2C8;
+  --muted: #A3A3A3;
+  --dim: #6B6B6B;
+  --r-xs: 5px;
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 12px;
+  --specular-top: inset 0 1px 0 rgba(242, 237, 228, 0.08);
+  --font-display: 'Archivo', system-ui, -apple-system, sans-serif;
+  --font-ui: 'Archivo', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+  --font-boot-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', monospace;
+}
+
+.bv-paper { color: #F2EDE4; }
+.bv-yellow { color: #FFD400; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  width: 100%; height: 100%; overflow: hidden;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-ui); user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+.hidden { display: none !important; }
+
+.megapolis-panel {
+  background: var(--bg-card);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--r-md);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), var(--specular-top);
+}
+
+.live-dot {
+  display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--accent); box-shadow: 0 0 8px rgba(255, 212, 0, 0.65);
+  animation: pulseGlow 1.5s infinite alternate;
+}
+.live-dot.sage { background: var(--green); box-shadow: 0 0 8px rgba(34, 197, 94, 0.65); }
+.live-dot.amber { background: var(--accent); box-shadow: 0 0 8px rgba(255, 212, 0, 0.65); }
+@keyframes pulseGlow { from { opacity: 0.45; } to { opacity: 1; } }
+
+
+/* Alert Vignette */
+#alert-vignette {
+  position: fixed; inset: 0; z-index: 15; pointer-events: none; opacity: 0;
+  box-shadow: inset 0 0 130px rgba(244, 63, 94, 0.85);
+  transition: opacity 0.2s ease;
+}
+

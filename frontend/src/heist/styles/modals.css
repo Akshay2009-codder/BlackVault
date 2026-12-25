@@ -1,0 +1,40 @@
+/* ── Obsidian Dashboard Modals (Pause, Settings, Fail, Victory) ── */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 250; background: rgba(8, 8, 8, 0.80);
+  backdrop-filter: blur(10px); display: flex; align-items: center; justify-content: center;
+}
+.sq-modal {
+  width: min(450px, 92vw); background: var(--bg-sq); border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg); overflow: hidden; box-shadow: 0 30px 84px rgba(0, 0, 0, 0.76), var(--specular-top);
+}
+.sq-fail { border-color: rgba(244, 63, 94, 0.55); }
+.sq-vic { border-color: rgba(34, 197, 94, 0.52); }
+.sq-modal-head {
+  height: 40px; padding: 0 18px; display: flex; align-items: center;
+  background: var(--bg-sq-side); border-bottom: 1px solid var(--border);
+}
+.sq-breadcrumb { font: 500 11px var(--font-mono); color: var(--muted); }
+.sq-breadcrumb b { color: var(--ink); font-weight: 600; }
+.sq-modal-body { padding: 24px; }
+.sq-modal-body h2 { font: 900 24px var(--font-display); letter-spacing: -0.02em; margin-bottom: 6px; }
+.modal-lead { font-size: 13px; color: var(--ink-2); margin-bottom: 18px; line-height: 1.48; }
+.modal-btns { display: flex; flex-direction: column; gap: 8px; }
+.sq-two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fail-title { color: var(--red); }
+.vic-title { color: var(--green); }
+
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 18px; }
+.stat-box { background: var(--bg-sq-side); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 12px; }
+.stat-box label { display: block; font: 500 9.5px var(--font-mono); color: var(--muted); letter-spacing: 0.1em; }
+.stat-box span { display: block; font: 700 18px var(--font-mono); color: var(--accent); margin-top: 4px; }
+
+.sq-settings-list { border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-sq-side); overflow: hidden; margin-bottom: 14px; }
+.setting-row {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 11px 14px; border-bottom: 1px solid var(--border);
+  font-size: 12.5px; color: var(--ink-2);
+}
+.setting-row:last-child { border-bottom: none; }
+.setting-row input { accent-color: var(--accent); }
+.setting-row select { background: var(--bg-sq-elev); color: var(--ink); border: 1px solid var(--border-strong); padding: 4px 8px; border-radius: var(--r-xs); font: 500 11px var(--font-mono); }
+

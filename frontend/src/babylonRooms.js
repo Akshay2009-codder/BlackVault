@@ -3,6 +3,8 @@
 // room-name signs, bespoke hero 3D props, and custom per-room live animations.
 // All static geometry merges cleanly into each floor's batch for high FPS.
 
+import { synthPBRPack, applyBabylonPBR } from "./pbrSynth.js";
+
 const B = window.BABYLON;
 
 export const ROOM_SLOTS = [
@@ -181,15 +183,20 @@ export function makeFloorBiomeMaterial(scene, floorNum) {
   tex.uScale = 5; tex.vScale = 7; tex.anisotropicFilteringLevel = 8; tex.update();
   bump.uScale = 5; bump.vScale = 7; bump.anisotropicFilteringLevel = 8; bump.update();
   const mat = new B.PBRMaterial("flBiomeMat_" + floorNum, scene);
-  mat.albedoTexture = tex;
-  mat.bumpTexture = bump;
-  mat.bumpTexture.level = floorNum === 2 ? 0.55 : 0.36;
-  mat.roughness = floorNum === 5 ? 0.16 : floorNum === 1 ? 0.26 : floorNum === 3 ? 0.28 : 0.40;
-  mat.metallic = floorNum === 2 ? 0.56 : floorNum === 5 ? 0.34 : 0.24;
+  const cfgMap = {
+    1: { baseHex: "#CDC8BE", groutHex: "#6A5835", accentHex: "#D4A84F", tiles: 2, groutWidth: 0.013, veins: true, borderLine: true, roughness: 0.50, metallic: 0.05, normalStrength: 2.0, u: 5, v: 7, nl: 0.44 },
+    2: { baseHex: "#201C19", groutHex: "#100D0B", accentHex: "#F59E0B", tiles: 4, groutWidth: 0.016, borderLine: true, roughness: 0.56, metallic: 0.22, normalStrength: 2.2, u: 5, v: 7, nl: 0.50 },
+    3: { baseHex: "#273543", groutHex: "#131C26", accentHex: "#38BDF8", tiles: 4, groutWidth: 0.014, borderLine: true, roughness: 0.52, metallic: 0.10, normalStrength: 2.0, u: 5, v: 7, nl: 0.46 },
+    4: { baseHex: "#171317", groutHex: "#0B080C", accentHex: "#F43F5E", tiles: 4, groutWidth: 0.015, borderLine: true, roughness: 0.54, metallic: 0.12, normalStrength: 2.0, u: 5, v: 7, nl: 0.48 },
+    5: { baseHex: "#131120", groutHex: "#0A0812", accentHex: "#D4A84F", tiles: 2, groutWidth: 0.013, veins: true, borderLine: true, roughness: 0.44, metallic: 0.14, normalStrength: 2.0, u: 4, v: 6, nl: 0.44 },
+  };
+  const cfg = cfgMap[floorNum] || cfgMap[1];
+  const pack = synthPBRPack("tileGrid", { size: 256, seed: 400 + floorNum * 13, ...cfg });
+  applyBabylonPBR(scene, mat, pack, { uScale: cfg.u, vScale: cfg.v, normalLevel: cfg.nl, aoStrength: 0.80, aniso: 4 });
   if (floorNum === 5 || floorNum === 1) {
     mat.clearCoat.isEnabled = true;
-    mat.clearCoat.intensity = floorNum === 5 ? 0.68 : 0.42;
-    mat.clearCoat.roughness = 0.14;
+    mat.clearCoat.intensity = floorNum === 5 ? 0.18 : 0.12;
+    mat.clearCoat.roughness = 0.40;
   }
   return mat;
 }
@@ -197,22 +204,15 @@ export function makeFloorBiomeMaterial(scene, floorNum) {
 /** Unique architectural wall cladding per floor so each level feels unmistakably different! */
 export function makeWallBiomeMaterial(scene, floorNum) {
   const palette = {
-    1: { bg: "#DDD7CC", seam: "rgba(28,25,22,0.16)", acc: "rgba(212,168,79,0.28)", rough: 0.78, metal: 0.04 },
-    2: { bg: "#2B2520", seam: "rgba(12,10,8,0.45)",   acc: "rgba(245,158,11,0.22)", rough: 0.62, metal: 0.28 },
-    3: { bg: "#C8D7E4", seam: "rgba(24,52,74,0.16)",  acc: "rgba(56,189,248,0.26)", rough: 0.68, metal: 0.08 },
-    4: { bg: "#24181D", seam: "rgba(10,6,8,0.52)",    acc: "rgba(244,63,94,0.26)",  rough: 0.58, metal: 0.34 },
-    5: { bg: "#1B162C", seam: "rgba(212,168,79,0.22)",acc: "rgba(168,85,247,0.30)", rough: 0.44, metal: 0.30 },
-  }[floorNum] || { bg: "#DDD7CC", seam: "rgba(0,0,0,0.15)", acc: "rgba(255,212,0,0.2)", rough: 0.76, metal: 0.05 };
-  const tex = new B.DynamicTexture(`biomeWl_${floorNum}`, { width: 512, height: 256 }, scene, true);
-  const ctx = tex.getContext();
-  ctx.fillStyle = palette.bg; ctx.fillRect(0, 0, 512, 256);
-  ctx.strokeStyle = palette.seam; ctx.lineWidth = 2;
-  for (let x = 0; x <= 512; x += 128) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke(); }
-  ctx.fillStyle = palette.acc; ctx.fillRect(0, 124, 512, 4);
-  tex.uScale = 6; tex.vScale = 2;
-  tex.update();
+    1: { baseHex: "#DDD7CC", roughness: 0.78, metallic: 0.04 },
+    2: { baseHex: "#2B2520", roughness: 0.62, metallic: 0.28 },
+    3: { baseHex: "#C8D7E4", roughness: 0.68, metallic: 0.08 },
+    4: { baseHex: "#24181D", roughness: 0.58, metallic: 0.34 },
+    5: { baseHex: "#1B162C", roughness: 0.44, metallic: 0.30 },
+  }[floorNum] || { baseHex: "#DDD7CC", roughness: 0.76, metallic: 0.05 };
   const m = new B.PBRMaterial(`wlBiomeMat_${floorNum}`, scene);
-  m.albedoTexture = tex; m.roughness = palette.rough; m.metallic = palette.metal;
+  const pack = synthPBRPack("concrete", { size: 256, tiles: 2, seed: 500 + floorNum * 17, ...palette });
+  applyBabylonPBR(scene, m, pack, { uScale: 6, vScale: 2, normalLevel: 0.84, aoStrength: 0.90 });
   return m;
 }
 
@@ -232,7 +232,7 @@ function makeFloorGlowMat(scene, hex, alpha = 0.28) {
   mat.diffuseTexture = tex; mat.emissiveTexture = tex; mat.opacityTexture = tex;
   mat.emissiveColor = c.scale(0.95);
   mat.disableLighting = true; mat.backFaceCulling = false;
-  mat.alphaMode = B.Engine.ALPHA_ADD; mat.zOffset = -2;
+  mat.alphaMode = B.Constants.ALPHA_ADD; mat.zOffset = -2;
   return mat;
 }
 

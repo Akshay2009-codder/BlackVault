@@ -10,7 +10,7 @@
 
 <p>
   <a href="https://blackvault-nu-seven.vercel.app"><img src="https://img.shields.io/badge/LIVE_DEMO-blackvault--nu--seven.vercel.app-FFD400?style=for-the-badge&logo=vercel&logoColor=0E0E0E" alt="Live Demo on Vercel" /></a>
-  <a href="#three-ways-to-experience-blackvault"><img src="https://img.shields.io/badge/Babylon.js-7_HQ_Edition-0E0E0E?style=for-the-badge&logo=babylondotjs&logoColor=FFD400" alt="Babylon.js 7" /></a>
+  <a href="#three-ways-to-experience-blackvault"><img src="https://img.shields.io/badge/Babylon.js-9_HQ_Edition-0E0E0E?style=for-the-badge&logo=babylondotjs&logoColor=FFD400" alt="Babylon.js 9" /></a>
   <a href="#three-ways-to-experience-blackvault"><img src="https://img.shields.io/badge/Three.js-r168_Classic-0E0E0E?style=for-the-badge&logo=threedotjs&logoColor=F2EDE4" alt="Three.js r168" /></a>
   <a href="#the-5-security-sectors"><img src="https://img.shields.io/badge/Monaco_Editor-0.45-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white" alt="Monaco Editor 0.45" /></a>
   <a href="#quick-start"><img src="https://img.shields.io/badge/Vite-5.4-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite 5.4" /></a>
@@ -55,7 +55,7 @@
 | **Alert Yellow** | `#FFD400` | Sector beacons, primary CTAs, active terminal focus |
 | **Muted Grey** | `#6B6B6B` / `#948E84` | Secondary labels, borders & technical metadata |
 
-> **Design Note:** Earlier drafts (`idea.md`) explored a Unity/hub-of-5-doors design. The live codebase is a **dual-engine browser game (Babylon.js 7 + Three.js r168) paired with a FastAPI + scikit-learn ML backend**, organized as a sequential **room-to-room Corporate Research Tower**.
+> **Design Note:** Earlier drafts (`idea.md`) explored a Unity/hub-of-5-doors design. The live codebase is a **dual-engine browser game (Babylon.js 9 + Three.js r168) paired with a FastAPI + scikit-learn ML backend**, organized as a sequential **room-to-room Corporate Research Tower**.
 
 ---
 
@@ -64,7 +64,7 @@
 | Route | Live URL | Experience | Highlights |
 | :--- | :--- | :--- | :--- |
 | **`/` (`index.html`)** | **[Launch Landing](https://blackvault-nu-seven.vercel.app)** | **Interactive Brand Landing Page** | Full-bleed cinema hero, interactive **Vault Map** with animated SVG schematics, live **Python Terminal Preview** with vector tests, **Star Rating Simulator** radial gauge, and live keyboard rig tester |
-| **`/babylon.html`** | **[Play HQ Edition](https://blackvault-nu-seven.vercel.app/babylon.html)** | **HQ Edition *(Recommended)*** | Flagship **Babylon.js 7 PBR** AI Research Tower with full-bleed studio loading splash, coffered aurora skylight atrium, 2nd-floor skybridge, floating staircase, twilight skyline curtain walls, interactive seating/espresso/water props, **6-clip PBR animated Among Us crewmate**, static mesh batching, and Render Quality switcher |
+| **`/babylon.html`** | **[Play HQ Edition](https://blackvault-nu-seven.vercel.app/babylon.html)** | **HQ Edition *(Recommended)*** | Flagship **Babylon.js 9 PBR** AI Research Tower with full-bleed studio loading splash, coffered aurora skylight atrium, 2nd-floor skybridge, floating staircase, twilight skyline curtain walls, interactive seating/espresso/water props, **6-clip PBR animated Among Us crewmate**, static mesh batching, and Render Quality switcher |
 | **`/game.html`** | **[Play Classic](https://blackvault-nu-seven.vercel.app/game.html)** | **Classic Tower Edition** | Streamlined **Three.js r168** five-room corporate tower using direct single-pass ACES Filmic rendering, rigged first-person arms, `among_us_perfect.glb` 3rd-person crewmate, drifting data motes, and rooftop finale panorama |
 
 ---
@@ -104,7 +104,7 @@
 flowchart LR
     subgraph Frontend["Frontend (Vite 5.4 + Dual 3D Engines)"]
         LP["index.html + landing.js\n(Vault Map · IDE Preview · Star Sim)"]
-        HQ["babylon.html + babylonGame.js\n+ officeHQ.js (Babylon.js 7 HQ)"]
+        HQ["babylon.html + babylonGame.js\n+ officeHQ.js (Babylon.js 9 HQ)"]
         CL["game.html + main.js + world.js\n+ sceneSetup.js (Three.js r168)"]
         AU["among_us_perfect.glb\n(1K PBR · 8 Bones · 6 Clips)"]
         IDE["Monaco 0.45 Python IDE\n(Drafts · Timer · Live Checklist)"]
@@ -331,7 +331,7 @@ BlackVault/
 └── frontend/
     ├── index.html                  # Brand landing page (Vault Map, IDE preview, Star Sim)
     ├── landing.css, landing.js     # Obsidian/Paper/Alert-Yellow landing styling & logic
-    ├── babylon.html                # Babylon.js 7 HQ Edition entry
+    ├── babylon.html                # Babylon.js 9 HQ Edition entry
     ├── game.html                   # Three.js r168 Classic Tower entry
     ├── style.css                   # Shared HUD, Monaco IDE, pause menu & overlays
     ├── main.js, vite.config.js
@@ -345,7 +345,7 @@ BlackVault/
     │       ├── character.glb        # Legacy LFS character asset
     │       └── fp_arms/             # First-person rigged arms GLTF + textures
     └── src/
-        ├── babylonGame.js          # Babylon.js 7 game loop, parallel boot, IDE, animations
+        ├── babylonGame.js          # Babylon.js 9 game loop, parallel boot, IDE, animations
         ├── officeHQ.js             # Procedural IBL, skylight, bridge, stairs, cathedral, merger
         ├── icons.js                # Shared crisp inline SVG icon library
         ├── character.js            # Three.js among_us_perfect.glb loader & 6-clip mixer
@@ -370,7 +370,7 @@ BlackVault/
 - [x] Live production deployment on Vercel ([blackvault-nu-seven.vercel.app](https://blackvault-nu-seven.vercel.app))
 - [x] Obsidian / Paper / Alert-Yellow brand system, SVG mascot logo & interactive landing page
 - [x] Full-bleed studio loading splash with parallel GLB streaming & crisp inline SVG icon system
-- [x] Flagship Babylon.js 7 HQ Edition (skylight atrium, skybridge, staircase, curtain walls, whiteboards, focus pods, Vault Cathedral, mesh batching & Render Quality toggle)
+- [x] Flagship Babylon.js 9 HQ Edition (skylight atrium, skybridge, staircase, curtain walls, whiteboards, focus pods, Vault Cathedral, mesh batching & Render Quality toggle)
 - [x] Full-PBR 8-bone animated Among Us crewmate (`among_us_perfect.glb`) with 6 seamless clips across both Babylon.js and Three.js
 - [x] Fast single-pass ACES Three.js Classic Edition (`game.html`)
 - [x] Structured Monaco Python IDE with comment-safe live checklist, timer ring, hints & lockout

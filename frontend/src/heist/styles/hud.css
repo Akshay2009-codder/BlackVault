@@ -1,0 +1,89 @@
+/* ── Gameplay HUD (BlackVault Obsidian / Paper / Alert Yellow Instruments) ── */
+#heist-hud { position: fixed; inset: 0; z-index: 40; pointer-events: none; }
+.reticle { position: absolute; left: 50%; top: 50%; width: 32px; height: 32px; transform: translate(-50%,-50%); opacity: 0.42; }
+.reticle i { position: absolute; width: 7px; height: 7px; border: 0 solid var(--accent); }
+.reticle i:nth-child(1){top:0;left:0;border-width:1.5px 0 0 1.5px}
+.reticle i:nth-child(2){top:0;right:0;border-width:1.5px 1.5px 0 0}
+.reticle i:nth-child(3){bottom:0;left:0;border-width:0 0 1.5px 1.5px}
+.reticle i:nth-child(4){bottom:0;right:0;border-width:0 1.5px 1.5px 0}
+
+.hud-tl { position: absolute; top: 14px; left: 16px; min-width: 288px; max-width: min(368px, calc(100vw - 230px)); padding: 10px 12px; }
+.hud-top-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.eyebrow-sm { font: 700 11px var(--font-mono); letter-spacing: 0.08em; color: var(--accent); white-space: nowrap; }
+.hud-chip, .hud-you-pill, .hud-sec {
+  font: 600 9.5px/1 var(--font-mono); letter-spacing: 0.07em;
+  padding: 4px 7px; border: 1px solid var(--border); background: #141414;
+  border-radius: var(--r-xs);
+  color: var(--ink); white-space: nowrap; flex-shrink: 0;
+}
+.hud-you-pill { color: var(--accent); border-color: var(--border-accent); }
+.hud-you-pill.ok { color: var(--green); border-color: rgba(34, 197, 94, 0.52); }
+.sec-normal { color: var(--green); border-color: rgba(34, 197, 94, 0.45); }
+.sec-suspicious { color: var(--accent); border-color: var(--border-accent); }
+.sec-alert { color: var(--red); border-color: rgba(244, 63, 94, 0.65); animation: pulseGlow 0.6s infinite alternate; }
+
+.hud-floor-name { font: 800 12.5px var(--font-display); color: var(--ink); margin-top: 6px; }
+.hud-room-track { display: flex; gap: 5px; margin: 6px 0; }
+.hud-room-track .room-seg { flex: 1; height: 3px; background: rgba(242,237,228,0.14); border-radius: 999px; }
+.hud-room-track .room-seg.active { background: var(--accent); box-shadow: 0 0 8px rgba(255,212,0,0.55); }
+.hud-room-track .room-seg.done { background: var(--green); }
+.hud-obj { font: 500 10.5px var(--font-mono); color: var(--ink-2); margin-bottom: 6px; }
+.meter { height: 3px; background: rgba(242,237,228,0.14); overflow: hidden; border-radius: 999px; }
+.meter i { display: block; height: 100%; background: var(--accent); transition: width 0.14s ease; }
+
+#hud-detect-wrap {
+  position: absolute; top: 14px; left: 50%; transform: translateX(-50%);
+  width: 224px; padding: 6px 10px; border-left-color: var(--red);
+}
+@media (max-width: 980px) {
+  #hud-detect-wrap { top: 142px; left: 16px; transform: none; }
+}
+.detect-label { font: 600 9px var(--font-mono); letter-spacing: 0.12em; color: var(--ink); text-align: center; margin-bottom: 4px; }
+
+/* Round Radar Minimap */
+.hud-radar { position: absolute; top: 14px; right: 16px; padding: 9px 10px; }
+.radar-head {
+  display: flex; align-items: center; justify-content: space-between;
+  font: 600 9.5px var(--font-mono); letter-spacing: 0.1em; color: var(--muted);
+  margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border);
+}
+.radar-head b { color: var(--accent); }
+#hud-fps { color: var(--ink-2); }
+#radar-canvas { display: block; border-radius: 50%; border: 1px solid var(--border-strong); }
+
+/* Bottom-Left Keybinds */
+.hud-bl {
+  position: absolute; bottom: 16px; left: 16px; padding: 7px 12px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: nowrap;
+  font: 500 10px var(--font-mono); color: var(--ink-2); pointer-events: auto;
+}
+.hud-stance { background: var(--accent); color: #080808; font-weight: 700; padding: 2px 7px; font-size: 9.5px; border-radius: 4px; }
+.st-crouch { background: var(--ink); color: #080808; }
+.st-hidden { background: var(--green); color: #080808; }
+kbd {
+  font: 600 9.5px var(--font-mono); color: var(--ink);
+  border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(255, 255, 255, 0.08);
+  padding: 1px 5px; border-radius: 4px;
+}
+
+#interact-prompt {
+  position: absolute; bottom: 76px; left: 50%; transform: translateX(-50%);
+  padding: 9px 18px; border: 1px solid var(--accent); background: rgba(14, 14, 14, 0.94);
+  border-radius: var(--r-sm);
+  font: 700 12px var(--font-mono); letter-spacing: 0.08em; color: var(--accent);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+}
+
+.diagnostics-overlay {
+  position: fixed; bottom: 70px; right: 16px; z-index: 60; width: 320px; padding: 11px 14px;
+  display: flex; flex-direction: column; gap: 4px;
+  border-left: 2px solid var(--accent);
+  border-radius: var(--r-md);
+  background: rgba(14, 14, 14, 0.92);
+  border-top: 1px solid var(--border); border-right: 1px solid var(--border); border-bottom: 1px solid var(--border);
+  font: 500 10px var(--font-mono); letter-spacing: 0.06em;
+  box-shadow: 0 16px 38px rgba(0, 0, 0, 0.52);
+}
+.diagnostics-overlay span { color: var(--accent); }
+.diagnostics-overlay b { color: var(--ink); font-family: var(--font-ui); font-size: 12.5px; font-weight: 500; line-height: 1.4; }
+

@@ -1,0 +1,86 @@
+/* ── Main Menu (Official BlackVault Studio Backdrop — zero live 3D building bg) ── */
+#main-menu {
+  position: fixed; inset: 0; z-index: 200;
+  background: var(--bg);
+  overflow: hidden;
+}
+.menu-bg {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0;
+}
+.menu-bg img {
+  width: 100%; height: 100%; object-fit: cover; object-position: 62% center;
+  opacity: 0.62; transform: scale(1.03);
+}
+
+.signal-header {
+  position: absolute; z-index: 4; top: 0; left: 0; right: 0;
+  padding: clamp(20px, 3vw, 32px) clamp(24px, 4vw, 48px);
+  display: flex; justify-content: space-between; align-items: center; gap: 16px;
+}
+.brand-lockup { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.brand-emblem { width: 38px; height: 38px; flex-shrink: 0; }
+.brand-lockup p { font: 500 9.5px var(--font-mono); letter-spacing: 0.14em; color: var(--muted); white-space: nowrap; }
+.brand-lockup h1 { font: 900 18px/1 var(--font-display); letter-spacing: 0.02em; color: var(--ink); margin-top: 3px; white-space: nowrap; }
+.brand-lockup h1 strong { color: var(--accent); }
+.sq-top-nav { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.sq-nav-chip, .sq-live-pill {
+  padding: 6px 11px; border: 1px solid var(--border); background: rgba(14, 14, 14, 0.86);
+  border-radius: var(--r-sm);
+  font: 600 10px var(--font-mono); letter-spacing: 0.1em; color: var(--ink-2);
+  text-decoration: none; white-space: nowrap; display: inline-flex; align-items: center; gap: 7px;
+  transition: border-color 140ms ease, color 140ms ease;
+}
+.sq-nav-chip:hover { border-color: var(--accent); color: var(--accent); }
+
+.menu-copy {
+  position: absolute; z-index: 4; left: clamp(28px, 6vw, 84px); right: 24px; top: 53%;
+  transform: translateY(-50%); max-width: 560px;
+}
+.eyebrow { font: 600 10.5px var(--font-mono); letter-spacing: 0.16em; color: var(--accent); }
+.menu-copy h2 {
+  margin: 10px 0 14px; font: 900 clamp(42px, 5.2vw, 68px)/0.9 var(--font-display);
+  letter-spacing: -0.04em; color: var(--ink);
+}
+.menu-copy h2 em { color: var(--accent); font-style: normal; }
+.menu-lead { font-size: 13.5px; line-height: 1.58; color: var(--ink-2); max-width: 490px; }
+.menu-lead strong { color: var(--ink); font-weight: 700; }
+
+.operator-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; margin-top: 20px; }
+.operator-card {
+  position: relative; padding: 12px 14px; text-align: left;
+  border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: rgba(14, 14, 14, 0.80);
+  box-shadow: var(--specular-top);
+  transition: border-color 160ms ease, background 160ms ease;
+}
+.operator-card.active {
+  border-color: var(--accent);
+  background: rgba(20, 20, 20, 0.92);
+  box-shadow: inset 0 0 0 1px rgba(255, 212, 0, 0.22);
+}
+.operator-index { position: absolute; right: 10px; top: 9px; color: var(--accent); font: 700 10px var(--font-mono); }
+.operator-card strong { display: block; color: var(--ink); font: 800 15.5px var(--font-display); letter-spacing: -0.02em; }
+.operator-card span:not(.operator-index) { display: block; color: var(--accent); font: 600 9px var(--font-mono); letter-spacing: 0.1em; margin-top: 2px; }
+.operator-card small { display: block; color: var(--muted); font-size: 10.5px; margin-top: 5px; line-height: 1.35; }
+
+.menu-btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; align-items: center; }
+.launch-button, .secondary-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 40px; padding: 0 15px; cursor: pointer; white-space: nowrap;
+  border-radius: var(--r-sm);
+  font: 700 11px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase;
+  transition: transform 120ms ease, background 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.launch-button { border: 1px solid var(--accent); background: var(--accent); color: #080808; }
+.launch-button:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.secondary-button { border: 1px solid var(--border-strong); background: rgba(14, 14, 14, 0.86); color: var(--ink-2); }
+.secondary-button:hover { border-color: var(--accent); color: var(--ink); background: var(--bg-sq-elev); }
+.launch-button:active, .secondary-button:active { transform: scale(0.97); }
+.control-strip { margin-top: 12px; font: 500 9px var(--font-mono); letter-spacing: 0.12em; color: var(--muted); }
+
+@media (max-width: 720px) {
+  .signal-header { flex-wrap: wrap; }
+  .menu-copy { top: 55%; left: 24px; right: 24px; }
+  .operator-grid { grid-template-columns: 1fr 1fr; }
+}
+

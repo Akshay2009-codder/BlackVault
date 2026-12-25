@@ -1,0 +1,84 @@
+<!-- Pause Menu -->
+<div id="pause-menu" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="sq-modal">
+    <div class="sq-modal-head">
+      <span class="sq-breadcrumb">BlackVault / System / <b>Paused</b></span>
+    </div>
+    <div class="sq-modal-body">
+      <h2>Mission Suspended</h2>
+      <p class="modal-lead">Floor progress saves automatically to local storage.</p>
+      <div class="modal-btns">
+        <button id="pause-resume-btn" class="launch-button" style="margin-top:0;width:100%;" type="button">Resume Mission →</button>
+        <button id="pause-restart-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Restart Floor</button>
+        <button id="pause-replay-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Replay Heli &amp; Rope Intro</button>
+        <button id="pause-settings-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Settings</button>
+        <div class="sq-two-col">
+          <a href="tower.html" class="secondary-button" style="margin-top:0;text-decoration:none;">5F Tower</a>
+          <a href="game.html" class="secondary-button" style="margin-top:0;text-decoration:none;">Three.js HQ</a>
+        </div>
+        <button id="pause-menu-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Main Menu</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="sq-modal">
+    <div class="sq-modal-head"><span class="sq-breadcrumb">BlackVault / System / <b>Calibration</b></span></div>
+    <div class="sq-modal-body">
+      <h2>Settings</h2>
+      <div class="sq-settings-list">
+        <div class="setting-row"><label for="set-volume">Master Volume</label><input id="set-volume" type="range" min="0" max="100" value="85" /></div>
+        <div class="setting-row"><label for="set-music">Music &amp; Tension Pulse</label><input id="set-music" type="checkbox" checked /></div>
+        <div class="setting-row"><label for="set-voice">Team Radio Voice Synthesis</label><input id="set-voice" type="checkbox" checked /></div>
+        <div class="setting-row"><label for="set-sens">Mouse Look Sensitivity</label><input id="set-sens" type="range" min="40" max="200" value="100" /></div>
+        <div class="setting-row">
+          <label for="set-quality">Render Quality</label>
+          <select id="set-quality">
+            <option value="high">High (FXAA + Bloom)</option>
+            <option value="balanced">Balanced (FXAA)</option>
+            <option value="performance">Performance (Max FPS)</option>
+          </select>
+        </div>
+      </div>
+      <button id="settings-close-btn" class="launch-button" style="width:100%;" type="button">Save &amp; Apply ✓</button>
+    </div>
+  </div>
+</div>
+
+<!-- Mission Failed Modal -->
+<div id="mission-failed-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="sq-modal sq-fail">
+    <div class="sq-modal-head"><span class="sq-breadcrumb">BlackVault / Alert / <b>Breach</b></span></div>
+    <div class="sq-modal-body">
+      <h2 class="fail-title">MISSION FAILED</h2>
+      <p id="fail-reason" class="modal-lead">SECURITY GUARDS CAUGHT YOU!</p>
+      <div class="modal-btns">
+        <button id="fail-retry-btn" class="launch-button" style="margin-top:0;width:100%;" type="button">Restart Floor ↺</button>
+        <button id="fail-menu-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Return to Main Menu</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Mission Complete Dashboard -->
+<div id="mission-complete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="sq-modal sq-vic">
+    <div class="sq-modal-head"><span class="sq-breadcrumb">BlackVault / Extraction / <b>Complete</b></span></div>
+    <div class="sq-modal-body">
+      <h2 class="vic-title">MISSION COMPLETED</h2>
+      <p class="modal-lead">DATA SUCCESSFULLY EXTRACTED · OPERATION SUCCESSFUL</p>
+      <div class="stats-grid">
+        <div class="stat-box"><label>DATA COLLECTED</label><span id="vic-data">16 / 16</span></div>
+        <div class="stat-box"><label>TIME TAKEN</label><span id="vic-time">00:00</span></div>
+        <div class="stat-box"><label>AUTH RATING</label><span id="vic-stars">0 / 15 ★</span></div>
+        <div class="stat-box"><label>ALERTS TRIPPED</label><span id="vic-alerts">0</span></div>
+      </div>
+      <div class="modal-btns">
+        <button id="vic-replay-btn" class="launch-button" style="margin-top:0;width:100%;" type="button">Play Again →</button>
+        <button id="vic-menu-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Main Menu</button>
+      </div>
+    </div>
+  </div>
+</div>

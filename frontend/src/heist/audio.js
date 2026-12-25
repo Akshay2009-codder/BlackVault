@@ -80,8 +80,22 @@ export function isMuted() {
   return muted;
 }
 
-// ── Helicopter Rotor Loop (Active during Arrival Cutscene) ──────────────────
+let _lastHeliActive = false;
+let _lastHeliIntensity = -1;
+let _lastHeliTs = 0;
+
+// ── Helicopter Rotor Loop (Active during Arrival Cutscene — throttled to prevent AudioParam spam!) ──
 export function setHelicopterSound(active, intensity = 1.0) {
+  const now = performance.now();
+  // Skip redundant per-frame Web Audio timeline events (was stacking 60–120 events/sec!)
+  if (active === _lastHeliActive && active && (Math.abs(intensity - _lastHeliIntensity) < 0.05 || now - _lastHeliTs < 120)) {
+    return;
+  }
+  if (!active && !_lastHeliActive) return;
+  _lastHeliActive = active;
+  _lastHeliIntensity = intensity;
+  _lastHeliTs = now;
+
   const ac = ensureCtx();
   if (!ac) return;
   if (active && !heliGain) {
@@ -126,13 +140,15 @@ export function setHelicopterSound(active, intensity = 1.0) {
     const target = active ? Math.max(0.02, Math.min(0.65, intensity * 0.55)) : 0;
     heliGain.gain.setTargetAtTime(target, ac.currentTime, active ? 0.18 : 0.45);
     if (!active) {
+      const oldGain = heliGain;
+      const oldOsc = heliPulseOsc;
+      heliGain = null;
+      heliPulseOsc = null;
       setTimeout(() => {
         try {
-          heliGain?._noise?.stop();
-          heliPulseOsc?.stop();
+          oldGain?._noise?.stop();
+          oldOsc?.stop();
         } catch {}
-        heliGain = null;
-        heliPulseOsc = null;
       }, 900);
     }
   }

@@ -11,46 +11,36 @@ import { createNightSkyMaterial } from "./materials.js";
 const B = window.BABYLON;
 
 export function buildCircularHQAndCity(scene, mats, shadowGen) {
-  // 1. Bright Sunlit Daylight Sky Dome
+  // 1. Lightweight Analytical Daylight Sky Dome
   const skyMat = createNightSkyMaterial(scene);
-  const skyDome = B.MeshBuilder.CreateSphere("daySkyDome", { diameter: 560, segments: 24, sideOrientation: B.Mesh.BACKSIDE }, scene);
+  const skyDome = B.MeshBuilder.CreateSphere("daySkyDome", { diameter: 420, segments: 12, sideOrientation: B.Mesh.BACKSIDE }, scene);
   skyDome.material = skyMat;
   skyDome.isPickable = false;
 
-  // 2. Sunlit Landscaped Campus Lawn, Circular Granite Plaza & Extraction Boulevard
-  const ground = B.MeshBuilder.CreateGround("campusLawn", { width: 460, height: 460 }, scene);
+  // 2. Minimal Ground Plane, Circular Plaza & Extraction Boulevard (no surrounding city/world bloat!)
+  const ground = B.MeshBuilder.CreateGround("campusLawn", { width: 220, height: 220 }, scene);
   ground.position.y = -0.16; ground.material = mats.lawn; ground.receiveShadows = true;
 
-  const plaza = B.MeshBuilder.CreateCylinder("hqRoundPlaza", { diameter: 74, height: 0.22, tessellation: 56 }, scene);
+  const plaza = B.MeshBuilder.CreateCylinder("hqRoundPlaza", { diameter: 74, height: 0.22, tessellation: 36 }, scene);
   plaza.position.y = -0.09; plaza.material = mats.charcoal; plaza.receiveShadows = true;
-  const plazaRing = B.MeshBuilder.CreateTorus("hqRoundPlazaRing", { diameter: 74.4, thickness: 0.26, tessellation: 56 }, scene);
+  const plazaRing = B.MeshBuilder.CreateTorus("hqRoundPlazaRing", { diameter: 74.4, thickness: 0.26, tessellation: 36 }, scene);
   plazaRing.position.y = 0.03; plazaRing.material = mats.amberGlow;
 
   // South extraction boulevard heading -Z
-  const avenue = B.MeshBuilder.CreateBox("exfilAve", { width: 16, height: 0.06, depth: 185 }, scene);
-  avenue.position.set(0, -0.08, -116); avenue.material = mats.asphalt; avenue.receiveShadows = true;
-  for (let z = -38; z >= -186; z -= 8) {
+  const avenue = B.MeshBuilder.CreateBox("exfilAve", { width: 16, height: 0.06, depth: 120 }, scene);
+  avenue.position.set(0, -0.08, -84); avenue.material = mats.asphalt; avenue.receiveShadows = true;
+  for (let z = -38; z >= -130; z -= 10) {
     const dash = B.MeshBuilder.CreateBox("aveDash", { width: 0.24, height: 0.02, depth: 3.6 }, scene);
     dash.position.set(0, -0.04, z); dash.material = mats.amberGlow;
   }
 
-  // Flanking reflecting pools outside main entrance
+  // Flanking reflecting pools outside main entrance (matte-satin water, zero mirror pass)
   [-18.0, 18.0].forEach((px) => {
     const rim = B.MeshBuilder.CreateBox("poolRim", { width: 11.4, height: 0.28, depth: 6.4 }, scene);
     rim.position.set(px, 0.04, -33.0); rim.material = mats.obsidian;
     const w = B.MeshBuilder.CreateBox("poolW", { width: 10.6, height: 0.20, depth: 5.6 }, scene);
     w.position.set(px, 0.10, -33.0); w.material = mats.water;
   });
-
-  // Modern steel streetlamps along boulevard
-  for (let z = -28; z >= -78; z -= 12) {
-    [-9.6, 9.6].forEach((lx) => {
-      const pole = B.MeshBuilder.CreateCylinder("stPole", { diameter: 0.18, height: 6.6, tessellation: 8 }, scene);
-      pole.position.set(lx, 3.2, z); pole.material = mats.steel;
-      const head = B.MeshBuilder.CreateBox("stHead", { width: 0.78, height: 0.14, depth: 0.34 }, scene);
-      head.position.set(lx > 0 ? lx - 0.34 : lx + 0.34, 6.52, z); head.material = mats.ceramic;
-    });
-  }
 
   // 3. Distinctive ROUND Corporate HQ Tower (Obsidian + Paper Limestone + Brass + Alert Yellow!)
   const hqRoot = new B.TransformNode("circularHQ", scene);
@@ -61,7 +51,7 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
     const ringH = f === TOTAL_STORIES ? 1.45 : f === 0 ? 0.55 : 0.78;
     const spandrel = B.MeshBuilder.CreateCylinder(
       `hqRing_${f}`,
-      { diameter: (SHELL_R + (f === TOTAL_STORIES ? 0.75 : 0.45)) * 2, height: ringH, tessellation: 56 },
+      { diameter: (SHELL_R + (f === TOTAL_STORIES ? 0.75 : 0.45)) * 2, height: ringH, tessellation: 32 },
       scene
     );
     spandrel.position.y = f === TOTAL_STORIES ? fy + 0.65 : fy - ringH / 2 - 0.06;
@@ -72,7 +62,7 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
     // Crisp metallic perimeter trim ring (BlackVault Alert Yellow crown + biome accents per floor!)
     const rim = B.MeshBuilder.CreateTorus(
       `hqRim_${f}`,
-      { diameter: (SHELL_R + (f === TOTAL_STORIES ? 0.84 : 0.52)) * 2, thickness: f === TOTAL_STORIES ? 0.18 : 0.09, tessellation: 56 },
+      { diameter: (SHELL_R + (f === TOTAL_STORIES ? 0.84 : 0.52)) * 2, thickness: f === TOTAL_STORIES ? 0.18 : 0.09, tessellation: 32 },
       scene
     );
     rim.position.y = f === TOTAL_STORIES ? fy + 1.36 : fy - 0.08;
@@ -80,9 +70,9 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
     rim.parent = hqRoot;
   }
 
-  // 24 vertical architectural obsidian/brass ribs wrapping the circular tower!
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
+  // 16 vertical architectural obsidian/brass ribs wrapping the circular tower (lean draw count)
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
     const fx = Math.cos(a) * (SHELL_R + 0.36);
     const fz = Math.sin(a) * (SHELL_R + 0.36);
     const isEntrance = fz < -SHELL_R + 3.0 && Math.abs(fx) < 6.8;
@@ -91,13 +81,13 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
     const fin = B.MeshBuilder.CreateBox(`hqFin_${i}`, { width: 0.42, height: finH, depth: 0.88 }, scene);
     fin.position.set(fx, finY, fz);
     fin.rotation.y = -a + Math.PI / 2;
-    fin.material = i % 3 === 0 ? mats.gold : mats.obsidian;
+    fin.material = i % 2 === 0 ? mats.gold : mats.obsidian;
     fin.parent = hqRoot;
   }
 
-  // Curved Low-E sky-reflecting glass curtain wall with open south ground entrance bay!
+  // Curved Low-E glass curtain wall — single-sided FRONTSIDE cuts transparent Fresnel overdraw in HALF!
   const upperGlass = B.MeshBuilder.CreateCylinder("hqGlassUpper", {
-    diameter: SHELL_R * 2, height: ROOF_Y - FLOOR_H, tessellation: 56, openEnded: true, sideOrientation: B.Mesh.DOUBLESIDE,
+    diameter: SHELL_R * 2, height: ROOF_Y - FLOOR_H, tessellation: 32, openEnded: true, sideOrientation: B.Mesh.FRONTSIDE,
   }, scene);
   upperGlass.position.y = FLOOR_H + (ROOF_Y - FLOOR_H) / 2;
   upperGlass.material = mats.extGlass;
@@ -105,7 +95,7 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
 
   // Ground-floor curved glass arc leaving a clean ~11m central south exit open toward the SUV!
   const gGlass = B.MeshBuilder.CreateCylinder("hqGlassGround", {
-    diameter: SHELL_R * 2, height: FLOOR_H, tessellation: 56, arc: 0.86, openEnded: true, sideOrientation: B.Mesh.DOUBLESIDE,
+    diameter: SHELL_R * 2, height: FLOOR_H, tessellation: 32, arc: 0.86, openEnded: true, sideOrientation: B.Mesh.FRONTSIDE,
   }, scene);
   gGlass.position.y = FLOOR_H / 2;
   gGlass.rotation.y = Math.PI * 0.5 + 0.44;
@@ -122,28 +112,22 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
     col.position.set(cx, 2.55, -SHELL_R - 7.2); col.material = mats.gold; col.parent = hqRoot;
   });
 
-  // 4. Circular Rooftop Helipad, Strobes, Mechanical Penthouse & Comms Mast
-  const roofPad = B.MeshBuilder.CreateCylinder("roofHelipad", { diameter: 17.6, height: 0.18, tessellation: 44 }, scene);
+  // 4. Circular Rooftop Helipad & Strobes (stripped comms mast & HVAC clutter)
+  const roofPad = B.MeshBuilder.CreateCylinder("roofHelipad", { diameter: 17.6, height: 0.18, tessellation: 32 }, scene);
   roofPad.position.set(0, ROOF_Y + 1.44, 0); roofPad.material = mats.helipadMat; roofPad.parent = hqRoot;
 
   const rooftopBeacons = [];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2;
-    const bcn = B.MeshBuilder.CreateSphere(`rBcn_${i}`, { diameter: 0.36 }, scene);
+    const bcn = B.MeshBuilder.CreateSphere(`rBcn_${i}`, { diameter: 0.36, segments: 6 }, scene);
     bcn.position.set(Math.cos(a) * 9.0, ROOF_Y + 1.58, Math.sin(a) * 9.0);
     bcn.material = i % 2 === 0 ? mats.amberGlow : mats.greenGlow;
     bcn.parent = hqRoot;
     rooftopBeacons.push(bcn);
   }
 
-  const commsTower = B.MeshBuilder.CreateCylinder("commsMast", { diameterTop: 0.14, diameterBottom: 0.44, height: 11.5, tessellation: 10 }, scene);
-  commsTower.position.set(14.5, ROOF_Y + 7.1, 9.5); commsTower.material = mats.steel; commsTower.parent = hqRoot;
-  const mastTip = B.MeshBuilder.CreateSphere("mastTip", { diameter: 0.54 }, scene);
-  mastTip.position.set(14.5, ROOF_Y + 13.0, 9.5); mastTip.material = mats.amberGlow; mastTip.parent = hqRoot;
-  const hvacUnit = B.MeshBuilder.CreateBox("roofHvac", { width: 6.2, height: 2.2, depth: 5.0 }, scene);
-  hvacUnit.position.set(-13.5, ROOF_Y + 2.4, 9.8); hvacUnit.material = mats.charcoal; hvacUnit.parent = hqRoot;
-
-  // BlackVault Obsidian/Alert-Yellow Marquee Sign facing South (-Z)
+  // BlackVault Obsidian/Alert-Yellow Brand Signage — placed cleanly on Entrance Canopy & rear North Crown
+  // (removes the old South rooftop sign that blocked the helicopter / breach hatch / squad camera sightline!)
   const signTex = new B.DynamicTexture("roofSignBVTex", { width: 1024, height: 160 }, scene, true);
   const sctx = signTex.getContext();
   sctx.fillStyle = "#0E0E0E"; sctx.fillRect(0, 0, 1024, 160);
@@ -154,10 +138,43 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
   signTex.update();
   const signMat = new B.StandardMaterial("roofSignBVMat", scene);
   signMat.diffuseTexture = signTex; signMat.emissiveTexture = signTex;
-  signMat.emissiveColor = new B.Color3(1.0, 1.0, 1.0); signMat.backFaceCulling = false;
-  const signPlane = B.MeshBuilder.CreatePlane("roofSign", { width: 18, height: 2.8 }, scene);
-  signPlane.position.set(0, ROOF_Y + 3.4, -SHELL_R + 1.4);
-  signPlane.material = signMat; signPlane.parent = hqRoot;
+  signMat.emissiveColor = new B.Color3(0.95, 0.95, 0.95); signMat.specularColor = B.Color3.Black();
+  signMat.disableLighting = true; signMat.backFaceCulling = true;
+
+  // 1) South Entrance Canopy fascia marquee (grounded on dark architectural backing beam — zero rooftop overlap!)
+  const entSignBack = B.MeshBuilder.CreateBox("entSignBack", { width: 11.8, height: 1.85, depth: 0.28 }, scene);
+  entSignBack.position.set(0, 6.52, -SHELL_R - 7.92); entSignBack.material = mats.obsidian; entSignBack.parent = hqRoot;
+  const entSignPlane = B.MeshBuilder.CreatePlane("entSign", { width: 11.4, height: 1.65 }, scene);
+  entSignPlane.position.set(0, 6.52, -SHELL_R - 8.08);
+  entSignPlane.material = signMat; entSignPlane.parent = hqRoot;
+
+  // 2) Opposite North (+Z) rear crown marquee (visible on skyline orbit, 100% clear of the South breach side!)
+  const northSignBack = B.MeshBuilder.CreateBox("roofSignNorthBack", { width: 13.8, height: 2.25, depth: 0.34 }, scene);
+  northSignBack.position.set(0, ROOF_Y + 2.55, SHELL_R + 0.35); northSignBack.material = mats.obsidian; northSignBack.parent = hqRoot;
+  const northSignPlane = B.MeshBuilder.CreatePlane("roofSignNorth", { width: 13.4, height: 2.02 }, scene);
+  northSignPlane.position.set(0, ROOF_Y + 2.55, SHELL_R + 0.54);
+  northSignPlane.rotation.y = Math.PI;
+  northSignPlane.material = signMat; northSignPlane.parent = hqRoot;
+
+  // Soft dynamic contact-shadow disc beneath helicopter skids (scales & darkens as heli descends!)
+  const hsTex = new B.DynamicTexture("heliContactSh", { width: 128, height: 128 }, scene, true);
+  const hctx = hsTex.getContext();
+  const hGrad = hctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+  hGrad.addColorStop(0.0, "rgba(0,0,0,0.62)");
+  hGrad.addColorStop(0.55, "rgba(0,0,0,0.28)");
+  hGrad.addColorStop(1.0, "rgba(0,0,0,0.0)");
+  hctx.fillStyle = hGrad; hctx.fillRect(0, 0, 128, 128);
+  hsTex.hasAlpha = true; hsTex.update();
+  const hsMat = new B.StandardMaterial("heliCShMat", scene);
+  hsMat.diffuseTexture = hsTex; hsMat.opacityTexture = hsTex;
+  hsMat.disableLighting = true; hsMat.zOffset = -2; hsMat.alpha = 0.0;
+  const heliShadow = B.MeshBuilder.CreatePlane("heliContactShadow", { size: 11.5 }, scene);
+  heliShadow.rotation.x = Math.PI / 2;
+  heliShadow.position.set(0, ROOF_Y + 1.545, 0);
+  heliShadow.material = hsMat;
+  heliShadow.isPickable = false;
+  heliShadow.setEnabled(false);
+  heliShadow.parent = hqRoot;
 
   // 5. Rooftop Breach Hatch: Removable Bolted Steel ROOF JALI + ONE Single Braided Rope ("Rassi")!
   const hatchZ = -SHELL_R + 0.15;
@@ -252,30 +269,12 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
     },
   };
 
-  // 6. Sunlit Modern Surrounding Skyline Ring
-  for (let i = 0; i < 36; i++) {
-    const a = (i / 36) * Math.PI * 2;
-    if (Math.sin(a) < -0.78 && Math.abs(Math.cos(a)) < 0.30) continue;
-    const dist = 74 + (i % 5) * 18;
-    const bw = 11 + (i % 4) * 4.5, bd = 11 + ((i + 1) % 3) * 5, bh = 22 + ((i * 7) % 6) * 12;
-    const bldg = B.MeshBuilder.CreateBox(`cityBldg_${i}`, { width: bw, height: bh, depth: bd }, scene);
-    bldg.position.set(Math.cos(a) * dist, bh / 2 - 0.2, Math.sin(a) * dist);
-    bldg.material = i % 2 === 0 ? mats.cityWin : mats.concrete;
-  }
-
-  [[-16, -26], [16, -26], [-30, -24], [30, -24], [-35, -8], [35, -8], [-22, -40], [22, -40]].forEach(([tx, tz], i) => {
-    const trunk = B.MeshBuilder.CreateCylinder(`plTr_${i}`, { diameterTop: 0.24, diameterBottom: 0.36, height: 3.6, tessellation: 8 }, scene);
-    trunk.position.set(tx, 1.65, tz); trunk.material = mats.walnut;
-    const c1 = B.MeshBuilder.CreateSphere(`plCr_${i}`, { diameter: 3.1, segments: 10 }, scene);
-    c1.position.set(tx, 4.3, tz); c1.material = i % 2 === 0 ? mats.leafDark : mats.leafLight;
-  });
-
-  // 7. Central CIRCULAR Architectural Service Core (obsidian cladding + brass collar!)
-  const core = B.MeshBuilder.CreateCylinder("hqRoundCore", { diameter: CORE_R * 2, height: ROOF_Y + 0.6, tessellation: 32 }, scene);
+  // 6. Central CIRCULAR Architectural Service Core (3D city skyline, terrain, shrubs, grass & trees removed for max FPS!)
+  const core = B.MeshBuilder.CreateCylinder("hqRoundCore", { diameter: CORE_R * 2, height: ROOF_Y + 0.6, tessellation: 24 }, scene);
   core.position.y = (ROOF_Y + 0.6) / 2; core.material = mats.obsidian; core.parent = hqRoot;
 
-  // Freeze static exterior building meshes cleanly (skip animated beacons, jali & rope!)
-  const dynamicRoots = new Set([hatchRig, jaliPivot, jaliFrame, ropeRoot, ...rooftopBeacons]);
+  // Freeze static exterior building meshes cleanly (skip animated beacons, heli shadow, jali & rope!)
+  const dynamicRoots = new Set([hatchRig, jaliPivot, jaliFrame, ropeRoot, heliShadow, ...rooftopBeacons]);
   hqRoot.getChildMeshes(false).forEach((m) => {
     let isDyn = dynamicRoots.has(m);
     let p = m.parent;
@@ -284,84 +283,111 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
   });
   [ground, plaza, plazaRing, avenue].forEach((m) => m.freezeWorldMatrix());
 
-  return { skyMat, hqRoot, rooftopBeacons, rappelRopes: [ropeRoot], breachPack, OUTER_R, ROOF_Y };
+  // Lightweight empty anchor for rooftop volumetric shafts (zero terrain/city/density/caustics overhead!)
+  const terrainRoot = new B.TransformNode("heistWorldRoot", scene);
+
+  return { skyMat, hqRoot, terrainRoot, terrain: null, density: null, caustics: null, rooftopBeacons, heliShadow, heliShadowMat: hsMat, rappelRopes: [ropeRoot], breachPack, OUTER_R, ROOF_Y };
 }
 
-// ── Realistic Modern Twin-Engine Helicopter (Airbus H145 — White / Obsidian / Alert Yellow!) ──
+// ── Ultra-Lean Modern Twin-Engine Helicopter (Airbus H145 — merged by material for 120 FPS!) ──
 export function buildHelicopter(scene, mats, shadowGen = null) {
   const root = new B.TransformNode("realisticHeli", scene);
   const bodyMat = mats.heliBody;
   const stripeMat = mats.obsidian;
   const darkMat = mats.armor;
   const chromeMat = mats.chrome;
+  const staticParts = [];
+  const addPart = (mesh) => { mesh.isPickable = false; mesh.parent = root; staticParts.push(mesh); return mesh; };
 
-  const hull = B.MeshBuilder.CreateSphere("hHull", { diameterX: 2.45, diameterY: 2.05, diameterZ: 5.6, segments: 20 }, scene);
-  hull.position.set(0, 1.55, 0.25); hull.material = bodyMat; hull.parent = root;
-  const belly = B.MeshBuilder.CreateBox("hBelly", { width: 1.95, height: 0.45, depth: 3.8 }, scene);
-  belly.position.set(0, 0.86, 0.25); belly.material = stripeMat; belly.parent = root;
-  const livery = B.MeshBuilder.CreateBox("hLivery", { width: 2.42, height: 0.28, depth: 3.6 }, scene);
-  livery.position.set(0, 1.38, 0.15); livery.material = mats.amberGlow; livery.parent = root;
+  const hull = addPart(B.MeshBuilder.CreateSphere("hHull", { diameterX: 2.45, diameterY: 2.05, diameterZ: 5.6, segments: 12 }, scene));
+  hull.position.set(0, 1.55, 0.25); hull.material = bodyMat;
+  const belly = addPart(B.MeshBuilder.CreateBox("hBelly", { width: 1.95, height: 0.45, depth: 3.8 }, scene));
+  belly.position.set(0, 0.86, 0.25); belly.material = stripeMat;
+  const livery = addPart(B.MeshBuilder.CreateBox("hLivery", { width: 2.42, height: 0.28, depth: 3.6 }, scene));
+  livery.position.set(0, 1.38, 0.15); livery.material = mats.amberGlow;
 
-  const canopy = B.MeshBuilder.CreateSphere("hCanopy", { diameterX: 2.18, diameterY: 1.35, diameterZ: 2.5, segments: 18 }, scene);
-  canopy.position.set(0, 1.78, 1.85); canopy.material = darkMat; canopy.parent = root;
-  const pillar = B.MeshBuilder.CreateBox("hPillar", { width: 0.08, height: 0.88, depth: 0.12 }, scene);
-  pillar.position.set(0, 1.98, 2.95); pillar.rotation.x = -0.65; pillar.material = bodyMat; pillar.parent = root;
+  const canopy = addPart(B.MeshBuilder.CreateSphere("hCanopy", { diameterX: 2.18, diameterY: 1.35, diameterZ: 2.5, segments: 10 }, scene));
+  canopy.position.set(0, 1.78, 1.85); canopy.material = darkMat;
+  const pillar = addPart(B.MeshBuilder.CreateBox("hPillar", { width: 0.08, height: 0.88, depth: 0.12 }, scene));
+  pillar.position.set(0, 1.98, 2.95); pillar.rotation.x = -0.65; pillar.material = bodyMat;
 
   [-1.18, 1.18].forEach((sx) => {
-    const win = B.MeshBuilder.CreateBox("hSideWin", { width: 0.12, height: 0.72, depth: 1.55 }, scene);
-    win.position.set(sx, 1.78, 0.15); win.material = darkMat; win.parent = root;
-    const step = B.MeshBuilder.CreateBox("hStep", { width: 0.28, height: 0.06, depth: 2.1 }, scene);
-    step.position.set(sx * 0.96, 0.76, 0.35); step.material = chromeMat; step.parent = root;
+    const win = addPart(B.MeshBuilder.CreateBox("hSideWin", { width: 0.12, height: 0.72, depth: 1.55 }, scene));
+    win.position.set(sx, 1.78, 0.15); win.material = darkMat;
+    const step = addPart(B.MeshBuilder.CreateBox("hStep", { width: 0.28, height: 0.06, depth: 2.1 }, scene));
+    step.position.set(sx * 0.96, 0.76, 0.35); step.material = chromeMat;
   });
 
-  const flirBall = B.MeshBuilder.CreateSphere("hFlir", { diameter: 0.38, segments: 12 }, scene);
-  flirBall.position.set(0, 0.74, 2.75); flirBall.material = darkMat; flirBall.parent = root;
-  const cowl = B.MeshBuilder.CreateBox("hCowl", { width: 1.48, height: 0.68, depth: 2.95 }, scene);
-  cowl.position.set(0, 2.66, -0.05); cowl.material = bodyMat; cowl.parent = root;
+  const flirBall = addPart(B.MeshBuilder.CreateSphere("hFlir", { diameter: 0.38, segments: 8 }, scene));
+  flirBall.position.set(0, 0.74, 2.75); flirBall.material = darkMat;
+  const cowl = addPart(B.MeshBuilder.CreateBox("hCowl", { width: 1.48, height: 0.68, depth: 2.95 }, scene));
+  cowl.position.set(0, 2.66, -0.05); cowl.material = bodyMat;
   [-0.46, 0.46].forEach((ex) => {
-    const exh = B.MeshBuilder.CreateCylinder("hExhaust", { diameterTop: 0.26, diameterBottom: 0.30, height: 0.62, tessellation: 12 }, scene);
-    exh.rotation.x = Math.PI / 2; exh.position.set(ex, 2.70, -1.68); exh.material = darkMat; exh.parent = root;
+    const exh = addPart(B.MeshBuilder.CreateCylinder("hExhaust", { diameterTop: 0.26, diameterBottom: 0.30, height: 0.62, tessellation: 8 }, scene));
+    exh.rotation.x = Math.PI / 2; exh.position.set(ex, 2.70, -1.68); exh.material = darkMat;
   });
 
-  const boom = B.MeshBuilder.CreateCylinder("hBoom", { diameterTop: 0.38, diameterBottom: 0.88, height: 6.1, tessellation: 16 }, scene);
-  boom.rotation.x = Math.PI / 2; boom.position.set(0, 1.98, -4.65); boom.material = bodyMat; boom.parent = root;
-  const stab = B.MeshBuilder.CreateBox("hStab", { width: 2.9, height: 0.10, depth: 0.58 }, scene);
-  stab.position.set(0, 2.02, -6.25); stab.material = bodyMat; stab.parent = root;
-  const fin = B.MeshBuilder.CreateBox("hFin", { width: 0.22, height: 2.35, depth: 1.25 }, scene);
-  fin.position.set(0, 2.65, -7.55); fin.rotation.x = -0.32; fin.material = bodyMat; fin.parent = root;
-  const fenRing = B.MeshBuilder.CreateTorus("hFenRing", { diameter: 1.32, thickness: 0.16, tessellation: 24 }, scene);
-  fenRing.rotation.z = Math.PI / 2; fenRing.position.set(0, 2.12, -7.52); fenRing.material = stripeMat; fenRing.parent = root;
-
-  const tailRotor = new B.TransformNode("hTailRotor", scene);
-  tailRotor.position.set(0, 2.12, -7.52); tailRotor.parent = root;
-  for (let i = 0; i < 4; i++) {
-    const tb = B.MeshBuilder.CreateBox(`htBld_${i}`, { width: 0.05, height: 1.12, depth: 0.14 }, scene);
-    tb.rotation.x = (i * Math.PI) / 4; tb.material = darkMat; tb.parent = tailRotor;
-  }
+  const boom = addPart(B.MeshBuilder.CreateCylinder("hBoom", { diameterTop: 0.38, diameterBottom: 0.88, height: 6.1, tessellation: 10 }, scene));
+  boom.rotation.x = Math.PI / 2; boom.position.set(0, 1.98, -4.65); boom.material = bodyMat;
+  const stab = addPart(B.MeshBuilder.CreateBox("hStab", { width: 2.9, height: 0.10, depth: 0.58 }, scene));
+  stab.position.set(0, 2.02, -6.25); stab.material = bodyMat;
+  const fin = addPart(B.MeshBuilder.CreateBox("hFin", { width: 0.22, height: 2.35, depth: 1.25 }, scene));
+  fin.position.set(0, 2.65, -7.55); fin.rotation.x = -0.32; fin.material = bodyMat;
+  const fenRing = addPart(B.MeshBuilder.CreateTorus("hFenRing", { diameter: 1.32, thickness: 0.16, tessellation: 16 }, scene));
+  fenRing.rotation.z = Math.PI / 2; fenRing.position.set(0, 2.12, -7.52); fenRing.material = stripeMat;
 
   [-1.28, 1.28].forEach((sx) => {
-    const skid = B.MeshBuilder.CreateCylinder("hSkid", { diameter: 0.14, height: 5.6, tessellation: 12 }, scene);
-    skid.rotation.x = Math.PI / 2; skid.position.set(sx, 0.10, 0.45); skid.material = darkMat; skid.parent = root;
+    const skid = addPart(B.MeshBuilder.CreateCylinder("hSkid", { diameter: 0.14, height: 5.6, tessellation: 8 }, scene));
+    skid.rotation.x = Math.PI / 2; skid.position.set(sx, 0.10, 0.45); skid.material = darkMat;
     [-0.95, 1.55].forEach((sz) => {
-      const strut = B.MeshBuilder.CreateCylinder("hStrut", { diameter: 0.10, height: 1.05, tessellation: 10 }, scene);
-      strut.position.set(sx * 0.76, 0.56, sz); strut.rotation.z = sx > 0 ? 0.42 : -0.42; strut.material = darkMat; strut.parent = root;
+      const strut = addPart(B.MeshBuilder.CreateCylinder("hStrut", { diameter: 0.10, height: 1.05, tessellation: 6 }, scene));
+      strut.position.set(sx * 0.76, 0.56, sz); strut.rotation.z = sx > 0 ? 0.42 : -0.42; strut.material = darkMat;
     });
   });
+  const mast = addPart(B.MeshBuilder.CreateCylinder("hMast", { diameter: 0.26, height: 0.76, tessellation: 8 }, scene));
+  mast.position.set(0, 3.16, 0.2); mast.material = chromeMat;
 
-  const mast = B.MeshBuilder.CreateCylinder("hMast", { diameter: 0.26, height: 0.76, tessellation: 12 }, scene);
-  mast.position.set(0, 3.16, 0.2); mast.material = chromeMat; mast.parent = root;
+  // Batch all static fuselage parts by material (drops 23 draw calls -> 5!)
+  const buckets = new Map();
+  staticParts.forEach((m) => {
+    m.computeWorldMatrix(true);
+    const id = m.material?.uniqueId;
+    if (!buckets.has(id)) buckets.set(id, []);
+    buckets.get(id).push(m);
+  });
+  buckets.forEach((list) => {
+    if (list.length < 2) return;
+    const mat = list[0].material;
+    const merged = B.Mesh.MergeMeshes(list, true, true, undefined, false, false);
+    if (merged) { merged.material = mat; merged.isPickable = false; merged.parent = root; }
+  });
+
+  // Rotating Tail Rotor (merged into 1 draw call!)
+  const tailRotor = new B.TransformNode("hTailRotor", scene);
+  tailRotor.position.set(0, 2.12, -7.52); tailRotor.parent = root;
+  const tailBlades = [];
+  for (let i = 0; i < 4; i++) {
+    const tb = B.MeshBuilder.CreateBox(`htBld_${i}`, { width: 0.05, height: 1.12, depth: 0.14 }, scene);
+    tb.rotation.x = (i * Math.PI) / 4; tb.material = darkMat; tb.isPickable = false;
+    tailBlades.push(tb);
+  }
+  const mergedTail = B.Mesh.MergeMeshes(tailBlades, true, true, undefined, false, false);
+  if (mergedTail) { mergedTail.material = darkMat; mergedTail.isPickable = false; mergedTail.parent = tailRotor; }
+
+  // Rotating Main Rotor (merged into 1 draw call, NO giant transparent 102m² blur disc overdraw!)
   const mainRotor = new B.TransformNode("hMainRotor", scene);
   mainRotor.position.set(0, 3.60, 0.2); mainRotor.parent = root;
+  const mainBlades = [];
   for (let i = 0; i < 4; i++) {
     const blade = B.MeshBuilder.CreateBox(`hBld_${i}`, { width: 11.4, height: 0.045, depth: 0.34 }, scene);
-    blade.rotation.y = (i * Math.PI) / 2; blade.material = darkMat; blade.parent = mainRotor;
+    blade.rotation.y = (i * Math.PI) / 2; blade.material = darkMat; blade.isPickable = false;
+    mainBlades.push(blade);
   }
-  const discMat = new B.StandardMaterial("hDiscMat", scene);
-  discMat.diffuseColor = B.Color3.FromHexString("#334155"); discMat.alpha = 0.16; discMat.backFaceCulling = false;
-  const disc = B.MeshBuilder.CreateDisc("hRotorDisc", { radius: 5.7, tessellation: 28 }, scene);
-  disc.rotation.x = Math.PI / 2; disc.material = discMat; disc.parent = mainRotor;
+  const mergedMain = B.Mesh.MergeMeshes(mainBlades, true, true, undefined, false, false);
+  if (mergedMain) { mergedMain.material = darkMat; mergedMain.isPickable = false; mergedMain.parent = mainRotor; }
 
-  if (shadowGen) shadowGen.addShadowCaster(hull);
+  // Note: uses cheap dynamic radial heliShadow decal instead of expensive moving CSM shadow caster!
+  void shadowGen;
   return { root, beam: null, spin(dt, power = 1.0) { mainRotor.rotation.y += dt * 28.0 * power; tailRotor.rotation.x += dt * 44.0 * power; } };
 }
 

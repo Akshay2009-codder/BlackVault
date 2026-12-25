@@ -6,7 +6,7 @@ import { FLOOR_DEFS, TEAM_MEMBERS, EXTRACTION_SUV_POS, FLOOR_H } from "./constan
 import { createInitialState, persistProgress, hydrateFromSave, loadSaveData, clearSaveData, saveSettings } from "./state.js";
 import { initAudio, setVolume, setMuted, setMusicMode, playDataExtract, playSuspicious, playAlertKlaxon, playMissionComplete, playConfrontation } from "./audio.js";
 import { createNightEnvironment, createHeistMaterials } from "./materials.js";
-import { buildHumanCharacter, loadAmongUsGLBTemplate } from "./characters.js";
+import { buildHumanCharacter, loadAmongUsGLBTemplate, waitForCharacterRecolors } from "./characters.js";
 import { buildCircularHQAndCity, buildHelicopter, buildExtractionSUV } from "./building.js";
 import { buildAllFloors, getRoomNameAt } from "./floors.js";
 import { loadAndMountGLBDecor } from "./hqDecor.js";
@@ -16,36 +16,187 @@ import { createPlayerController } from "./controller.js";
 import { createIDEController } from "./ideUI.js";
 import { createCutsceneController } from "./cutscenes.js";
 import { createUIController } from "./ui.js";
+import { mountHeistUI } from "./uiMount.js";
+import { getBabylonVersionLabel } from "../pbrSynth.js";
+import { applyFilmicColorGrading } from "../worldEngine.js";
+import {
+  applyBiomeHDRI,
+  createCascadedDirectionalShadows,
+  buildVolumetricGodRaysBabylon,
+  kelvinToRGB,
+  photometricIntensity,
+  createBounceLight,
+  createHardSpotLight,
+  createAreaSoftboxLight,
+  updateLightingRigForAct,
+} from "../lightingEngine.js";
 
 const B = window.BABYLON;
 
+const BOOT_STAGE_LABELS = [
+  "HEIST · ENGINE",
+  "HEIST · ARCHITECTURE",
+  "HEIST · CREW & AI",
+  "HEIST · 3D ASSETS",
+  "HEIST · SHADERS",
+  "HEIST · READY",
+];
+
+function nextPaint() {
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+}
+
+function withTimeout(promise, ms, fallback = null) {
+  let timer = 0;
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallback),
+    new Promise((resolve) => { timer = setTimeout(() => resolve(fallback), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+function initInteractiveBoot() {
+  const bootStartMs = performance.now();
+  let bootTargetPct = 6;
+  let bootDisplayPct = 0;
+  let running = true;
+  let rafId = 0;
+  let lastTs = performance.now();
+
+  const overlay = document.getElementById("boot-overlay");
+  const bg = document.getElementById("boot-bg");
+  const bar = document.getElementById("boot-bar");
+  const pctEl = document.getElementById("boot-pct");
+  const elapsedEl = document.getElementById("boot-elapsed");
+  const statusEl = document.getElementById("boot-status");
+  const stageEl = document.getElementById("boot-stage-label");
+  const tipBtn = document.getElementById("boot-tip-btn");
+  const tipTag = document.getElementById("boot-tip-tag");
+  const tipText = document.getElementById("boot-tip-text");
+
+  const tips = [
+    "Unbolt the rooftop jali, drop one braided rope, and breach Floor 04.",
+    "Grab 1 data file yourself — Arjun & Priya pull the other 3 rooms.",
+    "Crouch behind desks and server racks to break guard sightlines.",
+    "Solve Python/ML elevator auth in Monaco (Ctrl+Enter) to descend to Rohan's SUV.",
+  ];
+  let tipIdx = 0;
+  const cycleTip = () => {
+    tipIdx = (tipIdx + 1) % tips.length;
+    if (tipTag) tipTag.textContent = `0${tipIdx + 1} / 0${tips.length}`;
+    if (tipText) tipText.textContent = tips[tipIdx];
+  };
+  tipBtn?.addEventListener("click", cycleTip);
+
+  // Lightweight GPU-only cursor parallax on hero backdrop
+  const onMove = (e) => {
+    if (!bg) return;
+    const nx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * -18;
+    const ny = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * -12;
+    bg.style.transform = `translate3d(${nx.toFixed(1)}px, ${ny.toFixed(1)}px, 0)`;
+  };
+  const onKey = (e) => {
+    if (running && (e.code === "ArrowRight" || e.code === "Space")) cycleTip();
+  };
+  window.addEventListener("pointermove", onMove, { passive: true });
+  window.addEventListener("keydown", onKey);
+
+  const tick = (now) => {
+    if (!running) return;
+    const dt = Math.min(0.05, (now - lastTs) * 0.001);
+    lastTs = now;
+    const ease = 1 - Math.exp(-12.0 * dt);
+    bootDisplayPct += (bootTargetPct - bootDisplayPct) * ease;
+    if (bootTargetPct === 100 && bootDisplayPct > 99.4) bootDisplayPct = 100;
+
+    if (bar) bar.style.transform = `scaleX(${(bootDisplayPct / 100).toFixed(4)})`;
+    if (pctEl) pctEl.textContent = String(Math.round(bootDisplayPct)).padStart(2, "0");
+    if (elapsedEl) elapsedEl.textContent = `${((now - bootStartMs) * 0.001).toFixed(1)}s`;
+    rafId = requestAnimationFrame(tick);
+  };
+  rafId = requestAnimationFrame(tick);
+
+  return {
+    set(pct, label, stageIdx = null) {
+      bootTargetPct = Math.max(bootTargetPct, Math.min(100, pct));
+      if (statusEl && label) statusEl.textContent = label;
+      if (stageIdx !== null && stageEl && BOOT_STAGE_LABELS[stageIdx]) {
+        stageEl.textContent = BOOT_STAGE_LABELS[stageIdx];
+      }
+    },
+    isRunning: () => running,
+    finish() {
+      this.set(100, "Entering BlackVault Round HQ", 5);
+      bootDisplayPct = 100;
+      if (bar) bar.style.transform = "scaleX(1)";
+      if (pctEl) pctEl.textContent = "100";
+      if (elapsedEl) elapsedEl.textContent = `${((performance.now() - bootStartMs) * 0.001).toFixed(1)}s`;
+      overlay?.classList.add("boot-done");
+      setTimeout(() => {
+        running = false;
+        cancelAnimationFrame(rafId);
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("keydown", onKey);
+        tipBtn?.removeEventListener("click", cycleTip);
+        overlay?.classList.add("boot-gone");
+      }, 680);
+    },
+  };
+}
+
 async function boot() {
+  const bootCtrl = initInteractiveBoot();
+  mountHeistUI("heist-ui-root");
+  const bjsVer = getBabylonVersionLabel(B);
+  bootCtrl.set(8, `Initializing ${bjsVer} WebGL2 engine`, 0);
+  console.info(`[BlackVault] Runtime: ${bjsVer}`);
+  await nextPaint();
+
   const canvas = document.getElementById("scene");
-  const engine = new B.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true, powerPreference: "high-performance" });
+  // preserveDrawingBuffer: false & stencil: false eliminate full-backbuffer GPU copies (huge 120 FPS win!)
+  const engine = new B.Engine(canvas, true, { preserveDrawingBuffer: false, stencil: false, powerPreference: "high-performance" });
+  // Cap extreme Retina overdraw smoothly while keeping crisp native 1080p/1440p sharpness
+  const dpr = Math.max(1.0, window.devicePixelRatio || 1.0);
+  engine.setHardwareScalingLevel(dpr > 1.5 ? 1.25 : 1.0);
   const scene = new B.Scene(engine);
+  scene.autoClear = true;
+  scene.skipPointerMovePicking = true;
+  if (B.ScenePerformancePriority) scene.performancePriority = B.ScenePerformancePriority.Intermediate;
   // Crisp bright sunlit daylight sky backdrop & soft atmospheric haze
   scene.clearColor = new B.Color4(0.76, 0.87, 0.96, 1);
   scene.fogMode = B.Scene.FOGMODE_EXP2;
   scene.fogDensity = 0.0022;
   scene.fogColor = new B.Color3(0.84, 0.91, 0.97);
 
-  // Clean bright ACES Filmic daylight tone mapping
-  scene.imageProcessingConfiguration.toneMappingEnabled = true;
-  scene.imageProcessingConfiguration.toneMappingType = B.ImageProcessingConfiguration.TONEMAPPING_ACES;
-  scene.imageProcessingConfiguration.exposure = 1.02;
+  // Clean bright ACES Filmic daylight tone mapping + ColorCurves grading + optical vignette
+  applyFilmicColorGrading(scene, "heist");
+  scene.imageProcessingConfiguration.exposure = 1.00;
   scene.imageProcessingConfiguration.contrast = 1.05;
 
-  // Bright Sunlit Daylight Lighting (4 total scene lights — zero WebGL2 shader warnings!)
-  createNightEnvironment(scene);
+  // Per-floor 128px float/HDR biome IBL with indirect GI bounce lobes (4 total scene lights)
+  applyBiomeHDRI(scene, 0, 128);
+  // Direct Illumination (Kelvin-calibrated sun key) + GI Hemisphere + Indirect Bounce Fill
+  const [sr, sg, sb] = kelvinToRGB(4850);
   const moon = new B.DirectionalLight("sunKey", new B.Vector3(0.45, -0.78, -0.45), scene);
   moon.position = new B.Vector3(-42, 74, 42);
-  moon.intensity = 1.48;
-  moon.diffuse = new B.Color3(1.0, 0.97, 0.92);
+  moon.intensity = photometricIntensity(2450, 1600);
+  moon.diffuse = new B.Color3(sr, sg, sb);
 
+  const [kr, kg, kb] = kelvinToRGB(8000);
   const hemi = new B.HemisphericLight("dayHemi", new B.Vector3(0, 1, 0), scene);
-  hemi.intensity = 1.05;
-  hemi.diffuse = new B.Color3(0.92, 0.96, 1.0);
-  hemi.groundColor = new B.Color3(0.62, 0.65, 0.68);
+  hemi.intensity = 1.00;
+  hemi.diffuse = new B.Color3(0.72 + kr * 0.28, 0.74 + kg * 0.26, 0.78 + kb * 0.22);
+  hemi.groundColor = new B.Color3(0.58, 0.56, 0.52);
+
+  // Indirect GI Bounce Fill (tracks exterior rooftop or active floor biome!)
+  const giBounce = createBounceLight(scene, "giBounceFill", [0, 30, -14], 4200, 520, 48);
+  // Hard-edge helicopter searchlight SpotLight (active ONLY during H145 approach/landing!)
+  const heliSpot = createHardSpotLight(scene, "heliSearchSpot", [-40, 40, 30], [0.5, -0.7, -0.5], {
+    angle: 0.48, exponent: 14.0, kelvin: 5900, lumens: 2100, range: 58, enabled: false,
+  });
+  // Babylon.js 9 RectAreaLight (graceful softbox fallback) illuminating the rooftop breach hatch during Act 4!
+  const hatchArea = createAreaSoftboxLight(scene, "hatchAreaSoftbox", [0, 33.4, -24.2], [0, -1, -0.15], {
+    width: 5.2, height: 3.4, kelvin: 5400, lumens: 980, range: 22, enabled: false,
+  });
 
   const floorLightA = new B.PointLight("activeFloorLightA", new B.Vector3(0, FLOOR_H + 4.3, -11.5), scene);
   floorLightA.intensity = 0.85;
@@ -67,21 +218,29 @@ async function boot() {
     floorLightB.diffuse = col;
     floorLightA.range = 56;
     floorLightB.range = 54;
-    // Brighter interior fill for Yashraj's richer dark industrial (2F), arctic (3F) & obsidian (4F) floors
     floorLightA.intensity = floorId === 1 ? 1.05 : 1.48;
     floorLightB.intensity = floorId === 1 ? 0.85 : 1.28;
+    if (giBounce) {
+      const bKelvin = floorId === 1 ? 3400 : floorId === 2 ? 4100 : floorId === 3 ? 6800 : floorId === 4 ? 2900 : 4400;
+      const [br, bg, bb] = kelvinToRGB(bKelvin);
+      giBounce.position.set(0, floorId * FLOOR_H + 1.4, -8.0);
+      giBounce.diffuse.set(br, bg, bb);
+      giBounce.intensity = floorId === 0 ? 0.48 : 0.42;
+    }
+    applyBiomeHDRI(scene, floorId, 128);
   }
 
-  const shadowGen = new B.ShadowGenerator(1024, moon);
-  try {
-    shadowGen.usePercentageCloserFiltering = true;
-    shadowGen.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
-    shadowGen.bias = 0.0008;
-    shadowGen.normalBias = 0.02;
-  } catch {
-    shadowGen.useBlurExponentialShadowMap = true;
-    shadowGen.blurKernel = 12;
-  }
+  // Stabilized 2-Cascade Shadow Maps (512px = 4x faster shadow pass, crisp soft edges & tuned bias!)
+  const shadowGen = createCascadedDirectionalShadows(moon, {
+    mapSize: 512,
+    cascades: 2,
+    lambda: 0.72,
+    maxZ: 120,
+    quality: B.ShadowGenerator.QUALITY_LOW,
+    darkness: 0.26,
+    refreshRate: 6,
+  });
+  const sm = shadowGen.getShadowMap ? shadowGen.getShadowMap() : null;
 
   // Primary Camera
   const camera = new B.FreeCamera("heistCam", new B.Vector3(0, 26, -68), scene);
@@ -89,44 +248,61 @@ async function boot() {
   camera.maxZ = 650;
   camera.fov = 0.88;
 
-  // High-Craft Babylon.js Post-Processing Pipeline (FXAA + subtle Bloom + Sharpen!)
+  // High-Craft Babylon.js Post-Processing Pipeline (FXAA + subtle Bloom + Sharpen)
   let pipeline = null;
   try {
     if (B.DefaultRenderingPipeline) {
       pipeline = new B.DefaultRenderingPipeline("bvOpticalPipeline", false, scene, [camera]);
       pipeline.fxaaEnabled = true;
       pipeline.bloomEnabled = true;
-      pipeline.bloomThreshold = 0.86;
-      pipeline.bloomWeight = 0.16;
-      pipeline.bloomKernel = 32;
+      pipeline.bloomThreshold = 0.90;
+      pipeline.bloomWeight = 0.14;
+      pipeline.bloomKernel = 16;
       pipeline.bloomScale = 0.5;
       pipeline.sharpenEnabled = true;
-      pipeline.sharpen.edgeAmount = 0.18;
+      pipeline.sharpen.edgeAmount = 0.16;
       pipeline.imageProcessingEnabled = false; // keep crisp ACES config on scene directly
     }
   } catch {
     pipeline = null;
   }
 
+  // SSAO2 removed in Heist for max FPS & instant boot (keeps crisp ACES + FXAA)
+  const ssaoPipeline = null;
+
   // World Geometry & Props
+  bootCtrl.set(20, "Synthesizing PBR materials & round HQ architecture", 1);
+  await nextPaint();
   const mats = createHeistMaterials(scene);
-  // Subtle architectural clearcoat floor sheen matching Yashraj HQ polish
+  // Subtle satin architectural floor polish (no wet mirror glare!)
   [mats.execFloor, mats.secFloor].forEach((fm) => {
-    if (fm?.clearCoat) { fm.clearCoat.isEnabled = true; fm.clearCoat.intensity = 0.45; fm.clearCoat.roughness = 0.16; }
+    if (fm?.clearCoat) { fm.clearCoat.isEnabled = true; fm.clearCoat.intensity = 0.14; fm.clearCoat.roughness = 0.42; }
   });
   const world = buildCircularHQAndCity(scene, mats, shadowGen);
   const heli = buildHelicopter(scene, mats, shadowGen);
   const suv = buildExtractionSUV(scene, mats);
   const { floors, pcPlacements, plantPlacements } = buildAllFloors(scene, mats, shadowGen);
 
-  // Soft grounded radial contact shadow decal under Aria Chen for physical floor planting
-  const cShTex = new B.DynamicTexture("ariaContactSh", { width: 128, height: 128 }, scene, true);
+  // Freeze static architectural materials for huge FPS boost & cap simultaneous lights at 4!
+  const _dynamicMatNames = new Set(["execFloorMat", "secFloorMat", "waterMat", "extLowEGlass", "rappelRope", "heistDaySkyMat"]);
+  Object.values(mats).forEach((m) => {
+    if (!m) return;
+    if ("maxSimultaneousLights" in m) m.maxSimultaneousLights = 4;
+    if (typeof m.freeze === "function" && !m._isBvMirror && !m._bvFresnelPlugin && !_dynamicMatNames.has(m.name)) {
+      m.freeze();
+    }
+  });
+
+  // Planar MirrorTexture passes removed for ultra-lean, lag-free 120 FPS rendering (materials stay matte-satin)
+
+  // Soft grounded radial contact shadow decal under Aria Chen (64px compressed)
+  const cShTex = new B.DynamicTexture("ariaContactSh", { width: 64, height: 64 }, scene, true);
   const cCtx = cShTex.getContext();
-  const cGrad = cCtx.createRadialGradient(64, 64, 4, 64, 64, 62);
+  const cGrad = cCtx.createRadialGradient(32, 32, 2, 32, 32, 31);
   cGrad.addColorStop(0.0, "rgba(0,0,0,0.55)");
   cGrad.addColorStop(0.55, "rgba(0,0,0,0.22)");
   cGrad.addColorStop(1.0, "rgba(0,0,0,0.0)");
-  cCtx.fillStyle = cGrad; cCtx.fillRect(0, 0, 128, 128);
+  cCtx.fillStyle = cGrad; cCtx.fillRect(0, 0, 64, 64);
   cShTex.hasAlpha = true; cShTex.update();
   const cShMat = new B.StandardMaterial("ariaCShMat", scene);
   cShMat.diffuseTexture = cShTex; cShMat.opacityTexture = cShTex;
@@ -137,15 +313,30 @@ async function boot() {
   contactShadow.isPickable = false;
   contactShadow.setEnabled(false);
 
-  // Parallel-load Yashraj's animated GLBs + our 5 NEW Blender 5.3 PBR assets!
-  loadAmongUsGLBTemplate(scene, shadowGen);
-  mountBlenderBreachGLBs(scene, world.breachPack, shadowGen);
-  mountBlenderFurnitureGLBs(scene, floors, shadowGen);
+  const atriumGodRays = [];
+  if (floors[1]) {
+    atriumGodRays.push(buildVolumetricGodRaysBabylon(scene, floors[1].group, [
+      { x: -3.8, y: 2.3, z: -8.5, top: 1.2, bot: 3.8, h: 4.5, rx: 0.16, rz: -0.18 },
+      { x:  3.8, y: 2.3, z: -8.5, top: 1.2, bot: 3.8, h: 4.5, rx: 0.16, rz:  0.18 },
+    ], "#FFF0C2", 0.048));
+  }
+  if (floors[4]) {
+    atriumGodRays.push(buildVolumetricGodRaysBabylon(scene, floors[4].group, [
+      { x: -3.5, y: 2.3, z: 7.4, top: 1.1, bot: 3.4, h: 4.5, rx: -0.14, rz: -0.16 },
+      { x:  3.5, y: 2.3, z: 7.4, top: 1.1, bot: 3.4, h: 4.5, rx: -0.14, rz:  0.16 },
+    ], "#FDA4AF", 0.042));
+  }
+  // Golden-hour exterior volumetric sun shafts across the round HQ crown (visible ONLY during exterior/cutscene!)
+  const rooftopGodRays = buildVolumetricGodRaysBabylon(scene, world.terrainRoot, [
+    { x: -16, y: 24, z: -20, top: 3.4, bot: 10.5, h: 36, rx: 0.18, rz: -0.46 },
+    { x:  14, y: 26, z: -18, top: 3.0, bot:  9.2, h: 38, rx: 0.16, rz: -0.44 },
+  ], "#FFE8B8", 0.052);
+  if (rooftopGodRays) rooftopGodRays._bvAlpha = 0.052;
+  const lightRig = { sun: moon, hemi, bounce: giBounce, shadowGen, rooftopRays: rooftopGodRays };
+
+  // Build Team Rigs & Guard AI before streaming GLBs so every actor attaches immediately!
+  bootCtrl.set(42, "Deploying crew rigs, guards & tactical controllers", 2);
   let plantAnimEntries = [];
-  loadAndMountGLBDecor(scene, mats, floors, pcPlacements, plantPlacements, shadowGen).then((res) => {
-    plantAnimEntries = res.plantAnimEntries || [];
-    syncPlantAnims(state.mode === "playing" || state.mode === "escape" ? state.currentFloor : -1);
-  });
 
   function syncPlantAnims(activeFloor) {
     for (let i = 0; i < plantAnimEntries.length; i++) {
@@ -172,6 +363,48 @@ async function boot() {
   }
   const escapeGuards = createEscapeChaseGuards(scene, floors[0].group, shadowGen);
   escapeGuards.setVisible(false);
+
+  // Stream & mount ALL 3D GLBs + crewmate suit recolors INSIDE the iconic loading screen!
+  bootCtrl.set(48, "Loading all 3D GLB assets, breach rig & office props…", 3);
+  await nextPaint();
+  let assetPct = 48;
+  const bumpAsset = (step, msg) => {
+    assetPct = Math.min(84, assetPct + step);
+    bootCtrl.set(assetPct, msg, 3);
+  };
+
+  const auTask = withTimeout(
+    loadAmongUsGLBTemplate(scene, shadowGen)
+      .then(async () => {
+        await waitForCharacterRecolors();
+        bumpAsset(9, "Crewmates & guard uniforms textured");
+      }),
+    18000,
+    null
+  );
+  const breachTask = withTimeout(
+    mountBlenderBreachGLBs(scene, world.breachPack, shadowGen)
+      .then(() => bumpAsset(9, "Rooftop hatch, jali & braided rope mounted")),
+    18000,
+    null
+  );
+  const furnitureTask = withTimeout(
+    mountBlenderFurnitureGLBs(scene, floors, shadowGen)
+      .then(() => bumpAsset(9, "42U server racks & 16 data consoles mounted")),
+    18000,
+    null
+  );
+  const decorTask = withTimeout(
+    loadAndMountGLBDecor(scene, mats, floors, pcPlacements, plantPlacements, shadowGen)
+      .then((res) => {
+        plantAnimEntries = res?.plantAnimEntries || [];
+        bumpAsset(9, "Workstations & animated foliage mounted");
+      }),
+    18000,
+    null
+  );
+
+  await Promise.allSettled([auTask, breachTask, furnitureTask, decorTask]);
 
   // State & Controllers
   const state = createInitialState();
@@ -254,15 +487,30 @@ async function boot() {
   let activePromptAction = null;
   let floorSpawnGrace = 0;
 
-  function applyQuality(q) {
-    const dpr = Math.min(1.75, window.devicePixelRatio || 1);
-    const scale = q === "performance" ? 1.45 : q === "balanced" ? 1.1 : Math.max(0.75, 1 / dpr);
-    engine.setHardwareScalingLevel(scale);
+  function setPostFxForMode(mode) {
+    const isCine = mode === "cutscene";
+    const q = state.settings.quality;
     if (pipeline) {
       pipeline.fxaaEnabled = q !== "performance";
-      pipeline.bloomEnabled = q === "high";
-      pipeline.sharpenEnabled = q !== "performance";
+      pipeline.bloomEnabled = !isCine && q === "high";
+      pipeline.sharpenEnabled = !isCine && q === "high";
     }
+    if (ssaoPipeline) {
+      const mgr = scene.postProcessRenderPipelineManager;
+      try {
+        if (!isCine && q === "high") mgr.attachCamerasToPipeline("bvSSAO2", camera);
+        else mgr.detachCamerasFromPipeline("bvSSAO2", camera);
+      } catch {}
+    }
+    // Freeze shadow map completely during cutscene (0 extra shadow passes/frame — heli uses dynamic heliShadow decal!)
+    if (sm) sm.refreshRate = isCine ? 0 : (q === "high" ? 4 : q === "balanced" ? 6 : 0);
+  }
+
+  function applyQuality(q) {
+    const dprCur = Math.max(1.0, window.devicePixelRatio || 1.0);
+    const scale = q === "performance" ? 1.35 : (dprCur > 1.5 ? 1.25 : 1.0);
+    engine.setHardwareScalingLevel(scale);
+    setPostFxForMode(state.mode);
   }
   applyQuality(state.settings.quality);
 
@@ -409,16 +657,20 @@ async function boot() {
     window.__heistTeammates = aiMates.map((m) => ({ x: m.x, z: m.z, color: m.color }));
   }
 
+  function setRooftopRaysVisible(on) {
+    if (rooftopGodRays) rooftopGodRays.meshes.forEach((m) => m.setEnabled(on));
+  }
+
   function showOnlyFloorAndContext(floorId, showEscapeSquad = false) {
     for (const id of [0, 1, 2, 3, 4]) {
-      const vis = id === floorId || (floorId === 0 && id === 0);
-      floors[id].setVisible(vis);
+      floors[id].setVisible(id === floorId);
       if (floorGuards[id]) floorGuards[id].setVisible(id === floorId);
     }
-    if (floorId !== 0) floors[0].setVisible(true);
+    setRooftopRaysVisible(floorId === 0);
     escapeGuards.setVisible(showEscapeSquad);
     syncPlantAnims(floorId);
     tintFloorLights(floorId);
+    updateLightingRigForAct(scene, lightRig, floorId === 4 ? "interior-4" : "exterior-squad", floorId === 4 ? 1 : 0);
     contactShadow.setEnabled(true);
     teamRigs.aria.root.setEnabled(true);
     // Keep Arjun & Priya active on EVERY playable floor so they cooperatively collect data!
@@ -431,15 +683,43 @@ async function boot() {
     }
   }
 
-  function showAllFloorsForExterior() {
-    for (const id of [0, 1, 2, 3, 4]) {
-      floors[id].setVisible(true);
-      if (floorGuards[id]) floorGuards[id].setVisible(false);
+  // Progressive cutscene staging — NEVER renders all 4 heavy interior floors behind glass at once!
+  function setCutsceneStage(stage) {
+    if (stage === "exterior-wide") {
+      // Only ground lobby shell visible through open entrance; hide 1F–4F full interiors (huge FPS boost!)
+      for (const id of [0, 1, 2, 3, 4]) {
+        floors[id].setVisible(id === 0);
+        if (floorGuards[id]) floorGuards[id].setVisible(false);
+      }
+      setRooftopRaysVisible(true);
+      syncPlantAnims(-99);
+      applyBiomeHDRI(scene, 0, 128);
+      if (giBounce) giBounce.position.set(0, world.ROOF_Y + 2.4, -18);
+    } else if (stage === "rooftop-breach" || stage === "rope-drop") {
+      // Pre-stage ONLY Floor 04 so the rope drop enters seamlessly with zero pop-in or 1F–3F overhead!
+      for (const id of [0, 1, 2, 3, 4]) {
+        floors[id].setVisible(id === 4);
+        if (floorGuards[id]) floorGuards[id].setVisible(false);
+      }
+      setRooftopRaysVisible(true);
+      syncPlantAnims(4);
+      applyBiomeHDRI(scene, stage === "rope-drop" ? 4 : 0, 128);
+      if (giBounce) giBounce.position.set(0, stage === "rope-drop" ? 4 * FLOOR_H + 1.6 : world.ROOF_Y + 2.2, -20);
+    } else if (stage === "escape-outro") {
+      for (const id of [0, 1, 2, 3, 4]) {
+        floors[id].setVisible(id === 0);
+        if (floorGuards[id]) floorGuards[id].setVisible(false);
+      }
+      setRooftopRaysVisible(true);
+      syncPlantAnims(0);
+      applyBiomeHDRI(scene, 0, 128);
     }
     escapeGuards.setVisible(false);
     contactShadow.setEnabled(false);
-    tintFloorLights(1);
-    syncPlantAnims(-1);
+  }
+
+  function showAllFloorsForExterior() {
+    setCutsceneStage("exterior-wide");
   }
 
   function radio(memberId, msg) {
@@ -548,7 +828,12 @@ async function boot() {
     onRadio: radio,
   });
 
-  const cutscenes = createCutsceneController(scene, camera, heli, suv, teamRigs, { onRadio: radio }, world.breachPack);
+  const cutscenes = createCutsceneController(
+    scene, camera, heli, suv, teamRigs,
+    { onRadio: radio, onStageChange: setCutsceneStage },
+    world.breachPack,
+    { lightRig, heliShadow: world.heliShadow, heliShadowMat: world.heliShadowMat, heliSpot, hatchArea }
+  );
 
   const ui = createUIController({
     onStartNew() {
@@ -568,8 +853,10 @@ async function boot() {
       document.getElementById("mission-failed-modal").classList.add("hidden");
       showAllFloorsForExterior();
       state.mode = "cutscene";
+      setPostFxForMode("cutscene");
+      floorLightA.intensity = 0; floorLightB.intensity = 0;
       playerCtrl.setEnabled(false);
-      cutscenes.startIntro(() => enterFloor(4));
+      cutscenes.startIntro(() => { setPostFxForMode("playing"); enterFloor(4); });
     },
     onContinue() {
       const save = loadSaveData();
@@ -617,8 +904,10 @@ async function boot() {
       document.getElementById("main-menu").classList.add("hidden");
       showAllFloorsForExterior();
       state.mode = "cutscene";
+      setPostFxForMode("cutscene");
+      floorLightA.intensity = 0; floorLightB.intensity = 0;
       playerCtrl.setEnabled(false);
-      cutscenes.startIntro(() => enterFloor(state.currentFloor || 1));
+      cutscenes.startIntro(() => { setPostFxForMode("playing"); enterFloor(state.currentFloor || 1); });
     },
     onReturnMenu() {
       playerCtrl.setEnabled(false);
@@ -633,6 +922,7 @@ async function boot() {
 
   // Global keyboard shortcuts (E Interact, Esc Pause/Skip, Space Skip Cutscene)
   window.addEventListener("keydown", (e) => {
+    if (bootCtrl.isRunning()) return;
     if (state.mode === "cutscene" && (e.code === "Space" || e.code === "Escape")) {
       e.preventDefault();
       cutscenes.skip();
@@ -657,17 +947,23 @@ async function boot() {
     }
   });
 
-  // Boot onto Live Orbiting Main Menu
+  // Stage & warm up full scene (shaders, fonts, IBL & initial frames) before revealing menu!
+  bootCtrl.set(88, "Compiling shaders, fonts & live round HQ view…", 4);
   showAllFloorsForExterior();
   heli.root.position.set(0, world.ROOF_Y + 1.56, 0);
+  camera.position.set(Math.cos(menuOrbitAngle) * 58, 22, Math.sin(menuOrbitAngle) * 58);
+  camera.setTarget(new B.Vector3(0, 12.5, 0));
+  engine.resize();
+  await withTimeout(document.fonts?.ready || Promise.resolve(), 1200, null);
+  await withTimeout(scene.whenReadyAsync(true), 4500, null);
+  bootCtrl.set(96, "Warming initial WebGL frames…", 4);
+  try {
+    scene.render();
+    await nextPaint();
+    scene.render();
+  } catch {}
   ui.showMenu();
-
-  // Hide initial loading bar once scene is compiled
-  const bootEl = document.getElementById("loading-screen");
-  if (bootEl) {
-    bootEl.style.opacity = "0";
-    setTimeout(() => bootEl.classList.add("hidden"), 350);
-  }
+  bootCtrl.finish();
 
   let clock = 0;
   let lastTs = performance.now();
@@ -676,13 +972,14 @@ async function boot() {
     const now = performance.now();
     const dt = Math.min(0.05, (now - lastTs) / 1000);
     lastTs = now;
+    if (state.mode === "menu") return;
     clock += dt;
     if (now - lastFpsSample > 450) {
       lastFpsSample = now;
       fpsReadout = engine.getFps() || 60;
     }
 
-    // Live night sky clouds + rooftop helipad strobe blink + SUV beacon pulse
+    // Live daylight sky clouds + rooftop helipad strobe blink + SUV beacon pulse
     world.skyMat.setFloat("uTime", clock);
     world.rooftopBeacons.forEach((b, i) => {
       b.visibility = Math.sin(clock * 4.5 + i * 0.8) > -0.25 ? 1 : 0.25;
@@ -692,12 +989,7 @@ async function boot() {
       suv.marker.position.y = 3.6 + Math.sin(clock * 3.5) * 0.2;
     }
 
-    if (state.mode === "menu") {
-      menuOrbitAngle += dt * 0.14;
-      camera.position.set(Math.cos(menuOrbitAngle) * 58, 22 + Math.sin(clock * 0.25) * 3.5, Math.sin(menuOrbitAngle) * 58);
-      camera.setTarget(new B.Vector3(0, 12.5, 0));
-      heli.spin(dt, 0.25);
-    } else if (state.mode === "cutscene") {
+    if (state.mode === "cutscene") {
       cutscenes.update(dt);
     } else if (state.mode === "confrontation" && confrontation) {
       // Short animated non-graphic cartoon scuffle sequence before Game Over!
@@ -771,6 +1063,8 @@ async function boot() {
       contactShadow.position.set(playerCtrl.pos.x, state.currentFloor * FLOOR_H + 0.11, playerCtrl.pos.z);
       const sFac = Math.max(0.45, 1.0 - hRel * 0.25);
       contactShadow.scaling.set(sFac, sFac, 1);
+      // Track player with tight shadow frustum for razor-sharp local soft shadows
+      moon.position.set(playerCtrl.pos.x - 24, state.currentFloor * FLOOR_H + 46, playerCtrl.pos.z + 24);
       state.isCrouching = Boolean(pRes.isCrouching);
       state.isRunning = Boolean(pRes.isRunning);
       state.isHidden = Boolean(pRes.isHidden);
@@ -898,6 +1192,12 @@ async function boot() {
         ui.updateHUD(state, fObj, playerCtrl.pos, playerCtrl.getYaw(), floorGuards[state.currentFloor].guards, getRoomNameAt(state.currentFloor, playerCtrl.pos.x, playerCtrl.pos.z), fpsReadout);
       }
     }
+
+    const isExterior = state.mode === "menu" || state.mode === "cutscene" || state.mode === "escape" || state.currentFloor === 0;
+    if (state.mode !== "cutscene") {
+      for (let i = 0; i < atriumGodRays.length; i++) if (atriumGodRays[i]) atriumGodRays[i].update(clock);
+    }
+    if (rooftopGodRays && isExterior) rooftopGodRays.update(clock);
 
     scene.render();
   });

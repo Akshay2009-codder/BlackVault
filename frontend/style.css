@@ -2988,8 +2988,8 @@ body.drone-active #hq-minimap-wrap { opacity: 0; pointer-events: none; }
   background: rgba(255, 212, 0, 0.08);
 }
 
-/* Single-line crisp HUD pills so labels never wrap inside BlackVault 5F Tower */
-#hud { min-width: 392px; max-width: min(460px, 92vw); }
+/* Single-line crisp compact HUD pills so labels never wrap or clip signs on compact viewports */
+#hud { min-width: 312px; max-width: min(378px, 44vw); padding: 10px 12px; }
 #hud .hud-top-row { flex-wrap: nowrap; gap: 6px; align-items: center; }
 #hud .hud-eyebrow,
 #hud .hud-dist-pill,

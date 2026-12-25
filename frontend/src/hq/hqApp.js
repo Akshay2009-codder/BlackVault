@@ -8,6 +8,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { createHQMaterials } from "./materials.js";
+import { attachThreeFresnelRim } from "../pbrSynth.js";
 import { BLDG_X0, BLDG_X1, BLDG_Z0, BLDG_Z1, FLOOR_COUNT, FLOOR_H, LIFT_LOBBY_BOUNDS, WING_SLOTS, getFloorSpec, getRoomNameAt } from "./floorPlan.js";
 import { createDaylightSkyDome, buildBuildingExterior, buildCampusSurroundings } from "./campusAndExterior.js";
 import { buildAllFloors } from "./interiors.js";
@@ -103,7 +104,14 @@ function loadCrewmate(scene) {
       "assets/models/among_us_perfect.glb",
       (gltf) => {
         const model = gltf.scene;
-        model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; } });
+        model.traverse((o) => {
+          if (o.isMesh) {
+            o.castShadow = true;
+            o.receiveShadow = true;
+            o.frustumCulled = false;
+            if (o.material) attachThreeFresnelRim(THREE, o.material, 0xffd400, 2.8, 0.46);
+          }
+        });
         model.rotation.y = Math.PI;
         playerRoot.add(model);
         model.updateMatrixWorld(true);
@@ -150,7 +158,7 @@ function loadCrewmate(scene) {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
@@ -166,13 +174,16 @@ function loadCrewmate(scene) {
   const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.15, 620);
   scene.add(new THREE.HemisphereLight(0xd9ecff, 0x6b6458, 0.94));
   const sun = new THREE.DirectionalLight(0xfff4df, 1.9);
-  sun.position.set(54, 70, -60); sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
-  sun.shadow.camera.near = 10; sun.shadow.camera.far = 230;
-  sun.shadow.camera.left = -78; sun.shadow.camera.right = 78;
-  sun.shadow.camera.top = 78; sun.shadow.camera.bottom = -78;
-  sun.shadow.bias = -0.0006;
+  sun.position.set(28, 46, -32); sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.radius = 2.6;
+  sun.shadow.camera.near = 6; sun.shadow.camera.far = 160;
+  sun.shadow.camera.left = -30; sun.shadow.camera.right = 30;
+  sun.shadow.camera.top = 30; sun.shadow.camera.bottom = -30;
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.035;
   scene.add(sun);
+  scene.add(sun.target);
 
   // Single movable PointLight tracking active floor (5x cheaper PBR shader than 5 static lights!)
   const activeRoomLight = new THREE.PointLight(0xfff3dc, 1.35, 38, 1.5);
@@ -190,7 +201,7 @@ function loadCrewmate(scene) {
   const mats = createHQMaterials();
   const sky = createDaylightSkyDome();
   scene.add(sky.dome);
-  buildCampusSurroundings(scene, mats);
+  const campusGrp = buildCampusSurroundings(scene, mats);
   buildBuildingExterior(scene, mats);
 
   setBoot(68, "Constructing & batching 20 rooms & lift lobbies…");
@@ -601,6 +612,8 @@ function loadCrewmate(scene) {
       }
       playerRoot.position.copy(state.pos);
       playerRoot.rotation.y = state.yaw;
+      sun.target.position.copy(state.pos);
+      sun.position.set(state.pos.x + 28, state.pos.y + 46, state.pos.z - 32);
 
       if (anims.mixer) {
         let target = "idle";
@@ -662,6 +675,7 @@ function loadCrewmate(scene) {
       }
     }
 
+    if (campusGrp?.userData?.terrain) campusGrp.userData.terrain.updateCam(camera.position);
     renderer.render(scene, camera);
     frames++; fpsTimer += dt;
     if (fpsTimer >= 0.5 && fpsEl) { fpsEl.textContent = `${Math.round(frames / fpsTimer)} FPS`; frames = 0; fpsTimer = 0; }

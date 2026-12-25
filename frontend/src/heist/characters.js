@@ -2,18 +2,29 @@
 // Instances the real rigged GLB (6 skeletal clips: Idle, Walk, Run, Jump, Sit, Victory) across
 // Ananya (Yellow/Gold), Arjun (Cyan), Priya (Crimson), Rohan (Green) & 2 Security Guards (Charcoal/Red)!
 
+import { attachFresnelRim, enableSubsurfaceScattering, bvLoadAssetContainerAsync } from "../pbrSynth.js";
+
 const B = window.BABYLON;
 
 let _auContainerPromise = null;
 const _pendingAttach = [];
+const _pendingRecolors = [];
 let _auContainer = null;
 let _auScale = 8.35;
 let _auOffset = { x: 0, y: 0, z: 0 };
 
+/** Wait until every mounted crewmate & guard recolored suit atlas finishes generating. */
+export async function waitForCharacterRecolors() {
+  while (_pendingRecolors.length > 0) {
+    const batch = _pendingRecolors.splice(0, _pendingRecolors.length);
+    await Promise.allSettled(batch);
+  }
+}
+
 /** Call once during boot to parallel-load Yashraj's among_us_perfect.glb for all characters! */
 export function loadAmongUsGLBTemplate(scene, shadowGen = null) {
   if (_auContainerPromise) return _auContainerPromise;
-  _auContainerPromise = B.SceneLoader.LoadAssetContainerAsync("assets/models/", "among_us_perfect.glb", scene)
+  _auContainerPromise = bvLoadAssetContainerAsync(B, "assets/models/", "among_us_perfect.glb", scene)
     .then((container) => {
       _auContainer = container;
       // Measure posed bounding height once on container template to normalize every instance to 1.66m
@@ -50,13 +61,14 @@ export function loadAmongUsGLBTemplate(scene, shadowGen = null) {
   return _auContainerPromise;
 }
 
-function makeMat(scene, name, hex, rough = 0.28, metal = 0.14, emHex = null, ePow = 0) {
+function makeMat(scene, name, hex, rough = 0.48, metal = 0.06, emHex = null, ePow = 0) {
   const m = new B.PBRMaterial(name, scene);
   m.albedoColor = B.Color3.FromHexString(hex);
   m.roughness = rough;
   m.metallic = metal;
-  if (m.clearCoat) { m.clearCoat.isEnabled = true; m.clearCoat.intensity = 0.55; m.clearCoat.roughness = 0.18; }
+  if (m.clearCoat) { m.clearCoat.isEnabled = true; m.clearCoat.intensity = 0.18; m.clearCoat.roughness = 0.36; }
   if (emHex) m.emissiveColor = B.Color3.FromHexString(emHex).scale(ePow);
+  attachFresnelRim(m, emHex || hex, 3.8, 0.16);
   return m;
 }
 
@@ -186,16 +198,18 @@ export function buildHumanCharacter(scene, config, shadowGen = null) {
             if (mCopy.albedoTexture) {
               const origTex = mCopy.albedoTexture;
               const targetHex = isGuard ? "#1E293B" : coatHex;
-              getRecoloredCrewTexture(scene, origTex, targetHex, isGuard).then((newTex) => {
+              const recolorP = getRecoloredCrewTexture(scene, origTex, targetHex, isGuard).then((newTex) => {
                 if (newTex) {
                   mCopy.albedoTexture = newTex;
                   mCopy.albedoColor = new B.Color3(1, 1, 1);
                   mCopy.emissiveTexture = newTex;
-                  mCopy.emissiveColor = new B.Color3(0.20, 0.20, 0.20);
+                  mCopy.emissiveColor = new B.Color3(0.06, 0.06, 0.06);
                 }
               });
+              _pendingRecolors.push(recolorP);
             }
-            if (mCopy.clearCoat) { mCopy.clearCoat.isEnabled = true; mCopy.clearCoat.intensity = 0.55; mCopy.clearCoat.roughness = 0.14; }
+            if (mCopy.clearCoat) { mCopy.clearCoat.isEnabled = true; mCopy.clearCoat.intensity = 0.20; mCopy.clearCoat.roughness = 0.36; }
+            attachFresnelRim(mCopy, isGuard ? "#F43F5E" : coatHex, 3.8, isGuard ? 0.22 : 0.14);
             m.material = mCopy;
           }
         }

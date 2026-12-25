@@ -197,8 +197,8 @@ export function createUIController(callbacks) {
     // Map world (x, z) -> canvas (dx, dy) with North (+Z) up, South (-Z) down
     const toPx = (wx, wz) => [cx + wx * scale, cy - wz * scale];
 
-    // ROUND corporate building outline (cyberpunk-megapolis Signal Cyan!)
-    radarCtx.strokeStyle = isEscape ? "rgba(255,79,100,0.85)" : "rgba(67,246,232,0.75)";
+    // ROUND corporate building outline (BlackVault Alert Yellow!)
+    radarCtx.strokeStyle = isEscape ? "rgba(244,63,94,0.85)" : "rgba(255,212,0,0.75)";
     radarCtx.lineWidth = 1.8;
     radarCtx.beginPath();
     radarCtx.arc(cx, cy, OUTER_R * scale, 0, Math.PI * 2);
@@ -206,7 +206,7 @@ export function createUIController(callbacks) {
 
     // Faint room suite boundaries on floors 1-4 matching the 4 real enclosed rooms
     if (!isEscape) {
-      radarCtx.strokeStyle = "rgba(67,246,232,0.22)";
+      radarCtx.strokeStyle = "rgba(242,237,228,0.18)";
       radarCtx.lineWidth = 1.0;
       [
         [-17.2, -10.8, -8.2, -1.6],
@@ -220,11 +220,11 @@ export function createUIController(callbacks) {
     }
 
     // Round central elevator core
-    radarCtx.fillStyle = "#081726";
+    radarCtx.fillStyle = "#141414";
     radarCtx.beginPath();
     radarCtx.arc(cx, cy, CORE_R * scale, 0, Math.PI * 2);
     radarCtx.fill();
-    radarCtx.strokeStyle = "rgba(246,168,77,0.52)";
+    radarCtx.strokeStyle = "rgba(255,212,0,0.45)";
     radarCtx.lineWidth = 1.0;
     radarCtx.stroke();
 
@@ -242,7 +242,7 @@ export function createUIController(callbacks) {
       radarCtx.fillRect(ex - 5, ey - 4, 10, 8);
     } else {
       const [ex, ey] = toPx(floorObj.elevatorTerminal.x, floorObj.elevatorTerminal.z);
-      radarCtx.fillStyle = floorObj.elevatorTerminal.isUnlocked() ? "#38E08E" : "#43F6E8";
+      radarCtx.fillStyle = floorObj.elevatorTerminal.isUnlocked() ? "#22C55E" : "#FFD400";
       radarCtx.fillRect(ex - 4, ey - 4, 8, 8);
     }
 
@@ -292,11 +292,11 @@ export function createUIController(callbacks) {
       });
     }
 
-    // Player chevron (Signal Cyan #43F6E8)
+    // Player chevron (BlackVault Alert Yellow #FFD400)
     const [px, py] = toPx(playerPos.x, playerPos.z);
     radarCtx.translate(px, py);
     radarCtx.rotate(playerYaw);
-    radarCtx.fillStyle = "#43F6E8";
+    radarCtx.fillStyle = "#FFD400";
     radarCtx.beginPath();
     radarCtx.moveTo(0, -6);
     radarCtx.lineTo(4.5, 5);

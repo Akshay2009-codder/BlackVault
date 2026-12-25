@@ -73,30 +73,30 @@ export function createIDEController({ onSuccess, onFail, onClose, onRadio }) {
           if (editor) return;
           monacoReady = true;
           try {
-            window.monaco.editor.defineTheme("megapolis-noir", {
+            window.monaco.editor.defineTheme("blackvault-obsidian", {
               base: "vs-dark",
               inherit: true,
               rules: [
-                { token: "comment", foreground: "6B8C93", fontStyle: "italic" },
-                { token: "keyword", foreground: "43F6E8", fontStyle: "bold" },
-                { token: "string", foreground: "6EE7B7" },
-                { token: "number", foreground: "F6A84D" },
-                { token: "type", foreground: "93C5FD" },
+                { token: "comment", foreground: "6B6B6B", fontStyle: "italic" },
+                { token: "keyword", foreground: "FFD400", fontStyle: "bold" },
+                { token: "string", foreground: "86EFAC" },
+                { token: "number", foreground: "FDE047" },
+                { token: "type", foreground: "E5E5E5" },
               ],
               colors: {
-                "editor.background": "#030813",
-                "editor.foreground": "#EBFFFF",
-                "editorCursor.foreground": "#43F6E8",
-                "editor.lineHighlightBackground": "#081726",
-                "editorLineNumber.foreground": "#4F6B74",
-                "editor.selectionBackground": "#43F6E830",
+                "editor.background": "#080808",
+                "editor.foreground": "#F2EDE4",
+                "editorCursor.foreground": "#FFD400",
+                "editor.lineHighlightBackground": "#141414",
+                "editorLineNumber.foreground": "#6B6B6B",
+                "editor.selectionBackground": "#FFD40030",
               },
             });
           } catch {}
           editor = window.monaco.editor.create(editorHost, {
             value: activeChallenge ? (savedDrafts[activeChallenge.id] ?? activeChallenge.starterCode) : "",
             language: "python",
-            theme: "megapolis-noir",
+            theme: "blackvault-obsidian",
             automaticLayout: true,
             fontFamily: "'JetBrains Mono', monospace",
             fontSize: 13.5,
