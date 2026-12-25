@@ -47,9 +47,10 @@ export function clearSaveData() {
 export function createInitialState() {
   return {
     mode: "menu", // menu | cutscene | playing | ide | elevator | escape | failed | victory | paused
-    currentFloor: 1,
-    highestUnlockedFloor: 1,
+    currentFloor: 4, // Start at TOP Floor (04) -> 03 -> 02 -> 01 -> Ground Escape
+    highestUnlockedFloor: 4,
     collectedIds: new Set(),
+    playerCollectedIds: new Set(), // Player must personally collect >= 1 node per floor!
     completedChallenges: new Set(),
     authStats: [], // { challengeId, passed, attemptsUsed, timeRemaining, stars }
     securityStatus: "NORMAL", // NORMAL | SUSPICIOUS | ALERT
@@ -77,6 +78,7 @@ export function persistProgress(state) {
       currentFloor: state.currentFloor,
       highestUnlockedFloor: state.highestUnlockedFloor,
       collectedIds: [...state.collectedIds],
+      playerCollectedIds: [...(state.playerCollectedIds || [])],
       completedChallenges: [...state.completedChallenges],
       authStats: state.authStats,
       elapsedMissionSec: state.elapsedMissionSec,
@@ -91,9 +93,10 @@ export function persistProgress(state) {
 
 export function hydrateFromSave(state, save) {
   if (!save) return false;
-  state.currentFloor = Math.max(0, Math.min(4, Number(save.currentFloor) || 1));
-  state.highestUnlockedFloor = Math.max(1, Math.min(4, Number(save.highestUnlockedFloor) || 1));
+  state.currentFloor = Math.max(0, Math.min(4, Number(save.currentFloor) || 4));
+  state.highestUnlockedFloor = Math.max(1, Math.min(4, Number(save.highestUnlockedFloor) || 4));
   state.collectedIds = new Set(Array.isArray(save.collectedIds) ? save.collectedIds : []);
+  state.playerCollectedIds = new Set(Array.isArray(save.playerCollectedIds) ? save.playerCollectedIds : []);
   state.completedChallenges = new Set(Array.isArray(save.completedChallenges) ? save.completedChallenges : []);
   state.authStats = Array.isArray(save.authStats) ? save.authStats : [];
   state.elapsedMissionSec = Number(save.elapsedMissionSec) || 0;

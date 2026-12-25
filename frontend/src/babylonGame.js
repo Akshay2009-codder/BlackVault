@@ -3,7 +3,8 @@
 // rich architectural office props, static world-matrix freezing for smooth FPS,
 // and a clear, structured Monaco Python problem-solving interface.
 
-import { initAmbient, setRoomAmbient, playFootstepSFX } from "./ambient.js";
+import { initAmbient, setRoomAmbient, playFootstepSFX, playDoorSlideSFX, playUISFX } from "./ambient.js";
+import { createHallBreachSequence } from "./babylonHallSequence.js";
 import { initGuardVoice, onPuzzlePassed, onPuzzleFailed } from "./guardVoice.js";
 import { triggerFinale } from "./finale.js";
 import { updateTimerRing, maybeShowAchievement } from "./hud.js";
@@ -120,8 +121,11 @@ const state = {
   prevYaw: 0,
   shakeTimer: 0,
   fovKick: 0,
+  breachPhase: "jali_locked",
+  backendOnline: false,
 };
 const activeShockwaves = [];
+let hallBreach = null;
 
 const moveKeys = { f: false, b: false, l: false, r: false, shift: false };
 const doors = {};
@@ -335,19 +339,34 @@ function makeFloorTexture(scene) {
 }
 
 function makeWoodTexture(scene) {
-  const tex = new B.DynamicTexture("woodTex", { width: 512, height: 256 }, scene, true);
+  const tex = new B.DynamicTexture("woodTex", { width: 1024, height: 512 }, scene, true);
   const ctx = tex.getContext();
   ctx.fillStyle = "#5B3924";
-  ctx.fillRect(0, 0, 512, 256);
-  for (let y = 0; y < 256; y += 3) {
-    const s = Math.sin(y * 0.12) * 10 + (Math.random() - 0.5) * 6;
+  ctx.fillRect(0, 0, 1024, 512);
+  for (let y = 0; y < 512; y += 4) {
+    const s = Math.sin(y * 0.08) * 11 + (Math.random() - 0.5) * 6;
     ctx.fillStyle = `rgb(${(92 + s) | 0},${(58 + s * 0.65) | 0},${(36 + s * 0.45) | 0})`;
-    ctx.fillRect(0, y, 512, 3);
+    ctx.fillRect(0, y, 1024, 4);
   }
-  ctx.fillStyle = "rgba(22, 12, 6, 0.48)";
+  ctx.fillStyle = "rgba(22, 12, 6, 0.52)";
+  for (let x = 0; x < 1024; x += 64) ctx.fillRect(x, 0, 5, 512);
+  tex.uScale = 6;
+  tex.vScale = 1;
+  tex.anisotropicFilteringLevel = 8;
+  tex.update();
+  return tex;
+}
+
+function makeWoodBumpTexture(scene) {
+  const tex = new B.DynamicTexture("woodBump", { width: 512, height: 256 }, scene, true);
+  const ctx = tex.getContext();
+  ctx.fillStyle = "#B0B0B0";
+  ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = "#3A3A3A";
   for (let x = 0; x < 512; x += 32) ctx.fillRect(x, 0, 3, 256);
   tex.uScale = 6;
   tex.vScale = 1;
+  tex.anisotropicFilteringLevel = 8;
   tex.update();
   return tex;
 }
@@ -616,8 +635,10 @@ function createMaterials(scene) {
 
   const walnut = new B.PBRMaterial("walnut", scene);
   walnut.albedoTexture = makeWoodTexture(scene);
-  walnut.roughness = 0.56;
-  walnut.metallic = 0.05;
+  walnut.bumpTexture = makeWoodBumpTexture(scene);
+  walnut.bumpTexture.level = 0.42;
+  walnut.roughness = 0.50;
+  walnut.metallic = 0.06;
 
   const rug = new B.PBRMaterial("rugMat", scene);
   rug.albedoTexture = makeRugTexture(scene);
@@ -1257,6 +1278,31 @@ function buildTower(scene, mats, shadowGen, auroraMat) {
         { x: 0, y: 4.1, z: 3.5, rx: -0.10, top: 2.4, bot: 6.2, h: 8.1 },
         { x: 0, y: 4.1, z: 14.5, rx: 0.08, top: 2.0, bot: 5.6, h: 8.1 },
       ]);
+      // Sequential Physical Breach Sequence: Roof Jali Removal -> Rope (Rassi) Install -> Climb!
+      hallBreach = createHallBreachSequence(scene, floorRoot, mats, shadowGen, {
+        onNotice: (txt) => {
+          const sub = document.getElementById("guard-subtitle");
+          if (sub) {
+            sub.textContent = txt; sub.classList.add("visible");
+            clearTimeout(sub._bvTimer);
+            sub._bvTimer = setTimeout(() => sub.classList.remove("visible"), 4400);
+          }
+        },
+        onPhaseChange: (ph) => {
+          state.breachPhase = ph;
+          updateBreachStrip();
+        },
+        onKeyCollected: () => {
+          state.xp += 200;
+          spawnUnlockSparks(scene, new B.Vector3(1.35, 5.05, 11.4), "#FFD400");
+          spawnShockwave(scene, new B.Vector3(0, 0, 11.4), "#FFD400", 5.2, 0.65);
+          showXpPop("+200 XP · BREACH KEY", "#FFD400");
+          updateHud();
+        },
+      });
+      // Solid colliders for the 2 steel gantry legs anchoring the overhead Roof Jali bay
+      addCollider(-3.58, -3.12, 12.42, 12.86);
+      addCollider( 3.12,  3.58, 12.42, 12.86);
     } else if (f === 2) {
       // 2F: Open central Modeling Gallery — zero obstacles blocking path to Lift!
       buildCeilingBaffles(scene, mats, -3.5, 20.0, 8.02, 2.8);
@@ -1940,6 +1986,21 @@ async function openTerminal(doorKey) {
   const ide = document.getElementById("pycharm-ide");
   if (ide) { ide.classList.remove("hidden"); ide.classList.add("waking-up"); }
 
+  // Non-blocking FastAPI live backend status probe (never blocks IDE if offline!)
+  const beTag = document.getElementById("ide-backend-status");
+  if (beTag) beTag.textContent = "Checking FastAPI...";
+  const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+  if (ac) setTimeout(() => ac.abort(), 1400);
+  fetch("http://localhost:8000/api/health", ac ? { signal: ac.signal } : {})
+    .then((r) => {
+      state.backendOnline = r.ok;
+      if (beTag) beTag.textContent = r.ok ? "FastAPI · Online" : "Local Sandbox";
+    })
+    .catch(() => {
+      state.backendOnline = false;
+      if (beTag) beTag.textContent = "Local Sandbox";
+    });
+
   await initMonaco();
   const task = TASKS[doorKey] || TASKS.classification;
 
@@ -2038,6 +2099,7 @@ function submitCode(scene) {
 
     if (d && !d.isOpen) {
       d.isOpen = true;
+      playDoorSlideSFX();
       d.seamMat.emissiveColor = B.Color3.FromHexString("#22C55E").scale(1.6);
       d.seamMat.albedoColor = B.Color3.FromHexString("#22C55E");
       if (scene) {
@@ -2103,7 +2165,27 @@ function showCompleteModal() {
   document.getElementById("level-complete").classList.add("animate-in");
 }
 
+function updateBreachStrip() {
+  const strip = document.getElementById("hud-breach-strip");
+  if (!strip) return;
+  strip.classList.toggle("hidden", state.currentFloor !== 1);
+  const ph = state.breachPhase;
+  const sJ = document.getElementById("hb-jali");
+  const sR = document.getElementById("hb-rope");
+  const sC = document.getElementById("hb-climb");
+  if (sJ) {
+    sJ.className = `hb-step ${ph === "jali_locked" || ph === "removing_jali" ? "active" : "done"}`;
+  }
+  if (sR) {
+    sR.className = `hb-step ${ph === "jali_removed" || ph === "installing_rope" ? "active" : (ph === "rope_ready" || ph === "climbing_up" || ph === "on_loft" || ph === "climbing_down") ? "done" : ""}`;
+  }
+  if (sC) {
+    sC.className = `hb-step ${hallBreach?.isKeyCollected?.() ? "done" : (ph === "rope_ready" || ph === "climbing_up" || ph === "on_loft") ? "active" : ""}`;
+  }
+}
+
 function updateHud() {
+  updateBreachStrip();
   const curRoom = ROOMS[state.currentFloor - 1] || ROOMS[0];
   const total = Object.values(state.stars).reduce((a, b) => a + b, 0);
   const rem = ROOMS.length - state.cleared.length;
@@ -2168,12 +2250,38 @@ function updateHud() {
   keyLight.orthoBottom = -18;
   keyLight.shadowMinZ = 2;
   keyLight.shadowMaxZ = 72;
-  const shadowGen = new B.ShadowGenerator(1024, keyLight);
-  shadowGen.usePercentageCloserFiltering = false;
-  shadowGen.bias = 0.0014;
-  shadowGen.darkness = 0.28;
+  const shadowGen = new B.ShadowGenerator(2048, keyLight);
+  try {
+    shadowGen.usePercentageCloserFiltering = true;
+    shadowGen.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
+    shadowGen.bias = 0.0009;
+    shadowGen.normalBias = 0.025;
+  } catch {
+    shadowGen.usePercentageCloserFiltering = false;
+    shadowGen.bias = 0.0014;
+  }
+  shadowGen.darkness = 0.30;
   const sm = shadowGen.getShadowMap();
   if (sm) sm.refreshRate = B.RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYTWOFRAMES;
+
+  // Babylon.js Post-Processing Pipeline (Crisp FXAA + subtle Sharpen + selective Bloom!)
+  let renderPipeline = null;
+  try {
+    if (B.DefaultRenderingPipeline) {
+      renderPipeline = new B.DefaultRenderingPipeline("bvHqPipeline", false, scene, [camera]);
+      renderPipeline.fxaaEnabled = true;
+      renderPipeline.sharpenEnabled = true;
+      renderPipeline.sharpen.edgeAmount = 0.16;
+      renderPipeline.bloomEnabled = true;
+      renderPipeline.bloomThreshold = 0.90;
+      renderPipeline.bloomWeight = 0.14;
+      renderPipeline.bloomKernel = 32;
+      renderPipeline.bloomScale = 0.5;
+      renderPipeline.imageProcessingEnabled = false;
+    }
+  } catch {
+    renderPipeline = null;
+  }
 
   // Quarter-res selective GlowLayer gives luminous AAA bloom on signage, holograms & LEDs at <0.5ms!
   const glowLayer = new B.GlowLayer("bvGlow", scene, { mainTextureRatio: 0.25, blurKernelSize: 28 });
@@ -2374,7 +2482,7 @@ function updateHud() {
   updateHud();
   // Freeze all static materials for maximum FPS!
   scene.materials.forEach((m) => {
-    const keepDynamic = m === auroraMat || m === lRingMat || m === exterior.skyMat || m.name.startsWith("seam_") || m.name.startsWith("chevMat_") || m.name === "extBeaconDay";
+    const keepDynamic = m === auroraMat || m === lRingMat || m === exterior.skyMat || m.name.startsWith("seam_") || m.name.startsWith("chevMat_") || m.name.startsWith("anim") || m.name === "extBeaconDay";
     if (!keepDynamic && typeof m.freeze === "function") m.freeze();
   });
   scene.blockMaterialDirtyMechanism = true;
@@ -2621,21 +2729,31 @@ function updateHud() {
   document.getElementById("restart-level-btn").addEventListener("click", () => window.location.reload());
   document.getElementById("next-sector-btn").addEventListener("click", () => window.location.reload());
 
-  // 1-click Render Scale toggle inside Pause Menu (Native / Turbo 1.35x / Ultra 0.85x)
+  // 1-click Render Scale toggle inside Pause Menu (High FXAA / Max FPS / Ultra Crisp)
   const scaleBtn = document.getElementById("render-scale-btn");
   if (scaleBtn) {
     const modes = [
-      { label: "Turbo (1.0x)", val: 1.0 },
-      { label: "Max FPS (1.35x)", val: 1.35 },
-      { label: "Ultra Crisp (0.85x)", val: 0.85 },
+      { label: "High · FXAA (1.0x)", val: 1.0, fxaa: true, bloom: true },
+      { label: "Max FPS (1.35x)", val: 1.35, fxaa: false, bloom: false },
+      { label: "Ultra Crisp (0.85x)", val: 0.85, fxaa: true, bloom: true },
     ];
     let modeIdx = 0;
     scaleBtn.addEventListener("click", () => {
+      playUISFX("click");
       modeIdx = (modeIdx + 1) % modes.length;
-      engine.setHardwareScalingLevel(modes[modeIdx].val);
-      scaleBtn.textContent = modes[modeIdx].label;
+      const m = modes[modeIdx];
+      engine.setHardwareScalingLevel(m.val);
+      if (renderPipeline) {
+        renderPipeline.fxaaEnabled = m.fxaa;
+        renderPipeline.bloomEnabled = m.bloom;
+        renderPipeline.sharpenEnabled = m.fxaa;
+      }
+      scaleBtn.textContent = m.label;
     });
   }
+  document.addEventListener("click", (e) => {
+    if (e.target && e.target.closest && e.target.closest("button, .lift-floor-btn")) playUISFX("click");
+  });
 
   function togglePause(force) {
     state.isPaused = typeof force === "boolean" ? force : !state.isPaused;
@@ -2710,6 +2828,10 @@ function updateHud() {
       state.jumpBufferTimer = 0.12;
     }
     if (e.code === "KeyE") {
+      // Strictly sequential 1F Hall Breach (Jali -> Rope -> Climb/Descend)
+      if (state.currentFloor === 1 && hallBreach && hallBreach.trigger(state.pos)) {
+        return;
+      }
       const curRoom = ROOMS[state.currentFloor - 1];
       const d = curRoom ? doors[curRoom.key] : null;
       if (d && B.Vector3.Distance(state.pos, d.terminalPos) < 4.2) { openTerminal(d.key); return; }
@@ -2856,6 +2978,7 @@ function updateHud() {
     if (!state.introActive) {
       updateRoomAnimations(customRoomAnims, state.currentFloor, t, dt);
     }
+    const breachRes = (!state.introActive && hallBreach) ? hallBreach.update(dt, t, state.currentFloor, state) : { active: false };
     // Expand & dispose active floor shockwave energy rings cleanly!
     for (let i = activeShockwaves.length - 1; i >= 0; i--) {
       const sw = activeShockwaves[i];
@@ -2932,6 +3055,20 @@ function updateHud() {
           introAltEl.textContent = `ALT ${String(altM).padStart(2, "0")}m`;
         }
       }
+    } else if (breachRes.active && playerRoot) {
+      // Smooth sequential cutscene camera & character lock during Jali removal / Rope install / Climb
+      if (breachRes.playerPos) {
+        state.pos.copyFrom(breachRes.playerPos);
+        playerRoot.position.copyFrom(state.pos);
+      }
+      if (typeof breachRes.playerYaw === "number") {
+        playerRoot.rotation.y = breachRes.playerYaw;
+      }
+      playerRoot.setEnabled(true);
+      updateSukunaAnimations(dt, breachRes.animKey || "interact", 0);
+      if (breachRes.camPos) B.Vector3.LerpToRef(camera.position, breachRes.camPos, 1 - Math.exp(-6.5 * dt), camera.position);
+      if (breachRes.camTarget) camera.setTarget(breachRes.camTarget);
+      camera.rotation.z = 0;
     } else if (!state.isPaused && !state.isTerminalOpen && !state.isLiftOpen && !state.isLiftTraveling && playerRoot) {
       const curFloorY = FLOOR_Y(state.currentFloor);
       if (state.caffeineBoostTimer > 0) state.caffeineBoostTimer = Math.max(0, state.caffeineBoostTimer - dt);
@@ -3089,10 +3226,32 @@ function updateHud() {
         const bob = !state.isSeated && curSpeed > 0.6 && state.grounded ? Math.sin(t * (curSpeed > 7.8 ? 11.5 : 7.5)) * (curSpeed > 7.8 ? 0.055 : 0.028) : Math.sin(t * 1.4) * 0.012;
         const curLiftDoor = doors[ROOMS[state.currentFloor - 1]?.key];
         const maxCamZ = (curLiftDoor && !curLiftDoor.isOpen) ? LIFT_Z - 0.85 : TOWER_Z1 - 1.15;
+        let camX = Math.max(-12.6, Math.min(12.6, state.pos.x - Math.sin(state.yaw) * dist));
+        let camZ = Math.max(TOWER_Z0 + 1.45, Math.min(maxCamZ, state.pos.z - Math.cos(state.yaw) * dist));
+        // Smart wall-collision camera pull-in so 3P camera never clips through glass partitions!
+        const floorCols = collidersByFloor[state.currentFloor] || [];
+        for (let step = 1; step <= 6; step++) {
+          const frac = step / 6;
+          const sx = state.pos.x + (camX - state.pos.x) * frac;
+          const sz = state.pos.z + (camZ - state.pos.z) * frac;
+          let blocked = false;
+          for (let ci = 0; ci < floorCols.length; ci++) {
+            const c = floorCols[ci];
+            if (sx > c.minX - 0.18 && sx < c.maxX + 0.18 && sz > c.minZ - 0.18 && sz < c.maxZ + 0.18) {
+              blocked = true; break;
+            }
+          }
+          if (blocked) {
+            const pull = Math.max(0.28, (step - 0.6) / 6);
+            camX = state.pos.x + (camX - state.pos.x) * pull;
+            camZ = state.pos.z + (camZ - state.pos.z) * pull;
+            break;
+          }
+        }
         desiredCam.set(
-          Math.max(-12.6, Math.min(12.6, state.pos.x - Math.sin(state.yaw) * dist)),
+          camX,
           state.pos.y + (state.isSeated ? 1.85 : 2.25) + bob + state.landingDip + shakeY + Math.sin(state.pitch) * 1.9,
-          Math.max(TOWER_Z0 + 1.45, Math.min(maxCamZ, state.pos.z - Math.cos(state.yaw) * dist))
+          camZ
         );
         B.Vector3.LerpToRef(camera.position, desiredCam, 1 - Math.exp(-10 * dt), camera.position);
         camTarget.set(state.pos.x, state.pos.y + (state.isSeated ? 1.15 : 1.58) + state.landingDip * 0.45 + shakeY * 0.5, state.pos.z);
@@ -3135,9 +3294,11 @@ function updateHud() {
 
       const nearTerm = B.Vector3.Distance(state.pos, d.terminalPos) < 4.2;
       const nearLift = Math.abs(state.pos.x) < 3.8 && state.pos.z > LIFT_Z - 3.6;
-      const officeItem = !state.isSeated && !nearTerm && !nearLift ? getNearestOfficeInteractable() : null;
-      const promptKey = state.isSeated ? "stand" : nearTerm ? `term:${curRoom.key}` : nearLift ? `lift:${d.isOpen ? 1 : 0}` : officeItem ? officeItem.id : "";
+      const breachPrompt = (state.currentFloor === 1 && hallBreach) ? hallBreach.getPrompt(state.pos) : null;
+      const officeItem = !state.isSeated && !breachPrompt && !nearTerm && !nearLift ? getNearestOfficeInteractable() : null;
+      const promptKey = state.isSeated ? "stand" : breachPrompt ? `breach:${state.breachPhase}` : nearTerm ? `term:${curRoom.key}` : nearLift ? `lift:${d.isOpen ? 1 : 0}` : officeItem ? officeItem.id : "";
       const promptLabel = state.isSeated ? "Stand up"
+        : breachPrompt ? breachPrompt
         : nearTerm ? `Access ${curRoom.code} terminal${d.isOpen ? " (Solved)" : ""}`
         : nearLift ? (d.isOpen ? "Use Executive Lift (1F–5F)" : (state.currentFloor === 1 ? "Lift Locked — Clear 1F Terminal First" : "Open Lift (Lower Floors Available)"))
         : officeItem ? officeItem.label : "";

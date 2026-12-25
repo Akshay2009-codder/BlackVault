@@ -115,62 +115,80 @@ function makeAccentMat(scene, name, hex, power = 1.2) {
 
 /** Unique high-craft architectural floor material per floor biome (1F..5F)! */
 export function makeFloorBiomeMaterial(scene, floorNum) {
-  const tex = new B.DynamicTexture(`biomeFl_${floorNum}`, { width: 512, height: 512 }, scene, true);
+  const tex = new B.DynamicTexture(`biomeFl_${floorNum}`, { width: 1024, height: 1024 }, scene, true);
+  const bump = new B.DynamicTexture(`biomeFlBump_${floorNum}`, { width: 512, height: 512 }, scene, true);
   const ctx = tex.getContext();
+  const bctx = bump.getContext();
+  bctx.fillStyle = "#B8B8B8";
+  bctx.fillRect(0, 0, 512, 512);
   if (floorNum === 1) {
-    // 1F: Bright sunlit warm limestone terrazzo with fine brushed-brass grid inlays
-    ctx.fillStyle = "#C9C4BA"; ctx.fillRect(0, 0, 512, 512);
+    // 1F: Bright sunlit warm limestone terrazzo with fine brushed-brass grid inlays + tactile grout bump
+    ctx.fillStyle = "#C9C4BA"; ctx.fillRect(0, 0, 1024, 1024);
     for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) {
       ctx.fillStyle = (r + c) % 2 === 0 ? "#D2CDC3" : "#C4BFB5";
-      ctx.fillRect(c * 256 + 4, r * 256 + 4, 248, 248);
+      ctx.fillRect(c * 512 + 8, r * 512 + 8, 496, 496);
     }
-    ctx.strokeStyle = "rgba(180, 140, 62, 0.58)"; ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, 508, 508);
-    ctx.beginPath(); ctx.moveTo(256, 0); ctx.lineTo(256, 512); ctx.moveTo(0, 256); ctx.lineTo(512, 256); ctx.stroke();
+    ctx.strokeStyle = "rgba(180, 140, 62, 0.62)"; ctx.lineWidth = 8;
+    ctx.strokeRect(4, 4, 1016, 1016);
+    ctx.beginPath(); ctx.moveTo(512, 0); ctx.lineTo(512, 1024); ctx.moveTo(0, 512); ctx.lineTo(1024, 512); ctx.stroke();
+    bctx.strokeStyle = "#303030"; bctx.lineWidth = 6;
+    bctx.strokeRect(3, 3, 506, 506);
+    bctx.beginPath(); bctx.moveTo(256, 0); bctx.lineTo(256, 512); bctx.moveTo(0, 256); bctx.lineTo(512, 256); bctx.stroke();
   } else if (floorNum === 2) {
-    // 2F: Dark industrial steel deck plates with subtle copper/amber seam lines
-    ctx.fillStyle = "#1D1A18"; ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = "#3A2C22"; ctx.lineWidth = 4;
-    for (let y = 0; y <= 512; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke(); }
-    for (let x = 0; x <= 512; x += 128) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke(); }
-    ctx.fillStyle = "rgba(245,158,11,0.16)";
-    for (let y = 0; y < 512; y += 128) ctx.fillRect(0, y + 62, 512, 3);
+    // 2F: Dark industrial steel deck plates with subtle copper/amber seam lines + riveted seam relief
+    ctx.fillStyle = "#1D1A18"; ctx.fillRect(0, 0, 1024, 1024);
+    ctx.strokeStyle = "#3A2C22"; ctx.lineWidth = 8;
+    for (let y = 0; y <= 1024; y += 128) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1024, y); ctx.stroke(); }
+    for (let x = 0; x <= 1024; x += 256) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 1024); ctx.stroke(); }
+    ctx.fillStyle = "rgba(245,158,11,0.18)";
+    for (let y = 0; y < 1024; y += 256) ctx.fillRect(0, y + 124, 1024, 6);
+    bctx.strokeStyle = "#222222"; bctx.lineWidth = 6;
+    for (let y = 0; y <= 512; y += 64) { bctx.beginPath(); bctx.moveTo(0, y); bctx.lineTo(512, y); bctx.stroke(); }
+    for (let x = 0; x <= 512; x += 128) { bctx.beginPath(); bctx.moveTo(x, 0); bctx.lineTo(x, 512); bctx.stroke(); }
   } else if (floorNum === 3) {
     // 3F: Crisp cool arctic laboratory composite panels with cyan alignment crosshairs
-    ctx.fillStyle = "#26323F"; ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = "rgba(186,230,253,0.18)"; ctx.lineWidth = 2;
-    for (let i = 0; i <= 512; i += 128) {
-      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+    ctx.fillStyle = "#26323F"; ctx.fillRect(0, 0, 1024, 1024);
+    ctx.strokeStyle = "rgba(186,230,253,0.20)"; ctx.lineWidth = 4;
+    for (let i = 0; i <= 1024; i += 256) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 1024); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(1024, i); ctx.stroke();
     }
-    ctx.fillStyle = "rgba(56,189,248,0.48)";
-    for (let y = 128; y < 512; y += 128) for (let x = 128; x < 512; x += 128) ctx.fillRect(x - 6, y - 1, 12, 2), ctx.fillRect(x - 1, y - 6, 2, 12);
+    ctx.fillStyle = "rgba(56,189,248,0.52)";
+    for (let y = 256; y < 1024; y += 256) for (let x = 256; x < 1024; x += 256) ctx.fillRect(x - 12, y - 2, 24, 4), ctx.fillRect(x - 2, y - 12, 4, 24);
+    bctx.strokeStyle = "#484848"; bctx.lineWidth = 3;
+    for (let i = 0; i <= 512; i += 128) { bctx.beginPath(); bctx.moveTo(i, 0); bctx.lineTo(i, 512); bctx.moveTo(0, i); bctx.lineTo(512, i); bctx.stroke(); }
   } else if (floorNum === 4) {
     // 4F: Tactical matte obsidian cyber-bunker tiles with subtle crimson border lines
-    ctx.fillStyle = "#161216"; ctx.fillRect(0, 0, 512, 512);
+    ctx.fillStyle = "#161216"; ctx.fillRect(0, 0, 1024, 1024);
     for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
       ctx.fillStyle = (r + c) % 2 === 0 ? "#1C161B" : "#130F13";
-      ctx.fillRect(c * 128 + 3, r * 128 + 3, 122, 122);
+      ctx.fillRect(c * 256 + 6, r * 256 + 6, 244, 244);
     }
-    ctx.strokeStyle = "rgba(244,63,94,0.34)"; ctx.lineWidth = 2;
-    ctx.strokeRect(4, 4, 504, 504);
+    ctx.strokeStyle = "rgba(244,63,94,0.36)"; ctx.lineWidth = 4;
+    ctx.strokeRect(8, 8, 1008, 1008);
+    bctx.strokeStyle = "#2A2A2A"; bctx.lineWidth = 5;
+    for (let i = 0; i <= 512; i += 128) { bctx.beginPath(); bctx.moveTo(i, 0); bctx.lineTo(i, 512); bctx.moveTo(0, i); bctx.lineTo(512, i); bctx.stroke(); }
   } else {
     // 5F: Polished midnight obsidian cathedral marble with diagonal brushed brass veins
-    ctx.fillStyle = "#12101E"; ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = "rgba(212,168,79,0.32)"; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.moveTo(0, 512); ctx.lineTo(512, 0); ctx.moveTo(-128, 384); ctx.lineTo(384, -128); ctx.moveTo(128, 640); ctx.lineTo(640, 128); ctx.stroke();
-    ctx.strokeStyle = "rgba(168,85,247,0.28)"; ctx.lineWidth = 2;
-    ctx.strokeRect(6, 6, 500, 500);
+    ctx.fillStyle = "#12101E"; ctx.fillRect(0, 0, 1024, 1024);
+    ctx.strokeStyle = "rgba(212,168,79,0.36)"; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.moveTo(0, 1024); ctx.lineTo(1024, 0); ctx.moveTo(-256, 768); ctx.lineTo(768, -256); ctx.moveTo(256, 1280); ctx.lineTo(1280, 256); ctx.stroke();
+    ctx.strokeStyle = "rgba(168,85,247,0.30)"; ctx.lineWidth = 4;
+    ctx.strokeRect(12, 12, 1000, 1000);
+    bctx.strokeStyle = "#626262"; bctx.lineWidth = 3;
+    bctx.strokeRect(6, 6, 500, 500);
   }
-  tex.uScale = 5; tex.vScale = 7;
-  tex.update();
+  tex.uScale = 5; tex.vScale = 7; tex.anisotropicFilteringLevel = 8; tex.update();
+  bump.uScale = 5; bump.vScale = 7; bump.anisotropicFilteringLevel = 8; bump.update();
   const mat = new B.PBRMaterial("flBiomeMat_" + floorNum, scene);
   mat.albedoTexture = tex;
-  mat.roughness = floorNum === 5 ? 0.16 : floorNum === 1 ? 0.28 : floorNum === 3 ? 0.30 : 0.42;
+  mat.bumpTexture = bump;
+  mat.bumpTexture.level = floorNum === 2 ? 0.55 : 0.36;
+  mat.roughness = floorNum === 5 ? 0.16 : floorNum === 1 ? 0.26 : floorNum === 3 ? 0.28 : 0.40;
   mat.metallic = floorNum === 2 ? 0.56 : floorNum === 5 ? 0.34 : 0.24;
   if (floorNum === 5 || floorNum === 1) {
     mat.clearCoat.isEnabled = true;
-    mat.clearCoat.intensity = floorNum === 5 ? 0.65 : 0.38;
+    mat.clearCoat.intensity = floorNum === 5 ? 0.68 : 0.42;
     mat.clearCoat.roughness = 0.14;
   }
   return mat;

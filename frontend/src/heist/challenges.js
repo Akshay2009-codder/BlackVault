@@ -23,17 +23,17 @@ Implement \`clean_records(rows)\`:
 • Replace missing (\`None\`) or negative \`"salary"\` values with the **average of valid (> 0) salaries**, rounded to 2 decimal places.
 • Return the cleaned list of dicts preserving order.`,
     datasetPreview: `id,name,salary
-101,"  Aria Chen  ",92000
-102,"Marcus Cole",None
-103,"  Devon Brooks",-4500
-104,"Elena Vance ",108000`,
+101,"  Ananya Sharma  ",92000
+102,"Arjun Mehta",None
+103,"  Rohan Verma",-4500
+104,"Priya Nair ",108000`,
     expectedOutput: `[
-  {'name': 'Aria Chen', 'salary': 92000},
-  {'name': 'Marcus Cole', 'salary': 100000.0},
-  {'name': 'Devon Brooks', 'salary': 100000.0},
-  {'name': 'Elena Vance', 'salary': 108000}
+  {'name': 'Ananya Sharma', 'salary': 92000},
+  {'name': 'Arjun Mehta', 'salary': 100000.0},
+  {'name': 'Rohan Verma', 'salary': 100000.0},
+  {'name': 'Priya Nair', 'salary': 108000}
 ]`,
-    hint: `MARCUS: Filter valid salaries first: valid = [r["salary"] for r in rows if r["salary"] is not None and r["salary"] > 0]. Then compute avg = round(sum(valid) / len(valid), 2).`,
+    hint: `ARJUN: Filter valid salaries first: valid = [r["salary"] for r in rows if r["salary"] is not None and r["salary"] > 0]. Then compute avg = round(sum(valid) / len(valid), 2).`,
     starterCode: `def clean_records(rows):
     # Step 1: Collect valid salaries (> 0 and not None)
     valid = [r["salary"] for r in rows if r["salary"] is not None and r["salary"] > 0]
@@ -49,10 +49,10 @@ Implement \`clean_records(rows)\`:
 
 
 sample = [
-    {"name": "  Aria Chen  ", "salary": 92000},
-    {"name": "Marcus Cole", "salary": None},
-    {"name": "  Devon Brooks", "salary": -4500},
-    {"name": "Elena Vance ", "salary": 108000},
+    {"name": "  Ananya Sharma  ", "salary": 92000},
+    {"name": "Arjun Mehta", "salary": None},
+    {"name": "  Rohan Verma", "salary": -4500},
+    {"name": "Priya Nair ", "salary": 108000},
 ]
 print(clean_records(sample))
 `,
@@ -60,16 +60,16 @@ print(clean_records(sample))
       {
         name: "Public Ledger (whitespace + None + negative)",
         args: [[
-          { name: "  Aria Chen  ", salary: 92000 },
-          { name: "Marcus Cole", salary: null },
-          { name: "  Devon Brooks", salary: -4500 },
-          { name: "Elena Vance ", salary: 108000 },
+          { name: "  Ananya Sharma  ", salary: 92000 },
+          { name: "Arjun Mehta", salary: null },
+          { name: "  Rohan Verma", salary: -4500 },
+          { name: "Priya Nair ", salary: 108000 },
         ]],
         expected: [
-          { name: "Aria Chen", salary: 92000 },
-          { name: "Marcus Cole", salary: 100000 },
-          { name: "Devon Brooks", salary: 100000 },
-          { name: "Elena Vance", salary: 108000 },
+          { name: "Ananya Sharma", salary: 92000 },
+          { name: "Arjun Mehta", salary: 100000 },
+          { name: "Rohan Verma", salary: 100000 },
+          { name: "Priya Nair", salary: 108000 },
         ],
       },
       {
@@ -112,7 +112,7 @@ OPT-02,20
 OPT-03,30
 OPT-04,50`,
     expectedOutput: `{'scaled': [0.0, 0.25, 0.5, 1.0], 'mean': 27.5, 'max': 50}`,
-    hint: `MARCUS: lo = np.min(values), hi = np.max(values), span = hi - lo. Handle span == 0 cleanly. Round each scaled float with round((v - lo) / span, 3).`,
+    hint: `ARJUN: lo = np.min(values), hi = np.max(values), span = hi - lo. Handle span == 0 cleanly. Round each scaled float with round((v - lo) / span, 3).`,
     starterCode: `import numpy as np
 
 def normalize_and_stats(values):
@@ -181,7 +181,7 @@ m_cole,ENG,0.41
 e_vance,SEC,0.91
 d_brooks,LOG,0.65`,
     expectedOutput: `{'count': 2, 'avg_risk': 0.87, 'users': ['a_chen', 'e_vance']}`,
-    hint: `MARCUS: Filter using masked = df[df["risk"] >= min_risk]. Check len(masked) == 0 before calling masked["risk"].mean(), and use .tolist() for users.`,
+    hint: `ARJUN: Filter using masked = df[df["risk"] >= min_risk]. Check len(masked) == 0 before calling masked["risk"].mean(), and use .tolist() for users.`,
     starterCode: `import pandas as pd
 
 def filter_high_risk(df, min_risk):
@@ -257,7 +257,7 @@ usb_mount,0.0
 exfil_burst,2.0
 normal_ping,-1.1`,
     expectedOutput: `{'probs': [0.1, 0.5, 0.881, 0.25], 'preds': [0, 1, 1, 0]}`,
-    hint: `MARCUS: Use math.exp(-z) inside 1.0 / (1.0 + math.exp(-z)). Round each probability to 3 decimals before comparing or compare raw p >= threshold.`,
+    hint: `ARJUN: Use math.exp(-z) inside 1.0 / (1.0 + math.exp(-z)). Round each probability to 3 decimals before comparing or compare raw p >= threshold.`,
     starterCode: `import math
 
 def classify_threat(logits, threshold=0.5):
@@ -312,7 +312,7 @@ Implement \`evaluate_model(y_true, y_pred)\`:
 3,0,1
 4,1,1`,
     expectedOutput: `{'tp': 2, 'tn': 1, 'fp': 1, 'fn': 1, 'accuracy': 0.6, 'precision': 0.667}`,
-    hint: `MARCUS: Zip y_true and y_pred: for t, p in zip(y_true, y_pred):. Update tp (1,1), tn (0,0), fp (0,1), fn (1,0). Watch divide-by-zero on precision!`,
+    hint: `ARJUN: Zip y_true and y_pred: for t, p in zip(y_true, y_pred):. Update tp (1,1), tn (0,0), fp (0,1), fn (1,0). Watch divide-by-zero on precision!`,
     starterCode: `def evaluate_model(y_true, y_pred):
     tp = 0
     tn = 0

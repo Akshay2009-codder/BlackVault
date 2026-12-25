@@ -2920,3 +2920,84 @@ body.drone-active #hq-minimap-wrap { opacity: 0; pointer-events: none; }
     scroll-behavior: auto !important;
   }
 }
+
+/* ── BlackVault 1F Hall Breach Sequential Tracker (Obsidian #0E0E0E / Paper #F2EDE4 / Alert Yellow #FFD400) ── */
+.hud-breach-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(242, 237, 228, 0.12);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.hb-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 7px;
+  border-radius: 4px;
+  border: 1px solid rgba(242, 237, 228, 0.14);
+  background: rgba(14, 14, 14, 0.72);
+  color: #6B6B6B;
+  font-weight: 700;
+  transition: color 220ms ease, border-color 220ms ease, background 220ms ease, box-shadow 220ms ease;
+}
+.hb-step i {
+  font-style: normal;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: rgba(242, 237, 228, 0.10);
+  font-size: 9px;
+}
+.hb-step.active {
+  color: #FFD400;
+  border-color: rgba(255, 212, 0, 0.62);
+  background: rgba(255, 212, 0, 0.12);
+  box-shadow: 0 0 12px rgba(255, 212, 0, 0.18);
+}
+.hb-step.active i {
+  background: #FFD400;
+  color: #0E0E0E;
+}
+.hb-step.done {
+  color: #22C55E;
+  border-color: rgba(34, 197, 94, 0.45);
+  background: rgba(34, 197, 94, 0.10);
+}
+.hb-step.done i {
+  background: #22C55E;
+  color: #0E0E0E;
+}
+.hb-sep { color: #6B6B6B; font-size: 10px; }
+
+#ide-backend-status {
+  color: #FFD400;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 1px 7px;
+  border: 1px solid rgba(255, 212, 0, 0.30);
+  border-radius: 4px;
+  background: rgba(255, 212, 0, 0.08);
+}
+
+/* Single-line crisp HUD pills so labels never wrap inside BlackVault 5F Tower */
+#hud { min-width: 392px; max-width: min(460px, 92vw); }
+#hud .hud-top-row { flex-wrap: nowrap; gap: 6px; align-items: center; }
+#hud .hud-eyebrow,
+#hud .hud-dist-pill,
+#hud .hud-stars-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 1.15;
+}

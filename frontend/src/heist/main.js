@@ -6,10 +6,11 @@ import { FLOOR_DEFS, TEAM_MEMBERS, EXTRACTION_SUV_POS, FLOOR_H } from "./constan
 import { createInitialState, persistProgress, hydrateFromSave, loadSaveData, clearSaveData, saveSettings } from "./state.js";
 import { initAudio, setVolume, setMuted, setMusicMode, playDataExtract, playSuspicious, playAlertKlaxon, playMissionComplete, playConfrontation } from "./audio.js";
 import { createNightEnvironment, createHeistMaterials } from "./materials.js";
-import { buildHumanCharacter } from "./characters.js";
+import { buildHumanCharacter, loadAmongUsGLBTemplate } from "./characters.js";
 import { buildCircularHQAndCity, buildHelicopter, buildExtractionSUV } from "./building.js";
-import { buildAllFloors } from "./floors.js";
+import { buildAllFloors, getRoomNameAt } from "./floors.js";
 import { loadAndMountGLBDecor } from "./hqDecor.js";
+import { mountBlenderBreachGLBs, mountBlenderFurnitureGLBs } from "./blenderAssets.js";
 import { createFloorGuards, createEscapeChaseGuards } from "./guardAI.js";
 import { createPlayerController } from "./controller.js";
 import { createIDEController } from "./ideUI.js";
@@ -22,38 +23,90 @@ async function boot() {
   const canvas = document.getElementById("scene");
   const engine = new B.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true, powerPreference: "high-performance" });
   const scene = new B.Scene(engine);
-  scene.clearColor = new B.Color4(0.03, 0.05, 0.10, 1);
+  // Crisp bright sunlit daylight sky backdrop & soft atmospheric haze
+  scene.clearColor = new B.Color4(0.76, 0.87, 0.96, 1);
   scene.fogMode = B.Scene.FOGMODE_EXP2;
-  scene.fogDensity = 0.0042;
-  scene.fogColor = new B.Color3(0.05, 0.08, 0.15);
+  scene.fogDensity = 0.0022;
+  scene.fogColor = new B.Color3(0.84, 0.91, 0.97);
 
-  // Subtle ACES Filmic cinematic tone mapping
+  // Clean bright ACES Filmic daylight tone mapping
   scene.imageProcessingConfiguration.toneMappingEnabled = true;
   scene.imageProcessingConfiguration.toneMappingType = B.ImageProcessingConfiguration.TONEMAPPING_ACES;
-  scene.imageProcessingConfiguration.exposure = 1.15;
-  scene.imageProcessingConfiguration.contrast = 1.08;
+  scene.imageProcessingConfiguration.exposure = 1.02;
+  scene.imageProcessingConfiguration.contrast = 1.05;
 
-  // Lighting & Shadows
+  // Bright Sunlit Daylight Lighting (4 total scene lights — zero WebGL2 shader warnings!)
   createNightEnvironment(scene);
-  const hemi = new B.HemisphericLight("nightHemi", new B.Vector3(0, 1, 0), scene);
-  hemi.intensity = 0.62;
-  hemi.diffuse = new B.Color3(0.68, 0.78, 0.96);
-  hemi.groundColor = new B.Color3(0.18, 0.20, 0.26);
+  const moon = new B.DirectionalLight("sunKey", new B.Vector3(0.45, -0.78, -0.45), scene);
+  moon.position = new B.Vector3(-42, 74, 42);
+  moon.intensity = 1.48;
+  moon.diffuse = new B.Color3(1.0, 0.97, 0.92);
 
-  const moon = new B.DirectionalLight("moonKey", new B.Vector3(0.45, -0.78, -0.45), scene);
-  moon.position = new B.Vector3(-42, 68, 42);
-  moon.intensity = 1.05;
-  moon.diffuse = new B.Color3(0.84, 0.91, 1.0);
+  const hemi = new B.HemisphericLight("dayHemi", new B.Vector3(0, 1, 0), scene);
+  hemi.intensity = 1.05;
+  hemi.diffuse = new B.Color3(0.92, 0.96, 1.0);
+  hemi.groundColor = new B.Color3(0.62, 0.65, 0.68);
+
+  const floorLightA = new B.PointLight("activeFloorLightA", new B.Vector3(0, FLOOR_H + 4.3, -11.5), scene);
+  floorLightA.intensity = 0.85;
+  floorLightA.range = 52;
+  floorLightA.diffuse = B.Color3.FromHexString("#FFFBF0");
+
+  const floorLightB = new B.PointLight("activeFloorLightB", new B.Vector3(0, FLOOR_H + 4.3, 11.5), scene);
+  floorLightB.intensity = 0.72;
+  floorLightB.range = 48;
+  floorLightB.diffuse = B.Color3.FromHexString("#F0FDFA");
+
+  function tintFloorLights(floorId) {
+    const colHex = floorId === 1 ? "#FFFBF0" : floorId === 2 ? "#FEF3C7" : floorId === 3 ? "#E0F2FE" : floorId === 4 ? "#FFE4E6" : "#FEE2E2";
+    const col = B.Color3.FromHexString(colHex);
+    const y = floorId * FLOOR_H + (FLOOR_H - 1.1);
+    floorLightA.position.set(0, y, -11.5);
+    floorLightB.position.set(0, y, 11.5);
+    floorLightA.diffuse = col;
+    floorLightB.diffuse = col;
+    floorLightA.range = 56;
+    floorLightB.range = 54;
+    // Brighter interior fill for Yashraj's richer dark industrial (2F), arctic (3F) & obsidian (4F) floors
+    floorLightA.intensity = floorId === 1 ? 1.05 : 1.48;
+    floorLightB.intensity = floorId === 1 ? 0.85 : 1.28;
+  }
 
   const shadowGen = new B.ShadowGenerator(1024, moon);
-  shadowGen.useBlurExponentialShadowMap = true;
-  shadowGen.blurKernel = 16;
+  try {
+    shadowGen.usePercentageCloserFiltering = true;
+    shadowGen.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
+    shadowGen.bias = 0.0008;
+    shadowGen.normalBias = 0.02;
+  } catch {
+    shadowGen.useBlurExponentialShadowMap = true;
+    shadowGen.blurKernel = 12;
+  }
 
   // Primary Camera
   const camera = new B.FreeCamera("heistCam", new B.Vector3(0, 26, -68), scene);
   camera.minZ = 0.2;
   camera.maxZ = 650;
   camera.fov = 0.88;
+
+  // High-Craft Babylon.js Post-Processing Pipeline (FXAA + subtle Bloom + Sharpen!)
+  let pipeline = null;
+  try {
+    if (B.DefaultRenderingPipeline) {
+      pipeline = new B.DefaultRenderingPipeline("bvOpticalPipeline", false, scene, [camera]);
+      pipeline.fxaaEnabled = true;
+      pipeline.bloomEnabled = true;
+      pipeline.bloomThreshold = 0.86;
+      pipeline.bloomWeight = 0.16;
+      pipeline.bloomKernel = 32;
+      pipeline.bloomScale = 0.5;
+      pipeline.sharpenEnabled = true;
+      pipeline.sharpen.edgeAmount = 0.18;
+      pipeline.imageProcessingEnabled = false; // keep crisp ACES config on scene directly
+    }
+  } catch {
+    pipeline = null;
+  }
 
   // World Geometry & Props
   const mats = createHeistMaterials(scene);
@@ -84,7 +137,10 @@ async function boot() {
   contactShadow.isPickable = false;
   contactShadow.setEnabled(false);
 
-  // Parallel-load Yashraj's real 3D gaming_setup_opt.glb rigs & rigged animated indoor_plant.glb plants!
+  // Parallel-load Yashraj's animated GLBs + our 5 NEW Blender 5.3 PBR assets!
+  loadAmongUsGLBTemplate(scene, shadowGen);
+  mountBlenderBreachGLBs(scene, world.breachPack, shadowGen);
+  mountBlenderFurnitureGLBs(scene, floors, shadowGen);
   let plantAnimEntries = [];
   loadAndMountGLBDecor(scene, mats, floors, pcPlacements, plantPlacements, shadowGen).then((res) => {
     plantAnimEntries = res.plantAnimEntries || [];
@@ -199,10 +255,159 @@ async function boot() {
   let floorSpawnGrace = 0;
 
   function applyQuality(q) {
-    const scale = q === "performance" ? 1.5 : q === "balanced" ? 1.15 : 1.0;
+    const dpr = Math.min(1.75, window.devicePixelRatio || 1);
+    const scale = q === "performance" ? 1.45 : q === "balanced" ? 1.1 : Math.max(0.75, 1 / dpr);
     engine.setHardwareScalingLevel(scale);
+    if (pipeline) {
+      pipeline.fxaaEnabled = q !== "performance";
+      pipeline.bloomEnabled = q === "high";
+      pipeline.sharpenEnabled = q !== "performance";
+    }
   }
   applyQuality(state.settings.quality);
+
+  let fpsReadout = 60;
+  let lastFpsSample = 0;
+
+  // Cooperative AI Teammates (Arjun & Priya) navigate cleanly through 4m room doorways!
+  const aiMates = [
+    { id: "marcus", label: "Arjun", color: "#38BDF8", x: -1.8, z: 10.6, yaw: Math.PI, targetNode: null, collectTimer: 0, speed: 3.55 },
+    { id: "elena",  label: "Priya", color: "#F43F5E", x:  1.8, z: 10.6, yaw: Math.PI, targetNode: null, collectTimer: 0, speed: 3.40 },
+  ];
+
+  function resetTeammatesForFloor(floorId, spawn) {
+    const y = floorId * FLOOR_H + 0.08;
+    aiMates.forEach((m, i) => {
+      m.x = spawn.x + (i === 0 ? -1.8 : 1.8);
+      m.z = spawn.z + (floorId === 1 ? 1.4 : -1.4);
+      m.yaw = spawn.yaw || 0;
+      m.targetNode = null;
+      m.collectTimer = 0;
+      const rig = teamRigs[m.id];
+      rig.root.position.set(m.x, y, m.z);
+      rig.root.rotation.y = m.yaw;
+      rig.root.setEnabled(floorId >= 0);
+    });
+  }
+
+  function updateTeammates(dt, floorId, fObj) {
+    if (floorId < 1 || floorId > 4) { window.__heistTeammates = []; return; }
+    const baseY = floorId * FLOOR_H + 0.08;
+    const youCount = fObj.dataNodes.filter((n) => state.playerCollectedIds.has(n.id)).length;
+    const uncollected = fObj.dataNodes.filter((n) => !n.collected);
+
+    // Always leave at least 1 data node free for Ananya (the player) if she hasn't collected hers yet!
+    const claimed = new Set(aiMates.map((m) => m.targetNode?.id).filter(Boolean));
+    const maxAiCanTake = youCount >= 1 ? uncollected.length : Math.max(0, uncollected.length - 1);
+    let activeClaims = aiMates.filter((m) => m.targetNode && !m.targetNode.collected).length;
+
+    aiMates.forEach((m) => {
+      const rig = teamRigs[m.id];
+      rig.root.setEnabled(true);
+
+      if (m.targetNode && m.targetNode.collected) {
+        m.targetNode = null;
+        m.collectTimer = 0;
+      }
+
+      if (!m.targetNode && activeClaims < maxAiCanTake) {
+        // Pick nearest unclaimed data node (leaving 1 if player still owes 1!)
+        const candidates = uncollected.filter((n) => !claimed.has(n.id));
+        if (candidates.length > 0 && (youCount >= 1 || candidates.length > 1 || uncollected.length > 1)) {
+          candidates.sort((a, b) => Math.hypot(a.x - m.x, a.z - m.z) - Math.hypot(b.x - m.x, b.z - m.z));
+          const n = candidates[0];
+          m.targetNode = n;
+          // Build deterministic collision-free doorway waypoint queue for round-building rooms!
+          const tSide = n.x < 0 ? -1 : 1;
+          const tDoorZ = n.z < 0 ? -6.2 : 9.8;
+          const curSide = m.x < 0 ? -1 : 1;
+          const curDoorZ = m.z < 2.0 ? -6.2 : 9.8;
+          const wp = [];
+          if (Math.abs(m.x) > 7.6) wp.push({ x: curSide * 6.5, z: curDoorZ });
+          if (Math.abs(m.z - tDoorZ) > 2.0 || curSide !== tSide) {
+            if (curSide !== tSide && Math.abs(m.z) < 7.0) wp.push({ x: curSide * 6.5, z: tDoorZ });
+            wp.push({ x: tSide * 6.5, z: tDoorZ });
+          }
+          wp.push({ x: tSide * 10.2, z: tDoorZ });
+          wp.push({ x: n.x, z: n.z });
+          m.waypoints = wp;
+          claimed.add(m.targetNode.id);
+          activeClaims++;
+        }
+      }
+
+      let animMode = "idle";
+      let moveSpd = 0;
+      if (m.targetNode) {
+        const dx = m.targetNode.x - m.x;
+        const dz = m.targetNode.z - m.z;
+        const dist = Math.hypot(dx, dz);
+        if (dist < 1.35) {
+          m.yaw = Math.atan2(dx, dz);
+          m.collectTimer += dt;
+          animMode = "interact";
+          if (m.collectTimer >= 1.6) {
+            const node = m.targetNode;
+            m.targetNode = null;
+            m.waypoints = [];
+            m.collectTimer = 0;
+            if (!node.collected) {
+              node.startCollect();
+              state.collectedIds.add(node.id);
+              playDataExtract();
+              persistProgress(state);
+              const left = fObj.dataNodes.filter((x) => !x.collected).length;
+              const pDone = fObj.dataNodes.filter((x) => state.playerCollectedIds.has(x.id)).length;
+              if (left === 0 && pDone >= 1) radio(m.id, `${m.label}: Got ${node.label}! All 4/4 done — hit the elevator!`);
+              else if (pDone < 1 && left === 1) radio(m.id, `${m.label}: Secured ${node.label}! Grab the last file, Ananya!`);
+              else radio(m.id, `${m.label}: Pulled ${node.label}. ${left} left on this floor.`);
+            }
+          }
+        } else {
+          // Advance cleanly through queued doorway waypoints
+          if (m.waypoints && m.waypoints.length > 1) {
+            const curWp = m.waypoints[0];
+            if (Math.hypot(curWp.x - m.x, curWp.z - m.z) < 0.85) m.waypoints.shift();
+          }
+          const activeWp = (m.waypoints && m.waypoints.length > 0) ? m.waypoints[0] : m.targetNode;
+          const gdx = activeWp.x - m.x;
+          const gdz = activeWp.z - m.z;
+          const gDist = Math.max(0.01, Math.hypot(gdx, gdz));
+          let nx = m.x + (gdx / gDist) * m.speed * dt;
+          let nz = m.z + (gdz / gDist) * m.speed * dt;
+          const r = Math.hypot(nx, nz);
+          if (r < 5.8) {
+            nx *= 5.8 / Math.max(0.1, r);
+            nz *= 5.8 / Math.max(0.1, r);
+          }
+          m.yaw = Math.atan2(nx - m.x, nz - m.z);
+          m.x = nx; m.z = nz;
+          moveSpd = m.speed;
+          animMode = "walk";
+        }
+      } else {
+        // Hold near player casually after completing team share
+        const dx = playerCtrl.pos.x - m.x;
+        const dz = playerCtrl.pos.z - m.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 5.0) {
+          m.yaw = Math.atan2(dx, dz);
+          m.x += (dx / d) * 2.6 * dt;
+          m.z += (dz / d) * 2.6 * dt;
+          const r = Math.hypot(m.x, m.z);
+          if (r < 5.8) { m.x *= 5.8 / Math.max(0.1, r); m.z *= 5.8 / Math.max(0.1, r); }
+          moveSpd = 2.6;
+          animMode = "walk";
+        }
+      }
+
+      rig.root.position.set(m.x, baseY, m.z);
+      rig.root.rotation.y = m.yaw;
+      rig.animate(dt, animMode, moveSpd);
+    });
+
+    window.__heistTeammates = aiMates.map((m) => ({ x: m.x, z: m.z, color: m.color }));
+  }
 
   function showOnlyFloorAndContext(floorId, showEscapeSquad = false) {
     for (const id of [0, 1, 2, 3, 4]) {
@@ -210,14 +415,15 @@ async function boot() {
       floors[id].setVisible(vis);
       if (floorGuards[id]) floorGuards[id].setVisible(id === floorId);
     }
-    // Keep subtle floor slab glow visible inside exterior glass? Only keep active floor details crisp + Ground floor lobby visible outside
     if (floorId !== 0) floors[0].setVisible(true);
     escapeGuards.setVisible(showEscapeSquad);
     syncPlantAnims(floorId);
+    tintFloorLights(floorId);
     contactShadow.setEnabled(true);
     teamRigs.aria.root.setEnabled(true);
-    teamRigs.marcus.root.setEnabled(showEscapeSquad);
-    teamRigs.elena.root.setEnabled(showEscapeSquad);
+    // Keep Arjun & Priya active on EVERY playable floor so they cooperatively collect data!
+    teamRigs.marcus.root.setEnabled(true);
+    teamRigs.elena.root.setEnabled(true);
     teamRigs.devon.root.setEnabled(floorId === 0);
     if (floorId === 0) {
       teamRigs.devon.root.position.set(1.9, 0.08, EXTRACTION_SUV_POS.z + 0.5);
@@ -232,6 +438,7 @@ async function boot() {
     }
     escapeGuards.setVisible(false);
     contactShadow.setEnabled(false);
+    tintFloorLights(1);
     syncPlantAnims(-1);
   }
 
@@ -262,6 +469,7 @@ async function boot() {
     confrontation = null;
     showOnlyFloorAndContext(floorId, isEscape);
     playerCtrl.placeOnFloor(floorId, def.spawn);
+    resetTeammatesForFloor(floorId, def.spawn);
     playerCtrl.setEnabled(true);
     playerCtrl.requestPointerLock();
 
@@ -273,15 +481,15 @@ async function boot() {
       teamRigs.elena.root.position.set(1.3, 0.08, def.spawn.z + 1.8);
       setMusicMode("chase");
       playAlertKlaxon();
-      radio("elena", "ALERTS TRIPPED! Sprint straight south through the lobby — Devon's outside!");
+      radio("elena", "ALERTS TRIPPED! Sprint south with us — Rohan's waiting in the white SUV!");
       cutscenes.showMissionBanner("FINAL EXTRACTION: REACH THE SUV!");
     } else {
       state.mode = "playing";
       setMusicMode("stealth");
-      if (floorId === 1) radio("elena", "Two guards patrolling this floor. Run (Shift) or jump (Space) to stay clear!");
-      else if (floorId === 2) radio("marcus", "R&D labs ahead. Collect all 4 data files, then hack the NumPy elevator gate.");
-      else if (floorId === 3) radio("elena", "AI Wing — 2 fast security guards. Use the neural display walls to lose them.");
-      else if (floorId === 4) radio("marcus", "Central Data Vault. 4 master shards, then TWO final Python locks before extraction!");
+      if (floorId === 4) radio("elena", "Top Floor breached! Grab 1 data file from any room — Arjun & I pull the other 3!");
+      else if (floorId === 3) radio("marcus", "AI Research Floor — enter the 4 rooms, pull 1 archive, then crack Pandas!");
+      else if (floorId === 2) radio("elena", "R&D Labs ahead — 2 guards patrolling. Grab 1 file and hit the North lift!");
+      else if (floorId === 1) radio("marcus", "Bottom heist floor! Pull 1 file, finish auth, then escape outside to Rohan's SUV!");
     }
 
     ui.showHUD();
@@ -316,13 +524,13 @@ async function boot() {
       return;
     }
 
-    // Unlock elevator doors visually and advance!
+    // Unlock elevator doors and DESCEND: 4 -> 3 -> 2 -> 1 -> Ground Escape (0)!
     floors[state.currentFloor].elevatorTerminal.setUnlocked(true);
-    const nextFloor = state.currentFloor < 4 ? state.currentFloor + 1 : 0;
-    state.highestUnlockedFloor = Math.max(state.highestUnlockedFloor, nextFloor);
+    const nextFloor = state.currentFloor > 1 ? state.currentFloor - 1 : 0;
+    state.highestUnlockedFloor = Math.min(state.highestUnlockedFloor, nextFloor || 1);
     persistProgress(state);
 
-    const label = nextFloor === 0 ? "EXPRESS DESCENT · GROUND LOBBY" : `ASCENDING TO FLOOR 0${nextFloor}`;
+    const label = nextFloor === 0 ? "FINAL DESCENT · GROUND EXTRACTION" : `DESCENDING TO FLOOR 0${nextFloor}`;
     state.mode = "elevator";
     cutscenes.playElevatorTransition(label, () => enterFloor(nextFloor));
   }
@@ -340,7 +548,7 @@ async function boot() {
     onRadio: radio,
   });
 
-  const cutscenes = createCutsceneController(scene, camera, heli, suv, teamRigs, { onRadio: radio });
+  const cutscenes = createCutsceneController(scene, camera, heli, suv, teamRigs, { onRadio: radio }, world.breachPack);
 
   const ui = createUIController({
     onStartNew() {
@@ -361,14 +569,14 @@ async function boot() {
       showAllFloorsForExterior();
       state.mode = "cutscene";
       playerCtrl.setEnabled(false);
-      cutscenes.startIntro(() => enterFloor(1));
+      cutscenes.startIntro(() => enterFloor(4));
     },
     onContinue() {
       const save = loadSaveData();
       if (!save) return;
       hydrateFromSave(state, save);
       state.missionStartTime = performance.now();
-      enterFloor(state.currentFloor || 1);
+      enterFloor(state.currentFloor || 4);
     },
     onOpenSettings: () => ui.openSettings(state.settings),
     onSaveSettings(next) {
@@ -389,9 +597,18 @@ async function boot() {
     },
     onRestart() {
       ui.showPause(false);
+      // Reset current floor's collected nodes cleanly so you & teammates restart fresh!
+      floors[state.currentFloor]?.dataNodes.forEach((n) => {
+        state.collectedIds.delete(n.id);
+        state.playerCollectedIds.delete(n.id);
+      });
       enterFloor(state.currentFloor);
     },
     onRetryFloor() {
+      floors[state.currentFloor]?.dataNodes.forEach((n) => {
+        state.collectedIds.delete(n.id);
+        state.playerCollectedIds.delete(n.id);
+      });
       enterFloor(state.currentFloor);
     },
     onReplayIntro() {
@@ -460,6 +677,10 @@ async function boot() {
     const dt = Math.min(0.05, (now - lastTs) / 1000);
     lastTs = now;
     clock += dt;
+    if (now - lastFpsSample > 450) {
+      lastFpsSample = now;
+      fpsReadout = engine.getFps() || 60;
+    }
 
     // Live night sky clouds + rooftop helipad strobe blink + SUV beacon pulse
     world.skyMat.setFloat("uTime", clock);
@@ -559,7 +780,8 @@ async function boot() {
       state.activePrompt = null;
 
       if (isEscape) {
-        // Marcus & Elena sprint alongside Aria down the corridor!
+        window.__heistTeammates = [];
+        // Arjun & Priya sprint alongside Ananya down the corridor!
         ["marcus", "elena"].forEach((id, i) => {
           const rig = teamRigs[id];
           const side = i === 0 ? -1.45 : 1.45;
@@ -592,8 +814,12 @@ async function boot() {
         } else if (chase.caught) {
           startConfrontation(chase.catcherGuard, "SECURITY GUARDS CAUGHT YOU!");
         }
-        ui.updateHUD(state, fObj, playerCtrl.pos, playerCtrl.getYaw(), escapeGuards.guards);
+        state.activePrompt = null;
+        ui.updateHUD(state, fObj, playerCtrl.pos, playerCtrl.getYaw(), escapeGuards.guards, "Ground Extraction Lobby", fpsReadout);
       } else {
+        // Update cooperative AI teammates (Arjun & Priya collect up to 3 nodes while leaving 1 for Ananya!)
+        updateTeammates(dt, state.currentFloor, fObj);
+
         // Regular Stealth Floor Loop (brief 1.6s arrival grace prevents instant spawn detection)
         if (floorSpawnGrace > 0) floorSpawnGrace -= dt;
         const gRes = floorGuards[state.currentFloor].update(dt, playerCtrl.pos, {
@@ -635,11 +861,12 @@ async function boot() {
               n.startCollect();
               playerCtrl.triggerCollectAnim(n.x, n.z, 0.72);
               state.collectedIds.add(n.id);
+              state.playerCollectedIds.add(n.id);
               playDataExtract();
               persistProgress(state);
               const left = fObj.dataNodes.filter((x) => !x.collected).length;
-              if (left === 0) radio("marcus", "All data collected! Head to the North Elevator — Python gate unlocked.");
-              else radio("aria", `Collected ${n.label}. ${left} remaining on this floor.`);
+              if (left === 0) radio("marcus", "All 4/4 files secured! Head to the North Elevator — Python gate ready.");
+              else radio("aria", `Got ${n.label}! My part's done — Arjun & Priya are pulling the remaining ${left}.`);
             };
             break;
           }
@@ -651,8 +878,11 @@ async function boot() {
           const dElv = Math.hypot(playerCtrl.pos.x - elv.x, playerCtrl.pos.z - elv.z);
           if (dElv < 3.1) {
             const left = fObj.dataNodes.filter((x) => !x.collected).length;
-            if (left > 0) {
-              state.activePrompt = `Collect ${left} remaining data file${left > 1 ? "s" : ""} first`;
+            const youDone = fObj.dataNodes.filter((x) => state.playerCollectedIds.has(x.id)).length;
+            if (youDone < 1) {
+              state.activePrompt = `Collect 1 data file yourself first (${left} left)`;
+            } else if (left > 0) {
+              state.activePrompt = `Wait for Arjun & Priya (${left} left) or collect it`;
             } else {
               state.activePrompt = `E – ELEVATOR AUTHENTICATION (${def.code})`;
               activePromptAction = () => {
@@ -665,7 +895,7 @@ async function boot() {
           }
         }
 
-        ui.updateHUD(state, fObj, playerCtrl.pos, playerCtrl.getYaw(), floorGuards[state.currentFloor].guards);
+        ui.updateHUD(state, fObj, playerCtrl.pos, playerCtrl.getYaw(), floorGuards[state.currentFloor].guards, getRoomNameAt(state.currentFloor, playerCtrl.pos.x, playerCtrl.pos.z), fpsReadout);
       }
     }
 

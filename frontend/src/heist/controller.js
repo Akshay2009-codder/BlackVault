@@ -30,9 +30,15 @@ export function createPlayerController(scene, canvas, playerRig, camera, callbac
   let interactTimer = 0;
   let interactTarget = null;
   let wasPointerLocked = false;
+  let pointerLockAllowed = false; // Opt-in toggle so laptop trackpad users aren't trapped!
+  let padX = 0;
+  let padZ = 0;
+  let scrollMoveX = 0;
+  let scrollMoveZ = 0;
+  let scrollDecay = 0;
 
   function requestPointerLock() {
-    if (!enabled) return;
+    if (!enabled || !pointerLockAllowed) return;
     try {
       if (document.pointerLockElement !== canvas && canvas.requestPointerLock) {
         const res = canvas.requestPointerLock();
@@ -105,7 +111,16 @@ export function createPlayerController(scene, canvas, playerRig, camera, callbac
   };
   const onWheel = (e) => {
     if (!enabled) return;
-    camDist = Math.max(3.6, Math.min(10.5, camDist + e.deltaY * 0.004));
+    if (e.ctrlKey) {
+      e.preventDefault();
+      camDist = Math.max(3.6, Math.min(10.5, camDist + e.deltaY * 0.01));
+    } else {
+      // Two-finger laptop trackpad scroll moves player smoothly like WASD!
+      e.preventDefault();
+      scrollMoveZ = Math.max(-1, Math.min(1, -e.deltaY / 55));
+      scrollMoveX = Math.max(-1, Math.min(1, e.deltaX / 55));
+      scrollDecay = 0.24;
+    }
   };
 
   document.addEventListener("pointerlockchange", onPointerLockChange);
@@ -114,7 +129,7 @@ export function createPlayerController(scene, canvas, playerRig, camera, callbac
   canvas.addEventListener("mousedown", onMouseDown);
   window.addEventListener("mouseup", onMouseUp);
   window.addEventListener("mousemove", onMouseMove);
-  canvas.addEventListener("wheel", onWheel, { passive: true });
+  canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
   function placeOnFloor(floorId, spawn) {
@@ -143,6 +158,7 @@ export function createPlayerController(scene, canvas, playerRig, camera, callbac
   }
 
   function resolveCollisions(nx, nz, colliders, allowSouthExit) {
+    // Round circular central elevator core pushout
     const rCore = CORE_R + 0.62;
     const r = Math.hypot(nx, nz);
     if (r < rCore) {
@@ -150,7 +166,8 @@ export function createPlayerController(scene, canvas, playerRig, camera, callbac
       nx *= s; nz *= s;
     }
 
-    const inExitGap = allowSouthExit && nz < -OUTER_R + 2.5 && Math.abs(nx) < 4.4;
+    // Round circular outer glass curtain-wall containment (with south escape gap on ground floor)
+    const inExitGap = allowSouthExit && nz < -OUTER_R + 3.0 && Math.abs(nx) < 5.2;
     if (!inExitGap) {
       const rOut = OUTER_R - 0.68;
       const r2 = Math.hypot(nx, nz);
@@ -158,8 +175,8 @@ export function createPlayerController(scene, canvas, playerRig, camera, callbac
         const s = rOut / r2;
         nx *= s; nz *= s;
       }
-    } else if (nz < -48) {
-      nz = -48;
+    } else if (nz < -50) {
+      nz = -50;
     }
 
     const pad = 0.42;
@@ -218,17 +235,25 @@ export function createPlayerController(scene, canvas, playerRig, camera, callbac
     }
 
     const allowSouthExit = Boolean(options.allowSouthExit);
-    const holdingShift = keys.has("ShiftLeft") || keys.has("ShiftRight");
+    const padMag = Math.hypot(padX, padZ);
+    const holdingShift = keys.has("ShiftLeft") || keys.has("ShiftRight") || padMag > 0.78;
     if (holdingShift) crouchToggled = false;
     const isCrouching = (crouchToggled || keys.has("ControlLeft") || keys.has("ControlRight")) && jumpY <= 0.01;
     const isRunning = holdingShift && !isCrouching;
 
-    let fIn = 0;
-    let rIn = 0;
+    if (scrollDecay > 0) {
+      scrollDecay -= dt;
+      if (scrollDecay <= 0) { scrollMoveX = 0; scrollMoveZ = 0; }
+    }
+
+    let fIn = padZ + scrollMoveZ;
+    let rIn = padX + scrollMoveX;
     if (keys.has("KeyW") || keys.has("ArrowUp")) fIn += 1;
     if (keys.has("KeyS") || keys.has("ArrowDown")) fIn -= 1;
     if (keys.has("KeyD") || keys.has("ArrowRight")) rIn += 1;
     if (keys.has("KeyA") || keys.has("ArrowLeft")) rIn -= 1;
+    const clampedMag = Math.hypot(fIn, rIn);
+    if (clampedMag > 1) { fIn /= clampedMag; rIn /= clampedMag; }
 
     const fwdX = Math.sin(camYaw);
     const fwdZ = Math.cos(camYaw);
@@ -339,6 +364,18 @@ export function createPlayerController(scene, canvas, playerRig, camera, callbac
     requestPointerLock,
     releasePointerLock,
     triggerCollectAnim,
+    setPadVector(dx, dz) { padX = dx; padZ = dz; },
+    triggerJump() {
+      if (enabled && jumpY <= 0.01 && interactTimer <= 0) {
+        jumpVel = 6.8; crouchToggled = false; playJump();
+      }
+    },
+    setPointerLockEnabled(v) {
+      pointerLockAllowed = Boolean(v);
+      if (!pointerLockAllowed) releasePointerLock();
+      else requestPointerLock();
+    },
+    isPointerLockEnabled: () => pointerLockAllowed,
     isCollecting: () => interactTimer > 0,
     setEnabled(v) {
       enabled = v;

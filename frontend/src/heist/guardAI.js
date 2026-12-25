@@ -69,8 +69,11 @@ export function createFloorGuards(scene, floorDef, floorGroup, shadowGen = null)
     const start = gd.route[0];
     const rig = buildHumanCharacter(scene, {
       name: `guard_${floorDef.id}_${i}`,
-      coatHex: i === 0 ? "#1E293B" : "#27303F",
-      trimHex: "#EF4444",
+      coatHex: "#1E3A5F",
+      pantsHex: "#1E293B",
+      trimHex: "#E11D48",
+      skinHex: i === 0 ? "#B88052" : "#C99163",
+      hairHex: "#141010",
       isGuard: true,
     }, shadowGen);
 
@@ -89,7 +92,7 @@ export function createFloorGuards(scene, floorDef, floorGroup, shadowGen = null)
       z: start.z,
       yaw: start.look || 0,
       wpIndex: 1 % gd.route.length,
-      pauseTimer: 0.5 + i * 0.3,
+      pauseTimer: 0.05,
       aiState: "PATROL", // PATROL | CHASE
       suspicion: 0,      // 0..1 (jumps straight to 1 on sight for immediate chase)
       lastSeenPos: null,
@@ -127,7 +130,7 @@ export function createFloorGuards(scene, floorDef, floorGroup, shadowGen = null)
     let nx = g.x + (dx / dist) * step;
     let nz = g.z + (dz / dist) * step;
 
-    // Gentle core & outer ring containment with smooth obstacle sliding
+    // Round circular core & outer curtain-wall containment with smooth obstacle sliding
     const r = Math.hypot(nx, nz);
     if (r < CORE_R + 0.72) {
       const s = (CORE_R + 0.72) / Math.max(0.01, r);
@@ -219,7 +222,7 @@ export function createFloorGuards(scene, floorDef, floorGroup, shadowGen = null)
             animMode = "scan";
           } else {
             g.wpIndex = (g.wpIndex + 1) % g.def.route.length;
-            g.pauseTimer = g.def.route[g.wpIndex].pause ?? 1.2;
+            g.pauseTimer = g.def.route[g.wpIndex].pause ?? 0.1;
           }
         } else {
           moveSpd = stepToward(g, wp.x, wp.z, g.speed, dt, colliders);
@@ -251,7 +254,7 @@ export function createFloorGuards(scene, floorDef, floorGroup, shadowGen = null)
       g.z = start.z;
       g.yaw = start.look || 0;
       g.wpIndex = 1 % g.def.route.length;
-      g.pauseTimer = 0.5 + i * 0.25;
+      g.pauseTimer = 0.05;
       g.aiState = "PATROL";
       g.suspicion = 0;
       g.lastSeenPos = null;
@@ -278,8 +281,11 @@ export function createEscapeChaseGuards(scene, floorGroup, shadowGen = null) {
   const guards = spawns.map((sp, i) => {
     const rig = buildHumanCharacter(scene, {
       name: `escGuard_${i}`,
-      coatHex: i === 0 ? "#1E293B" : "#27303F",
-      trimHex: "#EF4444",
+      coatHex: "#1E3A5F",
+      pantsHex: "#1E293B",
+      trimHex: "#E11D48",
+      skinHex: i === 0 ? "#B88052" : "#C99163",
+      hairHex: "#141010",
       isGuard: true,
     }, shadowGen);
     rig.root.position.set(sp.x, 0.08, sp.z);

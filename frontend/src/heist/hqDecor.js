@@ -43,7 +43,7 @@ export function makeFloorGlowMat(scene, hex, alpha = 0.30) {
 export function addFloorGlowPool(scene, parent, glowMat, x, z, size = 4.6) {
   const p = B.MeshBuilder.CreatePlane("raPool", { size }, scene);
   p.rotation.x = Math.PI / 2;
-  p.position.set(x, 0.10, z);
+  p.position.set(x, 0.108, z);
   p.material = glowMat;
   p.isPickable = false;
   p.parent = parent;

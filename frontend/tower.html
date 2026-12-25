@@ -110,6 +110,14 @@
       <span id="doors-remaining">Floors left: 5</span>
       <span id="build-tag">5F TOWER · LIFT</span>
     </div>
+
+    <div class="hud-breach-strip" id="hud-breach-strip" aria-label="1F Hall Breach Sequence">
+      <span class="hb-step active" id="hb-jali"><i>1</i> JALI</span>
+      <span class="hb-sep">→</span>
+      <span class="hb-step" id="hb-rope"><i>2</i> RASSI</span>
+      <span class="hb-sep">→</span>
+      <span class="hb-step" id="hb-climb"><i>3</i> LOFT</span>
+    </div>
   </div>
 
   <!-- ── Top-Right Voice Control ──────────────────────────────────── -->
@@ -220,7 +228,7 @@
         </div>
         <div class="setting-row">
           <label for="render-scale-btn">Render Quality</label>
-          <button id="render-scale-btn" class="ide-ghost-btn" type="button">Turbo (1.0x)</button>
+          <button id="render-scale-btn" class="ide-ghost-btn" type="button">High · FXAA (1.0x)</button>
         </div>
         <div class="setting-row">
           <label for="fps-readout">Engine Performance</label>
@@ -364,7 +372,8 @@
 
       <div class="ide-statusbar" aria-hidden="true">
         <span class="status-pill-ok"><svg class="bv-ico" viewBox="0 0 12 12" width="8" height="8" fill="currentColor" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg> Ready</span>
-        <span>Babylon.js Engine · UTF-8</span>
+        <span id="ide-backend-status">Local Sandbox</span>
+        <span>Babylon.js 7 · UTF-8</span>
         <span class="status-spacer"></span>
         <span>Write real Python — no shortcut selectors</span>
       </div>

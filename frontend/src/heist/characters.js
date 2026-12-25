@@ -1,331 +1,295 @@
-// Among Us-Inspired 3D Crewmate & Security Bodyguard Rig Factory (Babylon.js)
-// Rounded bean capsule body, oxygen backpack, short stubby animated legs,
-// large reflective curved glass visor, zero complicated facial features,
-// distinct squad outfits/accessories & clearly distinguishable Security Guards.
+// Yashraj's Real Animated PBR Among Us Crewmate GLB (`among_us_perfect.glb`) + Procedural Fallback
+// Instances the real rigged GLB (6 skeletal clips: Idle, Walk, Run, Jump, Sit, Victory) across
+// Ananya (Yellow/Gold), Arjun (Cyan), Priya (Crimson), Rohan (Green) & 2 Security Guards (Charcoal/Red)!
 
 const B = window.BABYLON;
 
-function makeSuitMat(scene, name, hex, rough = 0.28, metal = 0.14, emHex = null, ePow = 0) {
+let _auContainerPromise = null;
+const _pendingAttach = [];
+let _auContainer = null;
+let _auScale = 8.35;
+let _auOffset = { x: 0, y: 0, z: 0 };
+
+/** Call once during boot to parallel-load Yashraj's among_us_perfect.glb for all characters! */
+export function loadAmongUsGLBTemplate(scene, shadowGen = null) {
+  if (_auContainerPromise) return _auContainerPromise;
+  _auContainerPromise = B.SceneLoader.LoadAssetContainerAsync("assets/models/", "among_us_perfect.glb", scene)
+    .then((container) => {
+      _auContainer = container;
+      // Measure posed bounding height once on container template to normalize every instance to 1.66m
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      container.meshes.forEach((m) => {
+        if (m.getTotalVertices && m.getTotalVertices() > 0) {
+          m.computeWorldMatrix(true);
+          m.refreshBoundingInfo(true);
+          const bb = m.getBoundingInfo().boundingBox;
+          minX = Math.min(minX, bb.minimumWorld.x); maxX = Math.max(maxX, bb.maximumWorld.x);
+          minY = Math.min(minY, bb.minimumWorld.y); maxY = Math.max(maxY, bb.maximumWorld.y);
+          minZ = Math.min(minZ, bb.minimumWorld.z); maxZ = Math.max(maxZ, bb.maximumWorld.z);
+        }
+      });
+      const rawH = maxY - minY;
+      _auScale = isFinite(rawH) && rawH > 0.02 ? 1.66 / rawH : 8.35;
+      _auOffset = {
+        x: isFinite(minX) ? -((minX + maxX) / 2) * _auScale : 0,
+        y: isFinite(minY) ? -minY * _auScale : 0,
+        z: isFinite(minZ) ? -((minZ + maxZ) / 2) * _auScale : 0,
+      };
+      // Attach immediately to every already-spawned character!
+      while (_pendingAttach.length > 0) {
+        const fn = _pendingAttach.shift();
+        fn(container, shadowGen);
+      }
+      console.log("[BlackVault] Yashraj among_us_perfect.glb template mounted on all characters!", { scale: _auScale.toFixed(3) });
+      return container;
+    })
+    .catch((err) => {
+      console.warn("[BlackVault] among_us_perfect.glb fallback to procedural Among Us:", err);
+      return null;
+    });
+  return _auContainerPromise;
+}
+
+function makeMat(scene, name, hex, rough = 0.28, metal = 0.14, emHex = null, ePow = 0) {
   const m = new B.PBRMaterial(name, scene);
   m.albedoColor = B.Color3.FromHexString(hex);
   m.roughness = rough;
   m.metallic = metal;
-  if (m.clearCoat) {
-    m.clearCoat.isEnabled = true;
-    m.clearCoat.intensity = 0.52;
-    m.clearCoat.roughness = 0.22;
-  }
+  if (m.clearCoat) { m.clearCoat.isEnabled = true; m.clearCoat.intensity = 0.55; m.clearCoat.roughness = 0.18; }
   if (emHex) m.emissiveColor = B.Color3.FromHexString(emHex).scale(ePow);
   return m;
+}
+
+const _recolorTexCache = new Map();
+
+/** Recolors ONLY the red suit pixels inside among_us_perfect.glb's texture atlas,
+ *  preserving the crisp white toilet-paper hat, sky-blue reflective visor & seams! */
+function getRecoloredCrewTexture(scene, baseTex, hex, isGuard) {
+  const key = `${hex}_${isGuard ? "g" : "t"}`;
+  if (_recolorTexCache.has(key)) return _recolorTexCache.get(key);
+  const p = (async () => {
+    try {
+      const size = baseTex.getSize();
+      const w = size?.width || 512;
+      const h = size?.height || 512;
+      const raw = await baseTex.readPixels();
+      if (!raw) return null;
+      const dt = new B.DynamicTexture(`auRecolor_${key}`, { width: w, height: h }, scene, false);
+      const ctx = dt.getContext();
+      const img = ctx.createImageData(w, h);
+      const target = B.Color3.FromHexString(hex);
+      const tr = target.r, tg = target.g, tb = target.b;
+      const d = img.data;
+      for (let i = 0; i < raw.length; i += 4) {
+        const r = raw[i], g = raw[i + 1], b = raw[i + 2], a = raw[i + 3];
+        if (r > 70 && r > g * 1.45 && r > b * 1.45) {
+          const lum = r / 235;
+          d[i]     = Math.min(255, Math.round(tr * lum * 255));
+          d[i + 1] = Math.min(255, Math.round(tg * lum * 255));
+          d[i + 2] = Math.min(255, Math.round(tb * lum * 255));
+        } else if (isGuard && b > g * 1.05 && b > r * 1.15 && b > 80) {
+          d[i] = Math.min(255, Math.round(b * 0.92));
+          d[i + 1] = Math.round(g * 0.20);
+          d[i + 2] = Math.round(r * 0.20);
+        } else {
+          d[i] = r; d[i + 1] = g; d[i + 2] = b;
+        }
+        d[i + 3] = a;
+      }
+      ctx.putImageData(img, 0, 0);
+      dt.update(false);
+      return dt;
+    } catch {
+      return null;
+    }
+  })();
+  _recolorTexCache.set(key, p);
+  return p;
 }
 
 export function buildHumanCharacter(scene, config, shadowGen = null) {
   const {
     name = "crew",
-    coatHex = "#E08E1B",
-    trimHex = "#F59E0B",
-    gear = "none",       // visor | glasses | headset | cap
+    coatHex = "#FFD400",
+    trimHex = "#FFD400",
     isGuard = false,
   } = config;
 
   const root = new B.TransformNode(name, scene);
-  const bodyPivot = new B.TransformNode(`${name}_bodyP`, scene);
-  bodyPivot.position.y = 0.42;
-  bodyPivot.parent = root;
+  const leanPivot = new B.TransformNode(`${name}_lean`, scene);
+  leanPivot.parent = root;
 
-  const suitMat = makeSuitMat(scene, `${name}_suit`, isGuard ? "#1F2937" : coatHex, isGuard ? 0.36 : 0.26, isGuard ? 0.24 : 0.12);
-  const darkMat = makeSuitMat(scene, `${name}_dark`, "#11161F", 0.46, 0.28);
-  const trimMat = makeSuitMat(scene, `${name}_trim`, trimHex, 0.26, 0.45, trimHex, isGuard ? 0.35 : 0.22);
-  const goldMat = makeSuitMat(scene, `${name}_gold`, "#FBBF24", 0.22, 0.85, "#F59E0B", 0.25);
+  // Crisp glossy procedural Among Us fallback (shown immediately on frame 0 until GLB swaps in!)
+  const fallback = new B.TransformNode(`${name}_fb`, scene);
+  fallback.parent = leanPivot;
+  const suitMat = makeMat(scene, `${name}_suit`, isGuard ? "#1F2937" : coatHex, 0.26, 0.14);
+  const darkMat = makeMat(scene, `${name}_dark`, "#11161F", 0.42, 0.28);
+  const visorMat = makeMat(scene, `${name}_visor`, isGuard ? "#991B1B" : "#7FD8FF", 0.06, 0.88, isGuard ? "#EF4444" : "#38BDF8", 0.30);
 
-  // Iconic large reflective curved glass visor (cool cyan glass for team, crimson tint for guards)
-  const visorMat = new B.PBRMaterial(`${name}_visorGlass`, scene);
-  visorMat.albedoColor = B.Color3.FromHexString(isGuard ? "#991B1B" : "#7FD8FF");
-  visorMat.emissiveColor = B.Color3.FromHexString(isGuard ? "#EF4444" : "#38BDF8").scale(isGuard ? 0.38 : 0.22);
-  visorMat.roughness = 0.06;
-  visorMat.metallic = 0.88;
-  if (visorMat.clearCoat) {
-    visorMat.clearCoat.isEnabled = true;
-    visorMat.clearCoat.intensity = 1.0;
-    visorMat.clearCoat.roughness = 0.04;
-  }
-  const shineMat = new B.StandardMaterial(`${name}_vShine`, scene);
-  shineMat.diffuseColor = B.Color3.FromHexString("#FFFFFF");
-  shineMat.emissiveColor = B.Color3.FromHexString(isGuard ? "#FECACA" : "#E0F2FE");
-  shineMat.alpha = 0.72;
-  shineMat.disableLighting = true;
+  const bodyCyl = B.MeshBuilder.CreateCylinder(`${name}_fbC`, { diameter: 0.78, height: 0.65, tessellation: 18 }, scene);
+  bodyCyl.position.y = 0.80; bodyCyl.scaling.z = 0.88; bodyCyl.material = suitMat; bodyCyl.parent = fallback;
+  const dome = B.MeshBuilder.CreateSphere(`${name}_fbD`, { diameter: 0.78, segments: 14 }, scene);
+  dome.position.y = 1.14; dome.scaling.set(1, 0.9, 0.88); dome.material = suitMat; dome.parent = fallback;
+  const visor = B.MeshBuilder.CreateSphere(`${name}_fbV`, { diameterX: 0.52, diameterY: 0.28, diameterZ: 0.24, segments: 14 }, scene);
+  visor.position.set(0, 1.12, 0.31); visor.material = visorMat; visor.parent = fallback;
+  const pack = B.MeshBuilder.CreateBox(`${name}_fbP`, { width: 0.42, height: 0.58, depth: 0.22 }, scene);
+  pack.position.set(0, 0.88, -0.35); pack.material = suitMat; pack.parent = fallback;
+  const legL = B.MeshBuilder.CreateCylinder(`${name}_fbL`, { diameter: 0.24, height: 0.42, tessellation: 10 }, scene);
+  legL.position.set(-0.19, 0.21, 0); legL.material = suitMat; legL.parent = fallback;
+  const legR = B.MeshBuilder.CreateCylinder(`${name}_fbR`, { diameter: 0.24, height: 0.42, tessellation: 10 }, scene);
+  legR.position.set(0.19, 0.21, 0); legR.material = suitMat; legR.parent = fallback;
 
-  const cast = (mesh) => {
-    mesh.isPickable = false;
-    if (shadowGen) shadowGen.addShadowCaster(mesh);
-    return mesh;
-  };
+  // Color-coded base ring + guard peaked security cap (makes teammates & guards unmistakable even on GLB!)
+  const ringMat = makeMat(scene, `${name}_ringM`, isGuard ? "#EF4444" : trimHex, 0.25, 0.2, isGuard ? "#EF4444" : trimHex, 0.9);
+  const footRing = B.MeshBuilder.CreateTorus(`${name}_idRing`, { diameter: 0.98, thickness: 0.045, tessellation: 24 }, scene);
+  footRing.position.y = 0.04; footRing.material = ringMat; footRing.parent = root;
 
-  // ── Rounded Capsule Bean Body (smooth dome top + torso + rounded base) ──
-  const torsoCyl = cast(B.MeshBuilder.CreateCylinder(`${name}_torso`, { diameter: 0.78, height: 0.62, tessellation: 22 }, scene));
-  torsoCyl.scaling.set(1.0, 1.0, 0.88);
-  torsoCyl.position.y = 0.42;
-  torsoCyl.material = suitMat;
-  torsoCyl.parent = bodyPivot;
-
-  const headDome = cast(B.MeshBuilder.CreateSphere(`${name}_dome`, { diameter: 0.78, segments: 20 }, scene));
-  headDome.scaling.set(1.0, 0.94, 0.88);
-  headDome.position.y = 0.73;
-  headDome.material = suitMat;
-  headDome.parent = bodyPivot;
-
-  const baseCap = cast(B.MeshBuilder.CreateSphere(`${name}_base`, { diameter: 0.78, segments: 18 }, scene));
-  baseCap.scaling.set(1.0, 0.56, 0.88);
-  baseCap.position.y = 0.12;
-  baseCap.material = suitMat;
-  baseCap.parent = bodyPivot;
-
-  // ── Iconic Large Reflective Glass Visor on Front (+Z) ──
-  const visorFrame = B.MeshBuilder.CreateSphere(`${name}_vf`, { diameterX: 0.58, diameterY: 0.34, diameterZ: 0.28, segments: 18 }, scene);
-  visorFrame.position.set(0, 0.70, 0.28);
-  visorFrame.material = darkMat;
-  visorFrame.parent = bodyPivot;
-
-  const visor = B.MeshBuilder.CreateSphere(`${name}_visor`, { diameterX: 0.53, diameterY: 0.29, diameterZ: 0.26, segments: 18 }, scene);
-  visor.position.set(0, 0.70, 0.305);
-  visor.material = visorMat;
-  visor.parent = bodyPivot;
-
-  // Crisp glossy specular streak across upper visor
-  const glint = B.MeshBuilder.CreateSphere(`${name}_glint`, { diameterX: 0.24, diameterY: 0.065, diameterZ: 0.04, segments: 10 }, scene);
-  glint.position.set(-0.08, 0.77, 0.425);
-  glint.rotation.z = 0.22;
-  glint.material = shineMat;
-  glint.parent = bodyPivot;
-
-  // ── Rounded Oxygen Backpack on Back (-Z) ──
-  const packBody = cast(B.MeshBuilder.CreateBox(`${name}_pack`, { width: 0.44, height: 0.56, depth: 0.24 }, scene));
-  packBody.position.set(0, 0.48, -0.36);
-  packBody.material = suitMat;
-  packBody.parent = bodyPivot;
-  const packTop = B.MeshBuilder.CreateSphere(`${name}_packTop`, { diameterX: 0.44, diameterY: 0.22, diameterZ: 0.24, segments: 12 }, scene);
-  packTop.position.set(0, 0.76, -0.36);
-  packTop.material = suitMat;
-  packTop.parent = bodyPivot;
-  const packBot = B.MeshBuilder.CreateSphere(`${name}_packBot`, { diameterX: 0.44, diameterY: 0.20, diameterZ: 0.24, segments: 12 }, scene);
-  packBot.position.set(0, 0.20, -0.36);
-  packBot.material = suitMat;
-  packBot.parent = bodyPivot;
-  const packLed = B.MeshBuilder.CreateBox(`${name}_packLed`, { width: 0.22, height: 0.045, depth: 0.03 }, scene);
-  packLed.position.set(0, 0.62, -0.485);
-  packLed.material = trimMat;
-  packLed.parent = bodyPivot;
-
-  // ── Recognizable Individual Outfits / Accessories ──
   if (isGuard) {
-    // Security tactical vest + belt + badge + peaked guard cap + antenna + flashlight
-    const vest = B.MeshBuilder.CreateCylinder(`${name}_vest`, { diameter: 0.82, height: 0.34, tessellation: 20 }, scene);
-    vest.scaling.set(1.0, 1.0, 0.90);
-    vest.position.y = 0.34;
-    vest.material = darkMat;
-    vest.parent = bodyPivot;
-    const belt = B.MeshBuilder.CreateTorus(`${name}_belt`, { diameter: 0.78, thickness: 0.065, tessellation: 22 }, scene);
-    belt.scaling.set(1.0, 1.0, 0.90);
-    belt.position.y = 0.22;
-    belt.material = goldMat;
-    belt.parent = bodyPivot;
-    const badge = B.MeshBuilder.CreateBox(`${name}_badge`, { width: 0.14, height: 0.14, depth: 0.04 }, scene);
-    badge.position.set(0.18, 0.40, 0.36);
-    badge.material = goldMat;
-    badge.parent = bodyPivot;
-
-    const capCrown = B.MeshBuilder.CreateCylinder(`${name}_cap`, { diameterTop: 0.68, diameterBottom: 0.60, height: 0.16, tessellation: 18 }, scene);
-    capCrown.position.set(0, 1.10, -0.02);
-    capCrown.material = darkMat;
-    capCrown.parent = bodyPivot;
-    const capBrim = B.MeshBuilder.CreateBox(`${name}_brim`, { width: 0.44, height: 0.04, depth: 0.28 }, scene);
-    capBrim.position.set(0, 1.02, 0.26);
-    capBrim.rotation.x = 0.14;
-    capBrim.material = darkMat;
-    capBrim.parent = bodyPivot;
-    const capStar = B.MeshBuilder.CreateBox(`${name}_cstar`, { width: 0.10, height: 0.09, depth: 0.03 }, scene);
-    capStar.position.set(0, 1.12, 0.31);
-    capStar.material = goldMat;
-    capStar.parent = bodyPivot;
-
-    const ant = B.MeshBuilder.CreateCylinder(`${name}_ant`, { diameter: 0.028, height: 0.34, tessellation: 6 }, scene);
-    ant.position.set(-0.18, 0.98, -0.36);
-    ant.material = darkMat;
-    ant.parent = bodyPivot;
-    const antTip = B.MeshBuilder.CreateSphere(`${name}_antTip`, { diameter: 0.07 }, scene);
-    antTip.position.set(-0.18, 1.15, -0.36);
-    antTip.material = trimMat;
-    antTip.parent = bodyPivot;
-
-    // Compact glowing side flashlight mounted on vest strap
-    const torch = B.MeshBuilder.CreateCylinder(`${name}_torch`, { diameter: 0.09, height: 0.24, tessellation: 10 }, scene);
-    torch.rotation.x = Math.PI / 2;
-    torch.position.set(0.41, 0.46, 0.20);
-    torch.material = darkMat;
-    torch.parent = bodyPivot;
-    const lens = B.MeshBuilder.CreateDisc(`${name}_tlens`, { radius: 0.042, tessellation: 10 }, scene);
-    lens.position.set(0, 0.122, 0);
-    lens.rotation.x = -Math.PI / 2;
-    lens.material = shineMat;
-    lens.parent = torch;
-  } else if (gear === "visor") {
-    // Aria Chen (SPECTRE-1): Sleek tactical headband + chest utility pouch + collar scarf
-    const band = B.MeshBuilder.CreateTorus(`${name}_hband`, { diameter: 0.72, thickness: 0.06, tessellation: 22 }, scene);
-    band.scaling.set(1.0, 1.0, 0.88);
-    band.position.y = 0.92;
-    band.material = darkMat;
-    band.parent = bodyPivot;
-    const crest = B.MeshBuilder.CreateBox(`${name}_crest`, { width: 0.26, height: 0.055, depth: 0.06 }, scene);
-    crest.position.set(0, 0.92, 0.32);
-    crest.material = trimMat;
-    crest.parent = bodyPivot;
-    const pouch = B.MeshBuilder.CreateBox(`${name}_pouch`, { width: 0.28, height: 0.12, depth: 0.10 }, scene);
-    pouch.position.set(0, 0.32, 0.35);
-    pouch.material = darkMat;
-    pouch.parent = bodyPivot;
-  } else if (gear === "glasses") {
-    // Marcus Cole (CIPHER): Cyber telemetry antenna + glowing scanner dish on backpack + chest tie
-    const ant = B.MeshBuilder.CreateCylinder(`${name}_mant`, { diameter: 0.032, height: 0.36, tessellation: 8 }, scene);
-    ant.position.set(0.14, 1.18, -0.08);
-    ant.material = darkMat;
-    ant.parent = bodyPivot;
-    const orb = B.MeshBuilder.CreateSphere(`${name}_morb`, { diameter: 0.10 }, scene);
-    orb.position.set(0.14, 1.36, -0.08);
-    orb.material = trimMat;
-    orb.parent = bodyPivot;
-    const tie = B.MeshBuilder.CreateBox(`${name}_tie`, { width: 0.10, height: 0.24, depth: 0.05 }, scene);
-    tie.position.set(0, 0.38, 0.34);
-    tie.material = darkMat;
-    tie.parent = bodyPivot;
-  } else if (gear === "headset") {
-    // Elena Vance (WARD): Tactical comms headset arch + glowing ear cups + mic boom
-    const arch = B.MeshBuilder.CreateTorus(`${name}_hsArch`, { diameter: 0.80, thickness: 0.05, tessellation: 20, arc: 0.5 }, scene);
-    arch.position.set(0, 0.72, 0.0);
-    arch.rotation.x = Math.PI / 2;
-    arch.material = darkMat;
-    arch.parent = bodyPivot;
-    [-0.41, 0.41].forEach((sx) => {
-      const cup = B.MeshBuilder.CreateCylinder(`${name}_cup`, { diameter: 0.20, height: 0.09, tessellation: 12 }, scene);
-      cup.rotation.z = Math.PI / 2;
-      cup.position.set(sx, 0.72, 0.0);
-      cup.material = trimMat;
-      cup.parent = bodyPivot;
-    });
-    const mic = B.MeshBuilder.CreateBox(`${name}_mic`, { width: 0.04, height: 0.04, depth: 0.26 }, scene);
-    mic.position.set(0.35, 0.62, 0.18);
-    mic.material = darkMat;
-    mic.parent = bodyPivot;
-  } else if (gear === "cap") {
-    // Devon Brooks (EXFIL-4): Driver baseball cap + utility strap
-    const capTop = B.MeshBuilder.CreateSphere(`${name}_dcap`, { diameterX: 0.66, diameterY: 0.32, diameterZ: 0.62, segments: 14 }, scene);
-    capTop.position.set(0, 1.08, -0.02);
-    capTop.material = darkMat;
-    capTop.parent = bodyPivot;
-    const brim = B.MeshBuilder.CreateBox(`${name}_dbrim`, { width: 0.42, height: 0.045, depth: 0.30 }, scene);
-    brim.position.set(0, 1.00, 0.26);
-    brim.rotation.x = 0.12;
-    brim.material = trimMat;
-    brim.parent = bodyPivot;
-    const strap = B.MeshBuilder.CreateBox(`${name}_strap`, { width: 0.09, height: 0.48, depth: 0.68 }, scene);
-    strap.position.set(0, 0.34, 0.0);
-    strap.rotation.z = 0.62;
-    strap.material = darkMat;
-    strap.parent = bodyPivot;
+    const cap = B.MeshBuilder.CreateCylinder(`${name}_gCap`, { diameterTop: 0.62, diameterBottom: 0.56, height: 0.14, tessellation: 16 }, scene);
+    cap.position.set(0, 1.66, -0.02); cap.material = darkMat; cap.parent = leanPivot;
+    const brim = B.MeshBuilder.CreateBox(`${name}_gBrim`, { width: 0.42, height: 0.035, depth: 0.24 }, scene);
+    brim.position.set(0, 1.60, 0.24); brim.material = darkMat; brim.parent = leanPivot;
+    const badge = B.MeshBuilder.CreateBox(`${name}_gBdg`, { width: 0.11, height: 0.10, depth: 0.03 }, scene);
+    badge.position.set(0, 1.68, 0.28); badge.material = makeMat(scene, `${name}_gold`, "#FFD400", 0.22, 0.88); badge.parent = leanPivot;
   }
 
-  // ── Short Stubby Rounded Legs ──
-  const makeLeg = (side) => {
-    const hip = new B.TransformNode(`${name}_legP_${side}`, scene);
-    hip.position.set(side * 0.20, 0.36, 0);
-    hip.parent = root;
-    const leg = cast(B.MeshBuilder.CreateCylinder(`${name}_leg_${side}`, { diameter: 0.26, height: 0.32, tessellation: 14 }, scene));
-    leg.position.y = -0.18;
-    leg.material = suitMat;
-    leg.parent = hip;
-    const foot = B.MeshBuilder.CreateSphere(`${name}_ft_${side}`, { diameterX: 0.26, diameterY: 0.18, diameterZ: 0.30, segments: 12 }, scene);
-    foot.position.set(0, -0.31, 0.03);
-    foot.material = isGuard ? darkMat : suitMat;
-    foot.parent = hip;
-    return { hip };
-  };
-  const legL = makeLeg(-1);
-  const legR = makeLeg(1);
+  let glbAnims = null;
+  let glbWeights = {};
+  let phase = Math.random() * 6.28;
+  let smoothSpeed = 0;
 
-  // Smooth procedural Among Us waddle/run/jump/interact/confrontation animation controller
-  const anim = { phase: Math.random() * 6.28, speed: 0, crouch: 0 };
+  const attachGLB = (container, sg) => {
+    const inst = container.instantiateModelsToScene((n) => `${n}_${name}`, false, { doNotInstantiate: true });
+    const holder = new B.TransformNode(`${name}_auHolder`, scene);
+    holder.parent = leanPivot;
+    // Per Yashraj's verified orientation in babylonGame.js:1584, visor faces +Z when rotated PI!
+    holder.rotation.y = Math.PI;
+    holder.scaling.setAll(_auScale);
+    holder.position.set(0, _auOffset.y, 0);
+
+    const clonedMats = new Set();
+    const tint = B.Color3.FromHexString(isGuard ? "#334155" : coatHex);
+
+    inst.rootNodes.forEach((rn) => {
+      rn.parent = holder;
+      rn.getChildMeshes(false).forEach((m) => {
+        if (m.getTotalVertices && m.getTotalVertices() > 0) {
+          m.alwaysSelectAsActiveMesh = true;
+          m.isPickable = false;
+          m.receiveShadows = true;
+          if (sg) sg.addShadowCaster(m, true);
+          if (m.material && !clonedMats.has(m.material)) {
+            const mCopy = m.material.clone(`${m.material.name}_${name}`);
+            clonedMats.add(mCopy);
+            mCopy.backFaceCulling = true;
+            // Preserve Yashraj's original 1K UV atlas while selectively recoloring ONLY the red suit pixels!
+            if (mCopy.albedoTexture) {
+              const origTex = mCopy.albedoTexture;
+              const targetHex = isGuard ? "#1E293B" : coatHex;
+              getRecoloredCrewTexture(scene, origTex, targetHex, isGuard).then((newTex) => {
+                if (newTex) {
+                  mCopy.albedoTexture = newTex;
+                  mCopy.albedoColor = new B.Color3(1, 1, 1);
+                  mCopy.emissiveTexture = newTex;
+                  mCopy.emissiveColor = new B.Color3(0.20, 0.20, 0.20);
+                }
+              });
+            }
+            if (mCopy.clearCoat) { mCopy.clearCoat.isEnabled = true; mCopy.clearCoat.intensity = 0.55; mCopy.clearCoat.roughness = 0.14; }
+            m.material = mCopy;
+          }
+        }
+      });
+    });
+
+    // Map Yashraj's 6 skeletal animation clips cleanly!
+    glbAnims = {};
+    glbWeights = {};
+    (inst.animationGroups || []).forEach((g) => {
+      g.stop();
+      const k = g.name.toLowerCase();
+      const norm = k.includes("walk") ? "walk"
+        : k.includes("run") ? "run"
+        : k.includes("jump") ? "jump"
+        : k.includes("sit") ? "sit"
+        : k.includes("victory") ? "victory"
+        : k.includes("idle") ? "idle"
+        : k;
+      glbAnims[norm] = g;
+      glbWeights[norm] = norm === "idle" ? 1.0 : 0.0;
+      g.start(true, 1.0);
+      g.setWeightForAllAnimatables(norm === "idle" ? 1.0 : 0.0);
+    });
+
+    fallback.setEnabled(false);
+  };
+
+  if (_auContainer) attachGLB(_auContainer, shadowGen);
+  else _pendingAttach.push(attachGLB);
 
   function animate(dt, mode = "idle", moveSpeed = 0) {
-    anim.speed += (moveSpeed - anim.speed) * Math.min(1, dt * 11);
-    const targetCrouch = mode === "crouch" ? 1 : 0;
-    anim.crouch += (targetCrouch - anim.crouch) * Math.min(1, dt * 12);
+    smoothSpeed += (moveSpeed - smoothSpeed) * Math.min(1, dt * 11);
+    phase += dt * (smoothSpeed > 0.25 ? 11.5 : 3.2);
 
-    const isMoving = anim.speed > 0.25 && !["idle", "interact", "scan", "fight_guard", "fight_player"].includes(mode);
-    const rate = mode === "run" || mode === "chase" ? 16.5 : mode === "crouch" ? 7.5 : 11.2;
-    anim.phase += dt * (isMoving ? rate : 3.2);
-    const s = Math.sin(anim.phase);
-    const c = Math.cos(anim.phase);
-
-    // Reset dynamic rotations smoothly
-    bodyPivot.rotation.z *= Math.max(0, 1 - dt * 10);
-    bodyPivot.rotation.x *= Math.max(0, 1 - dt * 10);
-    bodyPivot.scaling.set(1, 1 - anim.crouch * 0.20, 1);
-
-    if (mode === "jump") {
-      bodyPivot.position.y = 0.46;
-      bodyPivot.scaling.set(0.92, 1.12, 0.94);
-      legL.hip.rotation.x = 0.48;
-      legR.hip.rotation.x = -0.36;
-      bodyPivot.rotation.x = 0.10;
-    } else if (mode === "interact") {
-      // Rhythmic terminal data-extraction scan nod
-      bodyPivot.position.y = 0.42 + Math.abs(Math.sin(anim.phase * 2.8)) * 0.05;
-      bodyPivot.rotation.x = 0.18 + Math.sin(anim.phase * 3.5) * 0.08;
-      legL.hip.rotation.x = 0;
-      legR.hip.rotation.x = 0;
-      visorMat.emissiveColor = B.Color3.FromHexString("#FDE68A").scale(0.65 + 0.35 * Math.sin(anim.phase * 6));
-    } else if (mode === "fight_guard") {
-      // Non-graphic energetic cartoon confrontation lunge!
-      const lunge = Math.sin(anim.phase * 6.5);
-      bodyPivot.position.y = 0.44 + Math.abs(lunge) * 0.16;
-      bodyPivot.rotation.x = 0.22 + lunge * 0.18;
-      bodyPivot.rotation.z = Math.cos(anim.phase * 5.0) * 0.24;
-      legL.hip.rotation.x = lunge * 0.6;
-      legR.hip.rotation.x = -lunge * 0.6;
-    } else if (mode === "fight_player") {
-      // Non-graphic playful bounce-back / scuffle tumble!
-      const wobble = Math.sin(anim.phase * 7.2);
-      bodyPivot.position.y = 0.40 + Math.abs(wobble) * 0.14;
-      bodyPivot.rotation.x = -0.18 + wobble * 0.22;
-      bodyPivot.rotation.z = Math.sin(anim.phase * 6.2) * 0.30;
-      legL.hip.rotation.x = -wobble * 0.65;
-      legR.hip.rotation.x = wobble * 0.65;
-    } else if (mode === "scan") {
-      bodyPivot.position.y = 0.42 + Math.sin(anim.phase) * 0.025;
-      bodyPivot.rotation.y = Math.sin(anim.phase * 0.9) * 0.38;
-      legL.hip.rotation.x = 0;
-      legR.hip.rotation.x = 0;
-    } else if (isMoving) {
-      const amp = mode === "run" || mode === "chase" ? 0.78 : mode === "crouch" ? 0.36 : 0.56;
-      legL.hip.rotation.x = s * amp;
-      legR.hip.rotation.x = -s * amp;
-      bodyPivot.position.y = 0.42 - anim.crouch * 0.10 + Math.abs(s) * (mode === "run" || mode === "chase" ? 0.095 : 0.055);
-      bodyPivot.rotation.z = c * (mode === "run" || mode === "chase" ? 0.11 : 0.075);
-      bodyPivot.rotation.x = mode === "run" || mode === "chase" ? 0.20 : 0.06 + anim.crouch * 0.12;
-      bodyPivot.rotation.y *= Math.max(0, 1 - dt * 10);
-      visorMat.emissiveColor = B.Color3.FromHexString(isGuard ? "#EF4444" : "#38BDF8").scale(isGuard ? 0.38 : 0.22);
+    // Weighted skeletal cross-fade on Yashraj's real among_us_perfect.glb clips!
+    if (glbAnims) {
+      const desired = mode === "run" || mode === "chase" ? "run"
+        : mode === "walk" || mode === "crouch" ? "walk"
+        : mode === "jump" || mode === "rappel" ? "jump"
+        : mode === "interact" ? "victory"
+        : mode === "sit" ? "sit"
+        : "idle";
+      const targetClip = glbAnims[desired] ? desired : (glbAnims.idle ? "idle" : Object.keys(glbAnims)[0]);
+      const blend = 1 - Math.exp(-12 * dt);
+      for (const nameKey of Object.keys(glbAnims)) {
+        const g = glbAnims[nameKey];
+        const tw = nameKey === targetClip ? 1.0 : 0.0;
+        const nw = (glbWeights[nameKey] ?? 0) + (tw - (glbWeights[nameKey] ?? 0)) * blend;
+        glbWeights[nameKey] = nw < 0.005 ? 0 : nw > 0.995 ? 1 : nw;
+        g.setWeightForAllAnimatables(glbWeights[nameKey]);
+        if (nameKey === "walk") g.speedRatio = Math.max(0.85, Math.min(1.6, smoothSpeed / 4.2));
+        else if (nameKey === "run") g.speedRatio = Math.max(0.95, Math.min(1.5, smoothSpeed / 6.8));
+        else g.speedRatio = 1.0;
+      }
     } else {
-      legL.hip.rotation.x *= Math.max(0, 1 - dt * 10);
-      legR.hip.rotation.x *= Math.max(0, 1 - dt * 10);
-      bodyPivot.position.y = 0.42 - anim.crouch * 0.10 + Math.sin(anim.phase) * 0.022;
-      bodyPivot.rotation.y *= Math.max(0, 1 - dt * 10);
-      visorMat.emissiveColor = B.Color3.FromHexString(isGuard ? "#EF4444" : "#38BDF8").scale(isGuard ? 0.38 : 0.22);
+      // Procedural bean fallback animation before GLB finishes
+      const s = Math.sin(phase);
+      const amp = smoothSpeed > 0.25 ? (mode === "run" || mode === "chase" ? 0.65 : 0.45) : 0;
+      legL.rotation.x = s * amp;
+      legR.rotation.x = -s * amp;
     }
+
+    // Secondary polish + rappel/confrontation bounce
+    let pitch = 0, roll = 0, dy = 0, sy = 1.0;
+    if (mode === "rappel") { pitch = -0.22; dy = 0.04; sy = 1.04; }
+    else if (mode === "interact") { pitch = 0.14; dy = Math.abs(Math.sin(phase * 2.5)) * 0.04; }
+    else if (mode === "fight_guard") {
+      const l = Math.sin(phase * 6.0);
+      pitch = 0.22 + l * 0.18; roll = Math.cos(phase * 5.0) * 0.24; dy = Math.abs(l) * 0.16;
+    } else if (mode === "fight_player") {
+      const w = Math.sin(phase * 6.5);
+      pitch = -0.18 + w * 0.22; roll = w * 0.28; dy = Math.abs(w) * 0.14;
+    } else if (mode === "crouch") { sy = 0.80; dy = -0.05; }
+    else if (mode === "run" || mode === "chase") { pitch = 0.09; roll = Math.sin(phase) * 0.035; }
+    else if (mode === "walk") { pitch = 0.035; roll = Math.sin(phase) * 0.022; }
+    else if (mode === "jump") { sy = 1.07; pitch = -0.05; }
+    else { dy = Math.sin(phase * 0.7) * 0.015; }
+
+    const k = 1 - Math.exp(-14 * dt);
+    leanPivot.rotation.x += (pitch - leanPivot.rotation.x) * k;
+    leanPivot.rotation.z += (roll - leanPivot.rotation.z) * k;
+    leanPivot.position.y += (dy - leanPivot.position.y) * k;
+    const sxz = 1.0 / Math.sqrt(sy);
+    leanPivot.scaling.set(
+      leanPivot.scaling.x + (sxz - leanPivot.scaling.x) * k,
+      leanPivot.scaling.y + (sy - leanPivot.scaling.y) * k,
+      leanPivot.scaling.z + (sxz - leanPivot.scaling.z) * k
+    );
   }
 
-  return { root, hips: bodyPivot, torsoPivot: bodyPivot, headPivot: bodyPivot, animate };
+  return { root, hips: leanPivot, torsoPivot: leanPivot, headPivot: leanPivot, animate };
 }
 
-// Create visible translucent volumetric vision cone on floor plane for patrolling guards
 export function createGuardVisionCone(scene, parent, range = 12, fovDeg = 58) {
   const halfRad = (fovDeg * Math.PI) / 360;
   const segs = 16;
@@ -344,9 +308,9 @@ export function createGuardVisionCone(scene, parent, range = 12, fovDeg = 58) {
   vd.applyToMesh(mesh);
 
   const mat = new B.StandardMaterial("guardConeMat_" + Math.random(), scene);
-  mat.diffuseColor = B.Color3.FromHexString("#FDE68A");
+  mat.diffuseColor = B.Color3.FromHexString("#FFD400");
   mat.emissiveColor = B.Color3.FromHexString("#F59E0B");
-  mat.alpha = 0.21;
+  mat.alpha = 0.22;
   mat.disableLighting = true;
   mat.backFaceCulling = false;
   mesh.material = mat;

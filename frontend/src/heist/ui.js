@@ -23,6 +23,7 @@ export function createUIController(callbacks) {
 
   // HUD readouts
   const hudFloor = document.getElementById("hud-floor");
+  const hudYou = document.getElementById("hud-you");
   const hudFloorName = document.getElementById("hud-floor-name");
   const hudData = document.getElementById("hud-data");
   const hudSecurity = document.getElementById("hud-security");
@@ -84,16 +85,36 @@ export function createUIController(callbacks) {
     }
   }
 
-  function updateHUD(state, floorObj, playerPos, playerYaw, guards = []) {
+  function updateHUD(state, floorObj, playerPos, playerYaw, guards = [], roomLabel = "", fps = 0) {
     const def = FLOOR_DEFS[state.currentFloor];
     hudFloor.textContent = def.code;
-    hudFloorName.textContent = def.name;
+    hudFloorName.textContent = roomLabel ? `${def.name} · ${roomLabel}` : def.name;
+    const radarFloorEl = document.getElementById("radar-floor");
+    if (radarFloorEl) radarFloorEl.textContent = state.currentFloor === 0 ? "G" : `${state.currentFloor}F`;
+    const fpsEl = document.getElementById("hud-fps");
+    if (fpsEl && fps > 0) fpsEl.textContent = `${Math.round(fps)} FPS`;
+    const secDot = document.getElementById("hud-sec-dot");
+    if (secDot) {
+      secDot.className = `live-dot ${state.securityStatus === "ALERT" ? "" : state.securityStatus === "SUSPICIOUS" ? "amber" : "sage"}`;
+    }
+    // Update Yashraj-style 4F -> 3F -> 2F -> 1F downward progress segments
+    document.querySelectorAll("#hud-floor-track .room-seg").forEach((seg) => {
+      const sf = Number(seg.getAttribute("data-floor"));
+      seg.classList.toggle("active", sf === state.currentFloor);
+      seg.classList.toggle("done", state.currentFloor === 0 || (sf > state.currentFloor && state.currentFloor > 0));
+    });
     const fTotal = floorObj.dataNodes.length;
     const fDone = floorObj.dataNodes.filter((n) => n.collected).length;
+    const youDone = floorObj.dataNodes.filter((n) => state.playerCollectedIds?.has(n.id)).length;
     if (state.mode === "escape") {
       hudData.textContent = `TOTAL: ${state.collectedIds.size}/${state.totalDataTarget}`;
+      if (hudYou) hudYou.textContent = "EXFIL";
     } else {
       hudData.textContent = `DATA COLLECTED: ${fDone}/${fTotal}`;
+      if (hudYou) {
+        hudYou.textContent = youDone >= 1 ? "YOU: 1/1 ✓" : "YOU: 0/1";
+        hudYou.className = youDone >= 1 ? "hud-you-pill ok" : "hud-you-pill";
+      }
     }
 
     hudSecurity.textContent = state.securityStatus;
@@ -101,11 +122,15 @@ export function createUIController(callbacks) {
 
     const floorRemaining = fTotal - fDone;
     if (state.mode === "escape") {
-      hudObjective.textContent = "Run south through the lobby doors to Devon's black SUV!";
+      hudObjective.textContent = "Sprint south with Arjun & Priya to Rohan's white SUV!";
+    } else if (youDone < 1 && floorRemaining === 1) {
+      hudObjective.textContent = `Grab the last data file yourself to unlock the North Elevator!`;
+    } else if (youDone < 1) {
+      hudObjective.textContent = `Collect 1 data file yourself (Arjun & Priya grab the other ${floorRemaining - 1}).`;
     } else if (floorRemaining > 0) {
-      hudObjective.textContent = `Collect ${floorRemaining} more data file${floorRemaining > 1 ? "s" : ""} on Floor ${def.code}.`;
+      hudObjective.textContent = `Your file secured! Wait for Arjun & Priya (${floorRemaining} left) or grab it yourself.`;
     } else {
-      hudObjective.textContent = `All data collected! Head to Elevator (North) & crack Python lock.`;
+      hudObjective.textContent = `All 4/4 files collected! Head to North Elevator for Python auth.`;
     }
 
     hudStance.textContent = state.isJumping
@@ -159,24 +184,49 @@ export function createUIController(callbacks) {
     radarCtx.arc(cx, cy, w * 0.48, 0, Math.PI * 2);
     radarCtx.clip();
 
-    radarCtx.fillStyle = "rgba(8, 12, 20, 0.88)";
+    radarCtx.fillStyle = "#0E0E0E";
     radarCtx.fillRect(0, 0, w, h);
 
-    // Subtle concentric grid + building outline
-    radarCtx.strokeStyle = isEscape ? "rgba(239,68,68,0.45)" : "rgba(56,189,248,0.35)";
-    radarCtx.lineWidth = 1.5;
+    // Subtle concentric grid ring (BlackVault Alert Yellow dial)
+    radarCtx.strokeStyle = "rgba(242,237,228,0.10)";
+    radarCtx.lineWidth = 1.0;
+    radarCtx.beginPath();
+    radarCtx.arc(cx, cy, OUTER_R * scale * 0.52, 0, Math.PI * 2);
+    radarCtx.stroke();
+
+    // Map world (x, z) -> canvas (dx, dy) with North (+Z) up, South (-Z) down
+    const toPx = (wx, wz) => [cx + wx * scale, cy - wz * scale];
+
+    // ROUND corporate building outline (cyberpunk-megapolis Signal Cyan!)
+    radarCtx.strokeStyle = isEscape ? "rgba(255,79,100,0.85)" : "rgba(67,246,232,0.75)";
+    radarCtx.lineWidth = 1.8;
     radarCtx.beginPath();
     radarCtx.arc(cx, cy, OUTER_R * scale, 0, Math.PI * 2);
     radarCtx.stroke();
 
-    // Central service core
-    radarCtx.fillStyle = "rgba(30,41,59,0.95)";
+    // Faint room suite boundaries on floors 1-4 matching the 4 real enclosed rooms
+    if (!isEscape) {
+      radarCtx.strokeStyle = "rgba(67,246,232,0.22)";
+      radarCtx.lineWidth = 1.0;
+      [
+        [-17.2, -10.8, -8.2, -1.6],
+        [  8.2, -10.8, 17.2, -1.6],
+        [-17.2,   5.2, -8.2, 14.4],
+        [  8.2,   5.2, 17.2, 14.4],
+      ].forEach(([x0, z0, x1, z1]) => {
+        const [px, py] = toPx(x0, z1);
+        radarCtx.strokeRect(px, py, (x1 - x0) * scale, (z1 - z0) * scale);
+      });
+    }
+
+    // Round central elevator core
+    radarCtx.fillStyle = "#081726";
     radarCtx.beginPath();
     radarCtx.arc(cx, cy, CORE_R * scale, 0, Math.PI * 2);
     radarCtx.fill();
-
-    // Map world (x, z) -> canvas (dx, dy) with North (+Z) up, South (-Z) down
-    const toPx = (wx, wz) => [cx + wx * scale, cy - wz * scale];
+    radarCtx.strokeStyle = "rgba(246,168,77,0.52)";
+    radarCtx.lineWidth = 1.0;
+    radarCtx.stroke();
 
     // Cover boxes
     radarCtx.fillStyle = "rgba(100,116,139,0.42)";
@@ -192,7 +242,7 @@ export function createUIController(callbacks) {
       radarCtx.fillRect(ex - 5, ey - 4, 10, 8);
     } else {
       const [ex, ey] = toPx(floorObj.elevatorTerminal.x, floorObj.elevatorTerminal.z);
-      radarCtx.fillStyle = floorObj.elevatorTerminal.isUnlocked() ? "#22C55E" : "#38BDF8";
+      radarCtx.fillStyle = floorObj.elevatorTerminal.isUnlocked() ? "#38E08E" : "#43F6E8";
       radarCtx.fillRect(ex - 4, ey - 4, 8, 8);
     }
 
@@ -231,11 +281,22 @@ export function createUIController(callbacks) {
       radarCtx.fill();
     });
 
-    // Player chevron
+    // Draw cooperative AI teammates (Arjun = cyan dot, Priya = amber dot)
+    if (Array.isArray(window.__heistTeammates)) {
+      window.__heistTeammates.forEach((tm) => {
+        const [tx, ty] = toPx(tm.x, tm.z);
+        radarCtx.fillStyle = tm.color;
+        radarCtx.beginPath();
+        radarCtx.arc(tx, ty, 3.6, 0, Math.PI * 2);
+        radarCtx.fill();
+      });
+    }
+
+    // Player chevron (Signal Cyan #43F6E8)
     const [px, py] = toPx(playerPos.x, playerPos.z);
     radarCtx.translate(px, py);
     radarCtx.rotate(playerYaw);
-    radarCtx.fillStyle = "#38BDF8";
+    radarCtx.fillStyle = "#43F6E8";
     radarCtx.beginPath();
     radarCtx.moveTo(0, -6);
     radarCtx.lineTo(4.5, 5);

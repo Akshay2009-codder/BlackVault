@@ -3,101 +3,179 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="BlackVault — Corporate Data Heist: The Final Extraction (Babylon.js 3D Stealth-Action & Python ML Game)." />
-  <title>BlackVault — Corporate Data Heist: The Final Extraction</title>
+  <meta name="description" content="BlackVault — Corporate Data Heist (Round HQ, Blender 5.3 Assets, Megapolis × Square UI, Babylon.js 7)." />
+  <title>BlackVault — Corporate Data Heist (Babylon.js)</title>
   <link rel="icon" type="image/svg+xml" href="assets/brand/blackvault-logo.svg" />
   <link rel="preconnect" href="https://cdn.babylonjs.com" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="heist.css" />
 </head>
 <body>
   <canvas id="scene"></canvas>
   <div id="alert-vignette" aria-hidden="true"></div>
 
-  <!-- Loading Screen -->
+  <!-- Loading Screen (Aerial Transit Noir) -->
   <div id="loading-screen" role="status">
-    <div class="load-title">BLACK<span>VAULT</span></div>
-    <div class="load-sub">INITIALIZING BABYLON.JS STEALTH ENGINE...</div>
+    <div class="load-shell">
+      <div class="load-eyebrow">AERIAL TRANSIT NOIR · BLENDER 5.3 PIPELINE</div>
+      <div class="load-title">BLACK<strong>VAULT</strong></div>
+      <div class="loading-line"><i></i></div>
+      <div class="load-sub">STREAMING ROUND HQ &amp; 3D GLB ASSETS...</div>
+    </div>
   </div>
 
-  <!-- Main Menu -->
+  <!-- Main Menu (cyberpunk-megapolis Sightlines × square-ui Precision Shell) -->
   <div id="main-menu" class="hidden">
-    <div class="menu-card">
-      <div class="menu-eyebrow">OPERATION 01 · NIGHTFALL INFILTRATION</div>
-      <h1 class="menu-title">CORPORATE<br />DATA HEIST<span>THE FINAL EXTRACTION</span></h1>
-      <p class="menu-desc">
-        Infiltrate BlackVault's circular headquarters with your 4-member squad. Evade patrolling guards, extract 15 confidential data nodes across four distinct floors, crack real Python &amp; Machine Learning elevator locks, and sprint to the extraction SUV.
-      </p>
-      <div class="menu-actions">
-        <button id="btn-start" class="btn-primary" type="button">Start Game</button>
-        <button id="btn-continue" class="btn-secondary hidden" type="button">Continue</button>
-        <button id="btn-settings" class="btn-secondary" type="button">Settings</button>
-        <button id="btn-exit" class="btn-secondary" type="button">Exit</button>
-      </div>
-      <div class="menu-team-strip">
-        <span class="team-chip">SPECTRE-1 · Aria</span>
-        <span class="team-chip">CIPHER · Marcus</span>
-        <span class="team-chip">WARD · Elena</span>
-        <span class="team-chip">EXFIL-4 · Devon</span>
-      </div>
+    <div class="flight-cartography" aria-hidden="true">
+      <span class="flight-line primary"></span>
+      <span class="flight-line secondary"></span>
+      <div class="anchor-beacon"><i></i><i></i><i></i><i></i></div>
+      <span class="route-label">SEC-04 // ROUND HQ · ALT 27M</span>
+      <span class="route-label lower">HELI → JALI → RASSI → EXFIL</span>
     </div>
+
+    <header class="signal-header">
+      <div class="brand-lockup">
+        <img class="brand-emblem" src="assets/brand/blackvault-logo.svg" alt="BlackVault" />
+        <div>
+          <p>SECTOR 04 · BABYLON.JS 7 · BLENDER 5.3</p>
+          <h1>BLACK<strong>VAULT</strong> // HEIST</h1>
+        </div>
+      </div>
+      <nav class="sq-top-nav">
+        <a href="tower.html" class="sq-nav-chip">5F TOWER</a>
+        <a href="game.html" class="sq-nav-chip">THREE.JS HQ</a>
+        <span class="sq-live-pill"><i class="live-dot"></i> LIVE 4F → G</span>
+      </nav>
+    </header>
+
+    <div class="menu-copy">
+      <p class="eyebrow">OPERATION // DATA EXTRACTION</p>
+      <h2>CORPORATE<br />DATA <em>HEIST</em></h2>
+      <p class="menu-lead">
+        Land on the <strong>round HQ rooftop</strong> by helicopter, <strong>unbolt the Blender-modeled roof jali first</strong>, drop <strong>one braided rope (rassi)</strong>, and breach Floor 04. Steal <strong>1 file</strong> yourself while Arjun &amp; Priya raid the other 3 rooms, evade 2 patrolling guards, clear Python/ML auth, and escape in Rohan's SUV.
+      </p>
+
+      <div class="operator-grid">
+        <div class="operator-card active">
+          <span class="operator-index">01</span>
+          <strong>Ananya</strong>
+          <span>SPECTRE-1 · YOU</span>
+          <small>Unbolts jali, drops rope, extracts 1 key file.</small>
+        </div>
+        <div class="operator-card">
+          <span class="operator-index">02</span>
+          <strong>Arjun</strong>
+          <span>CIPHER · TECH</span>
+          <small>AI teammate pulling data &amp; ML overrides.</small>
+        </div>
+        <div class="operator-card">
+          <span class="operator-index">03</span>
+          <strong>Priya</strong>
+          <span>WARD · SEC</span>
+          <small>Counter-intel &amp; secondary room raids.</small>
+        </div>
+        <div class="operator-card">
+          <span class="operator-index">04</span>
+          <strong>Rohan</strong>
+          <span>EXFIL-4 · SUV</span>
+          <small>Standing by on the south boulevard.</small>
+        </div>
+      </div>
+
+      <div class="menu-btn-row">
+        <button id="btn-start" class="launch-button" type="button">Launch Heist <span>→</span></button>
+        <button id="btn-continue" class="secondary-button hidden" type="button">Continue</button>
+        <button id="btn-settings" class="secondary-button" type="button">Settings</button>
+        <button id="btn-exit" class="secondary-button" type="button">Exit</button>
+      </div>
+      <p class="control-strip">BLENDER 5.3 GLBs · HATCH · ROOF JALI · BRAIDED ROPE · 42U RACKS · CONSOLES</p>
+    </div>
+
+    <div class="menu-corner north" aria-hidden="true"></div>
+    <div class="menu-corner south" aria-hidden="true"></div>
   </div>
 
-  <!-- Minimal Tactical HUD -->
+  <!-- Gameplay HUD (Megapolis Edge Instruments — Center Clear!) -->
   <div id="heist-hud" class="hidden">
-    <div class="hud-tl">
-      <div class="hud-mission">MISSION: DATA EXTRACTION</div>
-      <div class="hud-row">
-        <span class="hud-floor-big">FLOOR <span id="hud-floor">01</span></span>
-        <span class="hud-data-pill"><span id="hud-data">DATA COLLECTED: 0/3</span></span>
+    <div class="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+
+    <!-- Top-Left Clipped Telemetry Panel -->
+    <div class="hud-tl megapolis-panel">
+      <div class="hud-top-row">
+        <img src="assets/brand/blackvault-logo.svg" width="16" height="16" alt="" />
+        <span class="eyebrow-sm">FL <b id="hud-floor">04</b></span>
+        <span class="hud-chip" id="hud-data">DATA COLLECTED: 0/4</span>
+        <span id="hud-you" class="hud-you-pill">YOU: 0/1</span>
+        <span id="hud-security" class="hud-sec sec-normal">NORMAL</span>
       </div>
-      <div class="hud-floor-name" id="hud-floor-name">Executive Office Floor</div>
-      <span id="hud-security" class="hud-sec sec-normal">NORMAL</span>
+      <div class="hud-floor-name" id="hud-floor-name">Central Data &amp; Security Floor</div>
+      <div class="hud-room-track" id="hud-floor-track" aria-label="Floor progression 4F to 1F">
+        <span class="room-seg active" data-floor="4" title="4F Security Vault"></span>
+        <span class="room-seg" data-floor="3" title="3F AI & Data"></span>
+        <span class="room-seg" data-floor="2" title="2F R&D Labs"></span>
+        <span class="room-seg" data-floor="1" title="1F Executive HQ"></span>
+      </div>
       <div id="hud-objective" class="hud-obj">Extract confidential nodes.</div>
-      <div class="hud-health-wrap"><div id="hud-health-bar"></div></div>
+      <div class="meter"><i id="hud-health-bar" style="width:100%"></i></div>
     </div>
 
-    <div id="hud-detect-wrap" class="hidden">
-      <div class="detect-label">DETECTION</div>
-      <div class="detect-bar-bg"><div id="hud-detect-fill"></div></div>
+    <!-- Top-Center Detection Readout -->
+    <div id="hud-detect-wrap" class="megapolis-panel hidden">
+      <div class="detect-label">SECURITY LOCK // DETECTION</div>
+      <div class="meter"><i id="hud-detect-fill" style="width:0%"></i></div>
     </div>
 
-    <div class="hud-radar">
+    <!-- Top-Right Round Radar Instrument -->
+    <div class="hud-radar megapolis-panel">
+      <div class="radar-head">
+        <span>RADAR // <b id="radar-floor">4F</b></span>
+        <span id="hud-fps">60 FPS</span>
+      </div>
       <canvas id="radar-canvas" width="164" height="164"></canvas>
     </div>
 
-    <div class="hud-bl">
+    <!-- Bottom-Left Minimal Keybind Strip (NO PAD Icon!) -->
+    <div class="hud-bl megapolis-panel">
       <span id="hud-stance" class="hud-stance">STAND</span>
-      <span><kbd>WASD</kbd> Move</span>
+      <span><kbd>WASD</kbd> / <kbd>Scroll</kbd> Move</span>
       <span><kbd>Shift</kbd> Run</span>
       <span><kbd>Space</kbd> Jump</span>
-      <span><kbd>E</kbd> Collect Data</span>
-      <span><kbd>Mouse</kbd> Look</span>
+      <span><kbd>E</kbd> Collect</span>
       <span><kbd>Esc</kbd> Pause</span>
     </div>
 
-    <div id="interact-prompt" class="hidden">[E] Interact</div>
+    <div id="interact-prompt" class="hidden">[ E ] Interact</div>
   </div>
 
-  <!-- Team Radio Comms Toast -->
-  <div id="radio-toast" class="hidden" role="status" aria-live="polite">
-    <div id="radio-sender">CIPHER · Marcus Cole</div>
-    <div id="radio-text">Comms online.</div>
+  <!-- Radio Comms Toast -->
+  <div id="radio-toast" class="diagnostics-overlay hidden" role="status" aria-live="polite">
+    <span id="radio-sender">CIPHER · Arjun Mehta</span>
+    <b id="radio-text">Comms online.</b>
   </div>
 
-  <!-- Cutscene Overlay -->
+  <!-- Rooftop Breach Cutscene Overlay (1 JALI -> 2 RASSI -> 3 DROP) -->
   <div id="cutscene-overlay" class="hidden">
-    <div class="cine-bar cine-top"></div>
-    <div id="char-intro-card" class="hidden">
-      <div id="cic-callsign">SPECTRE-1</div>
-      <div id="cic-name">Aria Chen</div>
+    <div class="cine-bar cine-top">
+      <span class="cine-brand">BLACK<strong>VAULT</strong> // ROOFTOP BREACH</span>
+      <div class="hud-breach-strip" id="cine-breach-strip">
+        <span class="hb-step active" id="cb-jali"><i>1</i> JALI</span>
+        <span class="hb-sep">→</span>
+        <span class="hb-step" id="cb-rope"><i>2</i> RASSI</span>
+        <span class="hb-sep">→</span>
+        <span class="hb-step" id="cb-drop"><i>3</i> DROP</span>
+      </div>
+    </div>
+    <div id="char-intro-card" class="megapolis-panel hidden">
+      <div id="cic-callsign">[ SPECTRE-1 ]</div>
+      <div id="cic-name">Ananya Sharma</div>
       <div id="cic-role">Field Infiltrator</div>
       <div id="cic-bio">Lead stealth operative.</div>
     </div>
     <div class="cine-bar cine-bottom">
-      <span id="cutscene-subtitle">SECTOR 01 · NIGHTFALL</span>
+      <span id="cutscene-subtitle">BLACKVAULT ROUND HQ · DAYLIGHT</span>
       <button id="cutscene-skip-btn" type="button">Skip <kbd>Space</kbd></button>
     </div>
   </div>
@@ -105,91 +183,108 @@
   <div id="mission-title-flash" class="hidden">MISSION 01: OPERATION DATA EXTRACTION</div>
 
   <div id="elevator-transition" class="hidden">
-    <div id="elevator-trans-label">ASCENDING...</div>
+    <div class="loading-line"><i></i></div>
+    <div id="elevator-trans-label">DESCENDING...</div>
   </div>
 
-  <!-- Pause Menu -->
+  <!-- Square-UI Dashboard Shell: Pause Menu -->
   <div id="pause-menu" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <h2>PAUSED</h2>
-      <p class="modal-lead">Mission suspended. Floor progress is saved automatically.</p>
-      <div class="modal-btns">
-        <button id="pause-resume-btn" class="btn-primary" type="button">Resume</button>
-        <button id="pause-restart-btn" class="btn-secondary" type="button">Restart Floor</button>
-        <button id="pause-replay-btn" class="btn-secondary" type="button">Replay Helicopter Intro</button>
-        <button id="pause-settings-btn" class="btn-secondary" type="button">Settings</button>
-        <a href="tower.html" class="btn-secondary" style="text-decoration:none;">5-Floor Tower Mode</a>
-        <a href="game.html" class="btn-secondary" style="text-decoration:none;">Three.js HQ Mode</a>
-        <button id="pause-menu-btn" class="btn-secondary" type="button">Main Menu</button>
+    <div class="sq-modal">
+      <div class="sq-modal-head">
+        <span class="sq-breadcrumb">BlackVault / System / <b>Paused</b></span>
+      </div>
+      <div class="sq-modal-body">
+        <h2>Mission Suspended</h2>
+        <p class="modal-lead">Floor progress saves automatically to local storage.</p>
+        <div class="modal-btns">
+          <button id="pause-resume-btn" class="launch-button" style="margin-top:0;width:100%;" type="button">Resume Mission →</button>
+          <button id="pause-restart-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Restart Floor</button>
+          <button id="pause-replay-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Replay Heli &amp; Rope Intro</button>
+          <button id="pause-settings-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Settings</button>
+          <div class="sq-two-col">
+            <a href="tower.html" class="secondary-button" style="margin-top:0;text-decoration:none;">5F Tower</a>
+            <a href="game.html" class="secondary-button" style="margin-top:0;text-decoration:none;">Three.js HQ</a>
+          </div>
+          <button id="pause-menu-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Main Menu</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Settings Modal -->
+  <!-- Square-UI Dashboard Shell: Settings -->
   <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <h2>SETTINGS</h2>
-      <div class="setting-row"><label for="set-volume">Master Volume</label><input id="set-volume" type="range" min="0" max="100" value="85" /></div>
-      <div class="setting-row"><label for="set-music">Music &amp; Tension Pulse</label><input id="set-music" type="checkbox" checked /></div>
-      <div class="setting-row"><label for="set-voice">Team Radio Voice Synthesis</label><input id="set-voice" type="checkbox" checked /></div>
-      <div class="setting-row"><label for="set-sens">Mouse Look Sensitivity</label><input id="set-sens" type="range" min="40" max="200" value="100" /></div>
-      <div class="setting-row">
-        <label for="set-quality">Render Quality</label>
-        <select id="set-quality">
-          <option value="high">High (1.0x)</option>
-          <option value="balanced">Balanced (1.15x)</option>
-          <option value="performance">Performance (1.5x)</option>
-        </select>
-      </div>
-      <div class="modal-btns" style="margin-top: 20px;">
-        <button id="settings-close-btn" class="btn-primary" type="button">Save &amp; Close</button>
+    <div class="sq-modal">
+      <div class="sq-modal-head"><span class="sq-breadcrumb">BlackVault / System / <b>Calibration</b></span></div>
+      <div class="sq-modal-body">
+        <h2>Settings</h2>
+        <div class="sq-settings-list">
+          <div class="setting-row"><label for="set-volume">Master Volume</label><input id="set-volume" type="range" min="0" max="100" value="85" /></div>
+          <div class="setting-row"><label for="set-music">Music &amp; Tension Pulse</label><input id="set-music" type="checkbox" checked /></div>
+          <div class="setting-row"><label for="set-voice">Team Radio Voice Synthesis</label><input id="set-voice" type="checkbox" checked /></div>
+          <div class="setting-row"><label for="set-sens">Mouse Look Sensitivity</label><input id="set-sens" type="range" min="40" max="200" value="100" /></div>
+          <div class="setting-row">
+            <label for="set-quality">Render Quality</label>
+            <select id="set-quality">
+              <option value="high">High (FXAA + Bloom)</option>
+              <option value="balanced">Balanced (FXAA)</option>
+              <option value="performance">Performance (Max FPS)</option>
+            </select>
+          </div>
+        </div>
+        <button id="settings-close-btn" class="launch-button" style="width:100%;" type="button">Save &amp; Apply ✓</button>
       </div>
     </div>
   </div>
 
-  <!-- Mission Failed Modal -->
+  <!-- Square-UI Mission Failed Modal -->
   <div id="mission-failed-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <h2 class="fail-title">MISSION FAILED</h2>
-      <p id="fail-reason" class="modal-lead">SECURITY GUARDS CAUGHT YOU!</p>
-      <div class="modal-btns">
-        <button id="fail-retry-btn" class="btn-primary" type="button">Restart Floor</button>
-        <button id="fail-menu-btn" class="btn-secondary" type="button">Return to Main Menu</button>
+    <div class="sq-modal sq-fail">
+      <div class="sq-modal-head"><span class="sq-breadcrumb">BlackVault / Alert / <b>Breach</b></span></div>
+      <div class="sq-modal-body">
+        <h2 class="fail-title">MISSION FAILED</h2>
+        <p id="fail-reason" class="modal-lead">SECURITY GUARDS CAUGHT YOU!</p>
+        <div class="modal-btns">
+          <button id="fail-retry-btn" class="launch-button" style="margin-top:0;width:100%;" type="button">Restart Floor ↺</button>
+          <button id="fail-menu-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Return to Main Menu</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Mission Complete Modal -->
+  <!-- Square-UI Mission Complete Dashboard -->
   <div id="mission-complete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div class="modal-card">
-      <h2 class="vic-title">MISSION COMPLETED</h2>
-      <p class="modal-lead">DATA SUCCESSFULLY EXTRACTED · OPERATION SUCCESSFUL</p>
-      <div class="stats-grid">
-        <div class="stat-box"><label>DATA COLLECTED</label><span id="vic-data">15 / 15</span></div>
-        <div class="stat-box"><label>TIME TAKEN</label><span id="vic-time">00:00</span></div>
-        <div class="stat-box"><label>AUTH RATING</label><span id="vic-stars">0 / 15 ★</span></div>
-        <div class="stat-box"><label>ALERTS TRIPPED</label><span id="vic-alerts">0</span></div>
-      </div>
-      <div class="modal-btns">
-        <button id="vic-replay-btn" class="btn-primary" type="button">Play Again</button>
-        <button id="vic-menu-btn" class="btn-secondary" type="button">Main Menu</button>
+    <div class="sq-modal sq-vic">
+      <div class="sq-modal-head"><span class="sq-breadcrumb">BlackVault / Extraction / <b>Complete</b></span></div>
+      <div class="sq-modal-body">
+        <h2 class="vic-title">MISSION COMPLETED</h2>
+        <p class="modal-lead">DATA SUCCESSFULLY EXTRACTED · OPERATION SUCCESSFUL</p>
+        <div class="stats-grid">
+          <div class="stat-box"><label>DATA COLLECTED</label><span id="vic-data">16 / 16</span></div>
+          <div class="stat-box"><label>TIME TAKEN</label><span id="vic-time">00:00</span></div>
+          <div class="stat-box"><label>AUTH RATING</label><span id="vic-stars">0 / 15 ★</span></div>
+          <div class="stat-box"><label>ALERTS TRIPPED</label><span id="vic-alerts">0</span></div>
+        </div>
+        <div class="modal-btns">
+          <button id="vic-replay-btn" class="launch-button" style="margin-top:0;width:100%;" type="button">Play Again →</button>
+          <button id="vic-menu-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Main Menu</button>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Full-Screen PyCharm-Inspired Python Authentication IDE -->
+  <!-- Square-UI Dashboard Shell × Aerial Transit Noir Python/ML IDE -->
   <div id="pycharm-ide" class="hidden" role="dialog" aria-modal="true" aria-label="Elevator Python Authentication IDE">
     <div class="ide-shell">
       <div class="ide-topbar">
         <div class="ide-brand">
-          <div class="ide-dots"><i class="r"></i><i class="y"></i><i class="g"></i></div>
-          <span>BLACKVAULT PYCHARM // ELEVATOR AUTH</span>
+          <span class="ide-sq-logo">BV</span>
+          <span class="sq-breadcrumb">BlackVault / <b>Elevator Auth</b> / challenge.py</span>
         </div>
         <div class="ide-meta">
           <div class="ide-timer-wrap">
-            <svg viewBox="0 0 44 44" width="26" height="26" aria-hidden="true">
-              <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="4" />
-              <circle id="ide-timer-ring" cx="22" cy="22" r="18" fill="none" stroke="#10B981" stroke-width="4" stroke-dasharray="113.1" stroke-dashoffset="0" transform="rotate(-90 22 22)" />
+            <svg viewBox="0 0 44 44" width="24" height="24" aria-hidden="true">
+              <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(67,246,232,0.18)" stroke-width="4" />
+              <circle id="ide-timer-ring" cx="22" cy="22" r="18" fill="none" stroke="#43F6E8" stroke-width="4" stroke-dasharray="113.1" stroke-dashoffset="0" transform="rotate(-90 22 22)" />
             </svg>
             <span id="ide-timer">02:30</span>
           </div>
@@ -201,12 +296,12 @@
 
       <div class="ide-grid">
         <aside class="ide-tree">
-          <div class="tree-head">PROJECT // HEIST</div>
+          <div class="tree-head">WORKSPACE</div>
           <div class="tree-item active" id="ide-tree-py">challenge.py</div>
           <div class="tree-item">dataset_preview.csv</div>
           <div class="tree-item">expected_output.txt</div>
-          <div class="tree-head" style="margin-top: 18px;">ENVIRONMENT</div>
-          <div class="tree-item">Python 3 (Safe Sandbox)</div>
+          <div class="tree-head" style="margin-top: 20px;">RUNTIME</div>
+          <div class="tree-item">Python 3 · Safe AST</div>
           <div class="tree-item">numpy · pandas · math</div>
         </aside>
 
@@ -217,7 +312,7 @@
           </div>
           <h3 id="ide-challenge-title">Elevator Authentication</h3>
           <div id="ide-brief"></div>
-          <button id="ide-hint-btn" type="button">Request Marcus Hint</button>
+          <button id="ide-hint-btn" type="button">Request Arjun Hint</button>
           <div id="ide-hint-box" class="hidden"></div>
         </section>
 
@@ -233,13 +328,13 @@
           <pre id="ide-preview-pre" class="hidden"></pre>
 
           <div class="ide-console-wrap">
-            <div class="ide-console-head">TERMINAL // AUTHENTICATION OUTPUT</div>
+            <div class="ide-console-head">TERMINAL // AUTHENTICATION STREAM</div>
             <div id="ide-console"></div>
           </div>
 
           <div class="ide-actions">
             <button id="ide-run-btn" type="button">Run Code (Ctrl+Enter)</button>
-            <button id="ide-submit-btn" type="button">Submit &amp; Unlock Elevator</button>
+            <button id="ide-submit-btn" type="button">Submit &amp; Unlock Elevator →</button>
           </div>
         </section>
       </div>

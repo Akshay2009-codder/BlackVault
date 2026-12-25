@@ -72,10 +72,31 @@ export function createIDEController({ onSuccess, onFail, onClose, onRadio }) {
         window.require(["vs/editor/editor.main"], () => {
           if (editor) return;
           monacoReady = true;
+          try {
+            window.monaco.editor.defineTheme("megapolis-noir", {
+              base: "vs-dark",
+              inherit: true,
+              rules: [
+                { token: "comment", foreground: "6B8C93", fontStyle: "italic" },
+                { token: "keyword", foreground: "43F6E8", fontStyle: "bold" },
+                { token: "string", foreground: "6EE7B7" },
+                { token: "number", foreground: "F6A84D" },
+                { token: "type", foreground: "93C5FD" },
+              ],
+              colors: {
+                "editor.background": "#030813",
+                "editor.foreground": "#EBFFFF",
+                "editorCursor.foreground": "#43F6E8",
+                "editor.lineHighlightBackground": "#081726",
+                "editorLineNumber.foreground": "#4F6B74",
+                "editor.selectionBackground": "#43F6E830",
+              },
+            });
+          } catch {}
           editor = window.monaco.editor.create(editorHost, {
             value: activeChallenge ? (savedDrafts[activeChallenge.id] ?? activeChallenge.starterCode) : "",
             language: "python",
-            theme: "vs-dark",
+            theme: "megapolis-noir",
             automaticLayout: true,
             fontFamily: "'JetBrains Mono', monospace",
             fontSize: 13.5,
@@ -249,7 +270,7 @@ export function createIDEController({ onSuccess, onFail, onClose, onRadio }) {
         }, 1450);
       } else {
         setStatus(`VERIFICATION FAILED · ${attemptsLeft} LEFT`, "denied");
-        onRadio?.("marcus", `Check the terminal diff, Aria. ${attemptsLeft} attempt${attemptsLeft > 1 ? "s" : ""} remaining!`);
+        onRadio?.("marcus", `Check the terminal diff, Ananya. ${attemptsLeft} attempt${attemptsLeft > 1 ? "s" : ""} remaining!`);
       }
     }
   }
