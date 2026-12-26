@@ -317,8 +317,8 @@ export function createHeistMaterials(scene) {
   cityWinMat.albedoTexture = cityWinTex;
   cityWinMat.emissiveTexture = cityWinTex;
   cityWinMat.emissiveColor = new B.Color3(0.32, 0.30, 0.28);
-  cityWinMat.roughness = 0.22;
-  cityWinMat.metallic = 0.68;
+  cityWinMat.roughness = 0.10;
+  cityWinMat.metallic = 0.80;
 
   const screenMat = new B.StandardMaterial("heistScrMat", scene);
   screenMat.diffuseTexture = screenTex;
@@ -333,38 +333,37 @@ export function createHeistMaterials(scene) {
   helipadMat.albedoTexture = helipadTex;
   helipadMat.albedoColor = B.Color3.White();
 
-  // ── Floor Biome PBR Packs (Deep Cinematic Contrast — Zero Washed-Out Grey!) ──
+  // ── Floor Biome PBR Packs (Clean Subtle Honed Stone/Wood Normal Maps) ──
   const execFloor = mkPBR("execFloorMat", "walnut",
-    { baseHex: "#432E20", slats: 10, roughness: 0.36, metallic: 0.04, normalStrength: 2.0, seed: 11 },
-    { uScale: 10, vScale: 10, normalLevel: 0.44, aoStrength: 0.85, aniso: 8 },
+    { baseHex: "#4A3322", slats: 10, roughness: 0.44, metallic: 0.0, normalStrength: 0.6, seed: 11 },
+    { uScale: 10, vScale: 10, normalLevel: 0.10, aoStrength: 0.52, aniso: 8 },
     256
   );
   const rdFloor = mkPBR("rdFloorMat", "tileGrid",
-    { baseHex: "#242830", groutHex: "#101318", accentHex: "#C9A15A", tiles: 4, groutWidth: 0.012, veins: false, borderLine: false, roughness: 0.50, metallic: 0.16, normalStrength: 1.7, seed: 22 },
-    { uScale: 9, vScale: 9, normalLevel: 0.40, aoStrength: 0.86, aniso: 8 },
+    { baseHex: "#2A2F38", groutHex: "#141820", accentHex: "#C9A15A", tiles: 4, groutWidth: 0.012, veins: false, borderLine: false, roughness: 0.50, metallic: 0.04, normalStrength: 0.6, seed: 22 },
+    { uScale: 9, vScale: 9, normalLevel: 0.10, aoStrength: 0.52, aniso: 8 },
     256
   );
   const aiFloor = mkPBR("aiFloorMat", "tileGrid",
-    { baseHex: "#121822", groutHex: "#070B10", accentHex: "#38BDF8", tiles: 4, groutWidth: 0.011, borderLine: true, roughness: 0.34, metallic: 0.24, normalStrength: 1.8, seed: 33 },
-    { uScale: 9, vScale: 9, normalLevel: 0.42, aoStrength: 0.88, aniso: 8 },
+    { baseHex: "#151C26", groutHex: "#080C12", accentHex: "#38BDF8", tiles: 4, groutWidth: 0.011, borderLine: true, roughness: 0.36, metallic: 0.08, normalStrength: 0.6, seed: 33 },
+    { uScale: 9, vScale: 9, normalLevel: 0.10, aoStrength: 0.52, aniso: 8 },
     256
   );
-  // F4 Security Vault: rich monolithic dark obsidian-basalt slabs w/ fine gunmetal hairlines!
   const secFloor = mkPBR("secFloorMat", "tileGrid",
-    { baseHex: "#0F131A", groutHex: "#06080C", accentHex: "#665844", tiles: 2, groutWidth: 0.009, veins: false, borderLine: false, roughness: 0.28, metallic: 0.24, normalStrength: 1.5, seed: 44 },
-    { uScale: 8, vScale: 8, normalLevel: 0.36, aoStrength: 0.88, aniso: 8 },
+    { baseHex: "#181C24", groutHex: "#090C11", accentHex: "#665844", tiles: 2, groutWidth: 0.009, veins: false, borderLine: false, roughness: 0.34, metallic: 0.06, normalStrength: 0.5, seed: 44 },
+    { uScale: 8, vScale: 8, normalLevel: 0.08, aoStrength: 0.52, aniso: 8 },
     256
   );
   const lobbyFloor = mkPBR("lobbyFloorMat", "tileGrid",
-    { baseHex: "#C8BEB0", groutHex: "#827868", accentHex: "#B89A62", tiles: 2, groutWidth: 0.010, veins: true, borderLine: false, roughness: 0.30, metallic: 0.04, normalStrength: 1.5, seed: 19 },
-    { uScale: 9, vScale: 9, normalLevel: 0.34, aoStrength: 0.82, aniso: 8 },
+    { baseHex: "#CFC5B6", groutHex: "#8C8272", accentHex: "#B89A62", tiles: 2, groutWidth: 0.010, veins: true, borderLine: false, roughness: 0.30, metallic: 0.02, normalStrength: 0.5, seed: 19 },
+    { uScale: 9, vScale: 9, normalLevel: 0.08, aoStrength: 0.50, aniso: 8 },
     256
   );
 
-  // Architectural Solids & Finishes (lean 64px–128px PBR packs = 4x faster boot!)
+  // Architectural Solids & Finishes (smooth metals/anodized/glazed; rough ONLY where matte!)
   const walnut = mkPBR("walnutMat", "walnut",
-    { baseHex: "#4F311D", slats: 8, roughness: 0.40, metallic: 0.03, normalStrength: 3.4, seed: 55 },
-    { uScale: 4, vScale: 1, normalLevel: 0.82, aoStrength: 0.90, aniso: 4 },
+    { baseHex: "#4F311D", slats: 8, roughness: 0.28, metallic: 0.04, normalStrength: 1.6, seed: 55 },
+    { uScale: 4, vScale: 1, normalLevel: 0.24, aoStrength: 0.72, aniso: 4 },
     128
   );
   const asphalt = mkPBR("asphaltMat", "asphalt",
@@ -378,50 +377,31 @@ export function createHeistMaterials(scene) {
     128
   );
   const concrete = mkPBR("wallLimestone", "concrete",
-    { baseHex: "#D4CCC0", tiles: 2, roughness: 0.76, metallic: 0.02, normalStrength: 1.5, seed: 88 },
-    { uScale: 8, vScale: 1, normalLevel: 0.34, aoStrength: 0.82, aniso: 4 },
+    { baseHex: "#D4CCC0", tiles: 2, roughness: 0.88, metallic: 0.0, normalStrength: 1.4, seed: 88 },
+    { uScale: 8, vScale: 1, normalLevel: 0.30, aoStrength: 0.80, aniso: 4 },
     64
   );
   const wallCream = mkPBR("wallCream", "concrete",
-    { baseHex: "#D6CEC2", tiles: 2, roughness: 0.78, metallic: 0.02, normalStrength: 1.4, seed: 89 },
-    { uScale: 5, vScale: 2, normalLevel: 0.40, aoStrength: 0.82 },
+    { baseHex: "#DDD5C8", tiles: 2, roughness: 0.90, metallic: 0.0, normalStrength: 1.2, seed: 89 },
+    { uScale: 5, vScale: 2, normalLevel: 0.26, aoStrength: 0.78 },
     64
   );
   const wallLab = mkPBR("wallLab", "concrete",
-    { baseHex: "#8290A0", tiles: 3, roughness: 0.54, metallic: 0.16, normalStrength: 1.5, seed: 91 },
-    { uScale: 5, vScale: 2, normalLevel: 0.42, aoStrength: 0.86 },
+    { baseHex: "#96A2B0", tiles: 3, roughness: 0.86, metallic: 0.0, normalStrength: 1.2, seed: 91 },
+    { uScale: 5, vScale: 2, normalLevel: 0.26, aoStrength: 0.80 },
     64
   );
-  const wallDark = mkPBR("wallDark", "brushedMetal",
-    { baseHex: "#151A22", roughness: 0.36, metallic: 0.58, normalStrength: 1.8, seed: 92 },
-    { uScale: 4, vScale: 2, normalLevel: 0.42, aoStrength: 0.88 },
+  // Real matte architectural dark wall vs true metallic steel/brass/chrome/anodized trim
+  const wallDark = mkPBR("wallDark", "concrete",
+    { baseHex: "#1E2430", tiles: 2, roughness: 0.86, metallic: 0.0, normalStrength: 1.1, seed: 92 },
+    { uScale: 4, vScale: 2, normalLevel: 0.22, aoStrength: 0.82 },
     64
   );
-  const obsidian = mkPBR("obsidian", "brushedMetal",
-    { baseHex: "#12161E", roughness: 0.32, metallic: 0.62, normalStrength: 1.4, seed: 101 },
-    { uScale: 4, vScale: 2, normalLevel: 0.28, aoStrength: 0.88, aniso: 4 },
-    64
-  );
-  const steel = mkPBR("steel", "brushedMetal",
-    { baseHex: "#3C4656", roughness: 0.34, metallic: 0.80, seed: 102 },
-    { uScale: 2, vScale: 2, normalLevel: 0.42, aoStrength: 0.86, aniso: 4 },
-    64
-  );
-  const chrome = mkPBR("chrome", "brushedMetal",
-    { baseHex: "#CBD4DE", roughness: 0.14, metallic: 0.94, normalStrength: 0.8, seed: 109 },
-    { uScale: 2, vScale: 2, normalLevel: 0.12, aoStrength: 0.78 },
-    64
-  );
-  const gold = mkPBR("brass", "brushedMetal",
-    { baseHex: "#CFA55E", roughness: 0.22, metallic: 0.90, normalStrength: 1.0, seed: 103 },
-    { uScale: 2, vScale: 2, normalLevel: 0.16, aoStrength: 0.80 },
-    64
-  );
-  const copper = mkPBR("copperMetal", "brushedMetal",
-    { baseHex: "#B87040", roughness: 0.24, metallic: 0.88, seed: 108 },
-    { uScale: 2, vScale: 2, normalLevel: 0.34, aoStrength: 0.84 },
-    64
-  );
+  const obsidian = mk("obsidian", "#181D26", 0.30, 0.76);
+  const steel    = mk("steel", "#525D6E", 0.24, 0.88);
+  const chrome   = mk("chrome", "#D8E0E8", 0.08, 0.98);
+  const gold     = mk("brass", "#D6AE66", 0.20, 0.94);
+  const copper   = mk("copperMetal", "#C27848", 0.22, 0.92);
   const lawn = mkPBR("sunlitLawn", "lawn",
     { baseHex: "#44623B", normalStrength: 3.6, seed: 104 },
     { uScale: 34, vScale: 34, normalLevel: 0.78, aoStrength: 0.88, aniso: 4 },
@@ -433,40 +413,32 @@ export function createHeistMaterials(scene) {
     64
   );
   const leather = mkPBR("tanLeather", "stone",
-    { baseHex: "#704228", roughness: 0.42, metallic: 0.04, normalStrength: 2.2, seed: 106 },
-    { uScale: 2, vScale: 2, normalLevel: 0.52, aoStrength: 0.86 },
+    { baseHex: "#704228", roughness: 0.32, metallic: 0.04, normalStrength: 1.2, seed: 106 },
+    { uScale: 2, vScale: 2, normalLevel: 0.22, aoStrength: 0.75 },
     64
   );
   const ceramic = mkPBR("ceramic", "stone",
-    { baseHex: "#E6E0D6", roughness: 0.24, metallic: 0.04, normalStrength: 0.8, seed: 112 },
-    { uScale: 2, vScale: 2, normalLevel: 0.18, aoStrength: 0.80 },
+    { baseHex: "#E6E0D6", roughness: 0.10, metallic: 0.05, normalStrength: 0.3, seed: 112 },
+    { uScale: 2, vScale: 2, normalLevel: 0.04, aoStrength: 0.62 },
     64
   );
   const ceiling = mkPBR("ceilingSlate", "tileGrid",
-    { baseHex: "#151921", groutHex: "#0B0E14", tiles: 4, groutWidth: 0.016, roughness: 0.82, metallic: 0.10, normalStrength: 1.4, seed: 114 },
-    { uScale: 10, vScale: 10, normalLevel: 0.36, aoStrength: 0.90 },
+    { baseHex: "#151921", groutHex: "#0B0E14", tiles: 4, groutWidth: 0.016, roughness: 0.78, metallic: 0.08, normalStrength: 1.0, seed: 114 },
+    { uScale: 10, vScale: 10, normalLevel: 0.24, aoStrength: 0.82 },
     64
   );
   const solarMat = mkPBR("solarPanelMat", "tileGrid",
-    { baseHex: "#12243B", groutHex: "#8EA4BA", tiles: 6, groutWidth: 0.025, roughness: 0.16, metallic: 0.72, normalStrength: 1.8, seed: 115 },
-    { uScale: 3, vScale: 3, normalLevel: 0.36, aoStrength: 0.84 },
+    { baseHex: "#12243B", groutHex: "#8EA4BA", tiles: 6, groutWidth: 0.025, roughness: 0.08, metallic: 0.78, normalStrength: 0.6, seed: 115 },
+    { uScale: 3, vScale: 3, normalLevel: 0.08, aoStrength: 0.65 },
     64
   );
-  const hvacMat = mkPBR("hvacMetal", "brushedMetal",
-    { baseHex: "#4D5662", roughness: 0.44, metallic: 0.62, normalStrength: 1.8, seed: 116 },
-    { uScale: 2, vScale: 2, normalLevel: 0.42, aoStrength: 0.84 },
-    64
-  );
+  const hvacMat = mk("hvacMetal", "#555E6A", 0.58, 0.25);
   const cityPodium = mkPBR("cityPodiumMat", "concrete",
-    { baseHex: "#555C66", tiles: 4, roughness: 0.74, metallic: 0.06, normalStrength: 1.6, seed: 117 },
-    { uScale: 3, vScale: 2, normalLevel: 0.40, aoStrength: 0.84 },
+    { baseHex: "#555C66", tiles: 4, roughness: 0.70, metallic: 0.06, normalStrength: 1.2, seed: 117 },
+    { uScale: 3, vScale: 2, normalLevel: 0.28, aoStrength: 0.80 },
     64
   );
-  const cityTrim = mkPBR("cityTrimMat", "brushedMetal",
-    { baseHex: "#9098A4", roughness: 0.40, metallic: 0.40, normalStrength: 1.2, seed: 118 },
-    { uScale: 3, vScale: 1, normalLevel: 0.24, aoStrength: 0.80 },
-    64
-  );
+  const cityTrim = mk("cityTrimMat", "#9098A4", 0.42, 0.35);
   const roadPaint = mkPBR("roadPaint", "asphalt",
     { baseHex: "#DAD4C9", roughness: 0.72, metallic: 0.02, normalStrength: 1.4, seed: 119 },
     { uScale: 6, vScale: 6, normalLevel: 0.22, aoStrength: 0.76 },
@@ -477,11 +449,7 @@ export function createHeistMaterials(scene) {
     { uScale: 4, vScale: 4, normalLevel: 0.50, aoStrength: 0.86 },
     64
   );
-  const armor = mkPBR("guardArmor", "brushedMetal",
-    { baseHex: "#1B2330", roughness: 0.36, metallic: 0.50, normalStrength: 1.5, seed: 121 },
-    { uScale: 2, vScale: 2, normalLevel: 0.34, aoStrength: 0.86 },
-    64
-  );
+  const armor = mk("guardArmor", "#202836", 0.58, 0.18);
 
   // Subsurface scattering foliage in rich natural olive/sage/forest hues
   const leafDark = enableSubsurfaceScattering(mk("leafDark", "#2C4C2F", 0.72, 0.02), "#7FA35B", 0.48);
@@ -541,12 +509,14 @@ export function createHeistMaterials(scene) {
     }
   }, 6, 1, true);
 
-  const extGlass = mk("extLowEGlass", "#0A111C", 0.05, 0.38, "#162436", 0.24, 0.72, true);
+  const extGlass = mk("extLowEGlass", "#0B1522", 0.04, 0.55, "#162436", 0.20, 0.70, true);
   extGlass.albedoTexture = curtainTex;
   extGlass.emissiveTexture = curtainTex;
-  attachFresnelRim(extGlass, "#FFE0B2", 3.4, 0.34);
+  attachFresnelRim(extGlass, "#FFE8C8", 3.6, 0.42);
 
-  const intGlass = mk("intGlassTeal", "#6D889C", 0.12, 0.18, null, 0, 0.14, false);
+  const intGlass = mk("intGlassTeal", "#A8C8DC", 0.04, 0.28, "#8BB8D8", 0.06, 0.20, false);
+  attachFresnelRim(intGlass, "#DCEEFF", 3.2, 0.28);
+  const frostedGlass = mk("frostedGlass", "#C8D8E6", 0.48, 0.06, "#9FB8CC", 0.04, 0.36, false);
   const water = mk("waterMat", "#195D7A", 0.06, 0.38, null, 0, 0.82, true);
   attachFresnelRim(water, "#FFE8C6", 3.2, 0.26);
   const ropeMat = mk("rappelRope", "#C89B54", 0.88, 0.02, "#A67C3A", 0.06);
@@ -586,6 +556,7 @@ export function createHeistMaterials(scene) {
     whiteGlow:  mk("whiteGlow", "#F4EFE6", 0.16, 0.0, "#FFF5E0", 1.02),
     extGlass,
     intGlass,
+    frostedGlass,
     leather,
     fabric,
     ceramic,

@@ -461,8 +461,17 @@ export function createCutsceneController(scene, camera, heli, suv, teamRigs, uiH
         const focus = teamRigs[activeM.id].root.position;
         const orbitSide = (memberIdx % 2 === 0 ? 1 : -1) * 3.6;
         const pan = Math.sin(subT * 0.65) * 0.65;
+        const cGoalX = focus.x + orbitSide + pan;
+        const cGoalZ = focus.z - 5.2;
+        // Turn every visible squad member cleanly so their VISOR faces straight toward the camera!
+        TEAM_MEMBERS.forEach((m, i) => {
+          if (subT - i * 0.45 > 0) {
+            const rig = teamRigs[m.id];
+            rig.root.rotation.y = Math.atan2(cGoalX - rig.root.position.x, cGoalZ - rig.root.position.z);
+          }
+        });
         setCameraGoal(
-          focus.x + orbitSide + pan, ROOF_Y + 3.65, focus.z - 5.2,
+          cGoalX, ROOF_Y + 3.65, cGoalZ,
           focus.x, ROOF_Y + 2.35, focus.z,
           0.73, dt, 4.0,
           orbitSide > 0 ? 0.016 : -0.016
@@ -505,9 +514,11 @@ export function createCutsceneController(scene, camera, heli, suv, teamRigs, uiH
           }
         }
         teamRigs.aria.root.position.set(0, ROOF_Y + 1.56, hatchZ + 1.9);
+        const jCamX = -5.0 + u * 2.1, jCamZ = hatchZ - 4.7;
+        teamRigs.aria.root.rotation.y = Math.atan2(jCamX - 0, jCamZ - (hatchZ + 1.9));
         teamRigs.aria.animate(dt, "interact", 0);
         setCameraGoal(
-          -5.0 + u * 2.1, hatchY + 3.05, hatchZ - 4.7,
+          jCamX, hatchY + 3.05, jCamZ,
           0.65, hatchY + 0.42, hatchZ + 0.15,
           0.76 - u * 0.03, dt, 4.6,
           0.012
@@ -534,6 +545,7 @@ export function createCutsceneController(scene, camera, heli, suv, teamRigs, uiH
             s.node.rotation.z = Math.sin(elapsed * 2.4 - i * 0.22) * 0.026 * u;
           });
         }
+        teamRigs.aria.root.rotation.y = Math.atan2(5.8 - teamRigs.aria.root.position.x, (hatchZ - 8.4) - teamRigs.aria.root.position.z);
         teamRigs.aria.animate(dt, "interact", 0);
         setCameraGoal(
           5.8, hatchY + 1.9 - u * 4.4, hatchZ - 8.4,
@@ -579,8 +591,12 @@ export function createCutsceneController(scene, camera, heli, suv, teamRigs, uiH
         teamRigs.devon.animate(dt, "idle", 0);
 
         const leadY = (ROOF_Y + 1.45) * (1 - k) + targetFloorY * k;
+        const dCamX = 8.8 - k * 2.2, dCamZ = hatchZ - 11.4;
+        dropIds.forEach((id) => {
+          teamRigs[id].root.rotation.y = Math.atan2(dCamX - teamRigs[id].root.position.x, dCamZ - teamRigs[id].root.position.z);
+        });
         setCameraGoal(
-          8.8 - k * 2.2, leadY + 2.6, hatchZ - 11.4,
+          dCamX, leadY + 2.6, dCamZ,
           0, leadY + 0.50, hatchZ - 0.4,
           0.88 + Math.sin(k * Math.PI) * 0.08, dt, 4.2,
           -0.025 * (1 - k * 0.5)

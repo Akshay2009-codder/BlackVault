@@ -626,7 +626,7 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
   entSignBack.position.set(0, 6.66, -SHELL_R - 8.40); entSignBack.material = mats.obsidian; entSignBack.parent = hqRoot;
   const entSignPlane = B.MeshBuilder.CreatePlane("entSign", { width: 11.4, height: 1.62 }, scene);
   entSignPlane.position.set(0, 6.66, -SHELL_R - 8.57);
-  entSignPlane.rotation.y = Math.PI;
+  entSignPlane.rotation.y = 0;
   entSignPlane.material = signMat; entSignPlane.parent = hqRoot;
 
   const northSignBack = B.MeshBuilder.CreateBox("roofSignNorthBack", { width: 13.8, height: 2.25, depth: 0.34 }, scene);

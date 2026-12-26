@@ -82,7 +82,7 @@ function addBox(scene, parent, list, name, w, h, d, x, y, z, mat, opts = {}) {
   return m;
 }
 
-/** 4 framed walnut/biome+brass+glass rooms with wide 4m doorways & DOUBLE-SIDED crisp 1024px headers! */
+/** 4 BIG full-height framed corporate suites (~112 m² each, 5.0m floor-to-ceiling!) with wide 4.4m doorways! */
 function buildFourSuiteRooms(scene, group, mats, fObj, floorId, accentHex, baseMat = null) {
   const m = ROOM_SUITE_META[floorId];
   const glowMat = makeFloorGlowMat(scene, accentHex, 0.20);
@@ -90,25 +90,32 @@ function buildFourSuiteRooms(scene, group, mats, fObj, floorId, accentHex, baseM
 
   const makeRoom = (side, z0, z1, label) => {
     const wallX = side < 0 ? -8.2 : 8.2;
-    const outerX = side < 0 ? -17.2 : 17.2;
+    const outerX = side < 0 ? -17.8 : 17.8;
     const midZ = (z0 + z1) / 2;
+    const wallH = 5.05; // Seals flush from floor top (0.10m) to ceiling slab bottom (5.15m)!
 
-    buildFramedPartition(scene, group, mats, fObj, wallX, z0, wallX, midZ - 2.0, 3.25, null, accentHex, baseMat);
-    buildFramedPartition(scene, group, mats, fObj, wallX, midZ + 2.0, wallX, z1, 3.25, null, accentHex, baseMat);
+    buildFramedPartition(scene, group, mats, fObj, wallX, z0, wallX, midZ - 2.2, wallH, null, accentHex, baseMat);
+    buildFramedPartition(scene, group, mats, fObj, wallX, midZ + 2.2, wallX, z1, wallH, null, accentHex, baseMat);
 
-    // Double-sided crisp room header (ZERO mirrored backwards text from inside rooms!)
-    buildDoubleSidedSign(scene, group, mats, wallX, 3.45, midZ, 3.65, 0.64, 0.26, -Math.PI / 2, label, accentHex);
+    // Double-sided crisp room header mounted cleanly inside the doorway lintel
+    buildDoubleSidedSign(scene, group, mats, wallX, 3.92, midZ, 4.1, 0.70, 0.26, -Math.PI / 2, label, accentHex);
 
-    threshItems.push({ x: wallX, y: 0.106, z: midZ, sx: 0.28, sy: 0.014, sz: 3.9 });
-    buildFramedPartition(scene, group, mats, fObj, wallX, z0, outerX - side * 2.2, z0, 3.15, null, accentHex, baseMat);
-    buildFramedPartition(scene, group, mats, fObj, wallX, z1, outerX - side * 2.2, z1, 3.15, null, accentHex, baseMat);
-    addFloorGlowPool(scene, group, glowMat, side < 0 ? -13.2 : 13.2, midZ, 6.0);
+    // Full brass doorway lintel framing the 4.4m wide suite entry so walls read structurally complete
+    const lintel = B.MeshBuilder.CreateBox(`rmLintel_${floorId}_${side}_${z0}`, { width: 0.26, height: 0.12, depth: 4.56 }, scene);
+    lintel.position.set(wallX, 3.46, midZ); lintel.material = mats.steel || mats.obsidian; lintel.isPickable = false; lintel.parent = group;
+    const headerWall = B.MeshBuilder.CreateBox(`rmHdrWall_${floorId}_${side}_${z0}`, { width: 0.22, height: 1.63, depth: 4.40 }, scene);
+    headerWall.position.set(wallX, 4.335, midZ); headerWall.material = baseMat || mats.wallCream; headerWall.isPickable = false; headerWall.parent = group;
+
+    threshItems.push({ x: wallX, y: 0.106, z: midZ, sx: 0.30, sy: 0.014, sz: 4.3 });
+    buildFramedPartition(scene, group, mats, fObj, wallX, z0, outerX, z0, wallH, null, accentHex, baseMat);
+    buildFramedPartition(scene, group, mats, fObj, wallX, z1, outerX, z1, wallH, null, accentHex, baseMat);
+    addFloorGlowPool(scene, group, glowMat, side < 0 ? -13.0 : 13.0, midZ, 8.2);
   };
 
-  makeRoom(-1, -10.8, -1.6, m.sw);
-  makeRoom( 1, -10.8, -1.6, m.se);
-  makeRoom(-1,   5.2, 14.4, m.nw);
-  makeRoom( 1,   5.2, 14.4, m.ne);
+  makeRoom(-1, -11.2, -1.2, m.sw);
+  makeRoom( 1, -11.2, -1.2, m.se);
+  makeRoom(-1,   4.6, 14.6, m.nw);
+  makeRoom( 1,   4.6, 14.6, m.ne);
   addThinInstances(scene, `rmThresh_${floorId}`, B.MeshBuilder.CreateBox("rtTpl", { size: 1 }, scene), mats.gold, threshItems, group, false);
 }
 
@@ -448,9 +455,9 @@ function buildFloor1Executive(scene, fObj, mats, shadowGen, pcPlacements, plantP
   buildCoffeeLoungeBar(scene, group, mats, fObj, 0, -21.8, Math.PI / 2);
   buildArcFloorLamp(scene, group, mats, -3.6, -21.8, mats.amberGlow);
 
-  // Pulled cleanly clear of z=14.4 room partition walls!
-  buildBookshelf(scene, group, mats, fObj, -12.0, 15.1, 0);
-  buildGlassWhiteboardStand(scene, group, mats, fObj, 12.0, 15.1, Math.PI, "clean");
+  // Furniture placed cleanly INSIDE the enlarged North suites (clear of z=14.6 back wall!)
+  buildBookshelf(scene, group, mats, fObj, -12.0, 13.5, Math.PI);
+  buildGlassWhiteboardStand(scene, group, mats, fObj, 12.0, 13.5, Math.PI, "clean");
 
   // Hero Globe vitrine centered in South atrium (3.8m clear of Guard 1-0 z=-14 bridge!)
   buildHeroCenterpiece(scene, group, mats, fObj, "globe", 0, -10.2, "#FFD400");
@@ -463,8 +470,8 @@ function buildFloor1Executive(scene, fObj, mats, shadowGen, pcPlacements, plantP
     { floor: 1, x: -15.2, z: 12.4, rotY:  0.8, scale: 1.06 },
     { floor: 1, x:  15.2, z: 12.4, rotY: -0.8, scale: 1.06 }
   );
-  // All 4 plants well inside OUTER_R=25.0m & clear of patrol routes!
-  [[-18.2, -5.8], [18.2, -5.8], [-16.8, 9.6], [16.8, 9.6]].forEach(([x, z]) => {
+  // All 4 plants tucked cleanly INSIDE the enlarged rooms (well clear of x=±17.8 & patrol routes!)
+  [[-16.2, -5.8], [16.2, -5.8], [-16.2, 9.6], [16.2, 9.6]].forEach(([x, z]) => {
     plantPlacements.push({ floor: 1, x, z, scale: 0.96 });
   });
   buildArchitecturalCeilingAndMullions(scene, group, mats, mats.amberGlow, mats.walnut, 1);
@@ -475,13 +482,13 @@ function buildFloor2RD(scene, fObj, mats, shadowGen, pcPlacements, plantPlacemen
   makeSqFloor(scene, "f2Slab", mats.rdFloor, group);
   buildHeroCoreCladding(scene, group, mats, fObj, "#F59E0B", mats.wallLab);
   buildCoreSignPlaque(scene, group, mats, "02", "R&D Prototype Labs", "#F59E0B");
-  buildFourSuiteRooms(scene, group, mats, fObj, 2, "#F59E0B", mats.steel);
+  buildFourSuiteRooms(scene, group, mats, fObj, 2, "#F59E0B", mats.wallCream);
   // Emissive amber wayfinding (fixes invisible dark copper strip!)
   addFloorWayfinding(scene, group, mats, mats.tealGlow, 2);
 
-  buildOverheadCableTray(scene, group, mats, -6.4, -10.5, -6.4, 14.0, 4.58, 0.72, mats.tealGlow);
-  buildOverheadCableTray(scene, group, mats,  6.4, -10.5,  6.4, 14.0, 4.58, 0.72, mats.tealGlow);
-  buildOverheadCableTray(scene, group, mats, -11.5, -6.2, 11.5, -6.2, 4.62, 0.56, mats.copper);
+  // Overhead cable trays strictly along atrium corridors (zero clipping through 5.05m suite walls!)
+  buildOverheadCableTray(scene, group, mats, -6.4, -10.5, -6.4, 14.0, 4.62, 0.72, mats.tealGlow);
+  buildOverheadCableTray(scene, group, mats,  6.4, -10.5,  6.4, 14.0, 4.62, 0.72, mats.tealGlow);
 
   buildDraftingTable(scene, group, mats, fObj, -11.6, -2.8, 0, mats.tealGlow);
   buildDraftingTable(scene, group, mats, fObj,  11.6, -2.8, 0, mats.tealGlow);
@@ -495,9 +502,9 @@ function buildFloor2RD(scene, fObj, mats, shadowGen, pcPlacements, plantPlacemen
   // Focus pods tucked North clear of z=16.5 guard bridge!
   buildAcousticFocusPod(scene, group, mats, fObj, -5.2, 19.4, Math.PI * 0.82);
   buildAcousticFocusPod(scene, group, mats, fObj,  5.2, 19.4, -Math.PI * 0.82);
-  // Whiteboards/bookshelves pulled cleanly south of z=-10.8 wall!
-  buildGlassWhiteboardStand(scene, group, mats, fObj, -11.5, -11.5, 0.2, "gradient");
-  buildBookshelf(scene, group, mats, fObj, 11.5, -11.5, -0.2);
+  // Whiteboards/bookshelves placed cleanly INSIDE South suites (clear of z=-11.2 back wall!)
+  buildGlassWhiteboardStand(scene, group, mats, fObj, -11.5, -10.1, 0.15, "gradient");
+  buildBookshelf(scene, group, mats, fObj, 11.5, -10.1, -0.15);
 
   pcPlacements.push(
     { floor: 2, x: -15.2, z: -8.8, rotY:  2.2, scale: 1.08, shadow: true },
@@ -506,7 +513,7 @@ function buildFloor2RD(scene, fObj, mats, shadowGen, pcPlacements, plantPlacemen
     { floor: 2, x:  15.2, z: 12.4, rotY: -0.8, scale: 1.06 }
   );
   buildHeroCenterpiece(scene, group, mats, fObj, "quantum", 0, -10.2, "#F59E0B");
-  [[-18.2, -5.8], [18.2, -5.8], [-16.8, 9.6], [16.8, 9.6]].forEach(([x, z]) => {
+  [[-16.2, -5.8], [16.2, -5.8], [-16.2, 9.6], [16.2, 9.6]].forEach(([x, z]) => {
     plantPlacements.push({ floor: 2, x, z, scale: 0.96 });
   });
   buildArchitecturalCeilingAndMullions(scene, group, mats, mats.tealGlow, mats.copper, 2);
@@ -517,7 +524,7 @@ function buildFloor3AI(scene, fObj, mats, shadowGen, pcPlacements, plantPlacemen
   makeSqFloor(scene, "f3Slab", mats.aiFloor, group);
   buildHeroCoreCladding(scene, group, mats, fObj, "#38BDF8", mats.wallLab);
   buildCoreSignPlaque(scene, group, mats, "03", "AI & Neural Research", "#38BDF8");
-  buildFourSuiteRooms(scene, group, mats, fObj, 3, "#38BDF8", mats.steel);
+  buildFourSuiteRooms(scene, group, mats, fObj, 3, "#38BDF8", mats.wallLab);
   addFloorWayfinding(scene, group, mats, mats.skyGlow, 3);
 
   // Overhead cable trays & vertical GPU cooling pipes linking cluster racks to central core!
@@ -542,9 +549,9 @@ function buildFloor3AI(scene, fObj, mats, shadowGen, pcPlacements, plantPlacemen
 
   buildDraftingTable(scene, group, mats, fObj, -11.6, -2.8, 0, mats.skyGlow);
   buildDraftingTable(scene, group, mats, fObj,  11.6, -2.8, 0, mats.skyGlow);
-  // Whiteboards pulled cleanly off z=-10.8 wall!
-  buildGlassWhiteboardStand(scene, group, mats, fObj, -11.5, -11.5, 0.2, "kmeans");
-  buildGlassWhiteboardStand(scene, group, mats, fObj,  11.5, -11.5, -0.2, "gradient");
+  // Whiteboards placed cleanly INSIDE South suites (clear of z=-11.2 wall!)
+  buildGlassWhiteboardStand(scene, group, mats, fObj, -11.5, -10.1, 0.15, "kmeans");
+  buildGlassWhiteboardStand(scene, group, mats, fObj,  11.5, -10.1, -0.15, "gradient");
 
   pcPlacements.push(
     { floor: 3, x: -15.2, z: -8.8, rotY:  2.2, scale: 1.08, shadow: true },
@@ -557,7 +564,7 @@ function buildFloor3AI(scene, fObj, mats, shadowGen, pcPlacements, plantPlacemen
   addBox(scene, group, fObj, "f3GPU_E", 1.2, 2.4, 2.4,  15.2, 1.3, 2.0, mats.rackTeal, { collide: true, shadowGen });
   buildHeroCenterpiece(scene, group, mats, fObj, "helix", 0, -16.5, "#38BDF8");
 
-  [[-18.2, -5.8], [18.2, -5.8], [-16.8, 9.6], [16.8, 9.6]].forEach(([x, z]) => {
+  [[-16.2, -5.8], [16.2, -5.8], [-16.2, 9.6], [16.2, 9.6]].forEach(([x, z]) => {
     plantPlacements.push({ floor: 3, x, z, scale: 0.96 });
   });
   buildArchitecturalCeilingAndMullions(scene, group, mats, mats.skyGlow, mats.steel, 3);
@@ -569,13 +576,12 @@ function buildFloor4Security(scene, fObj, mats, shadowGen, pcPlacements, plantPl
   // Restrained obsidian-titanium + champagne gold vault centerpiece (NO garish neon pink-red!)
   buildHeroCoreCladding(scene, group, mats, fObj, "#D4A84F", mats.wallDark);
   buildCoreSignPlaque(scene, group, mats, "04", "Security Vault", "#D4A84F");
-  buildFourSuiteRooms(scene, group, mats, fObj, 4, "#C8324B", mats.wallDark);
+  buildFourSuiteRooms(scene, group, mats, fObj, 4, "#C8324B", mats.wallLab);
   addFloorWayfinding(scene, group, mats, mats.gold, 4);
 
-  buildOverheadCableTray(scene, group, mats, -11.8, -9.2, 0, -5.0, 4.55, 0.78, mats.redGlow);
-  buildOverheadCableTray(scene, group, mats,  11.8, -9.2, 0, -5.0, 4.55, 0.78, mats.redGlow);
-  buildOverheadCableTray(scene, group, mats, -11.8, 13.0, 0,  5.0, 4.55, 0.78, mats.redGlow);
-  buildOverheadCableTray(scene, group, mats,  11.8, 13.0, 0,  5.0, 4.55, 0.78, mats.redGlow);
+  // Overhead cable trays strictly along atrium ceiling (zero clipping through 5.05m suite walls!)
+  buildOverheadCableTray(scene, group, mats, -6.4, -10.5, -6.4, 14.0, 4.62, 0.72, mats.redGlow);
+  buildOverheadCableTray(scene, group, mats,  6.4, -10.5,  6.4, 14.0, 4.62, 0.72, mats.redGlow);
 
   // Subtle recessed champagne/crimson perimeter core LED bars overhead
   const f4LedMat = new B.PBRMaterial("f4ServerLedPulseMat", scene);
@@ -590,12 +596,12 @@ function buildFloor4Security(scene, fObj, mats, shadowGen, pcPlacements, plantPl
   addThinInstances(scene, "f4ServerLedInst", B.MeshBuilder.CreateBox("sl4Tpl", { size: 1 }, scene), f4LedMat, ledItems, group, false);
   fObj.pulseMat = f4LedMat;
 
-  // Sweeping ceiling security cameras WITH subtle volumetric scanner cones!
+  // Sweeping ceiling security cameras mounted cleanly inside atrium corners (zero wall clip!)
   fObj.cameraHousings = [
-    buildSecurityCameraHousing(scene, group, mats, -8.0, 4.35, -11.2, Math.PI * 0.25, 0.0, true),
-    buildSecurityCameraHousing(scene, group, mats,  8.0, 4.35, -11.2, -Math.PI * 0.25, 1.5, true),
-    buildSecurityCameraHousing(scene, group, mats, -8.0, 4.35,  14.8, Math.PI * 0.75, 3.1, true),
-    buildSecurityCameraHousing(scene, group, mats,  8.0, 4.35,  14.8, -Math.PI * 0.75, 4.6, true),
+    buildSecurityCameraHousing(scene, group, mats, -6.8, 4.38, -11.8, Math.PI * 0.25, 0.0, true),
+    buildSecurityCameraHousing(scene, group, mats,  6.8, 4.38, -11.8, -Math.PI * 0.25, 1.5, true),
+    buildSecurityCameraHousing(scene, group, mats, -6.8, 4.38,  15.2, Math.PI * 0.75, 3.1, true),
+    buildSecurityCameraHousing(scene, group, mats,  6.8, 4.38,  15.2, -Math.PI * 0.75, 4.6, true),
   ];
 
   // Fallback rack boxes (replaced by beveled Blender server_rack.glb via blenderAssets.js!)
@@ -615,7 +621,7 @@ function buildFloor4Security(scene, fObj, mats, shadowGen, pcPlacements, plantPl
     { floor: 4, x: -15.2, z: 12.2, rotY:  0.8, scale: 1.05 },
     { floor: 4, x:  15.2, z: 12.2, rotY: -0.8, scale: 1.05 }
   );
-  [[-18.2, -5.8], [18.2, -5.8], [-16.8, 9.6], [16.8, 9.6]].forEach(([x, z]) => {
+  [[-16.2, -5.8], [16.2, -5.8], [-16.2, 9.6], [16.2, 9.6]].forEach(([x, z]) => {
     plantPlacements.push({ floor: 4, x, z, scale: 0.92 });
   });
 

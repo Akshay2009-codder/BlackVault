@@ -40,7 +40,7 @@ export function mergeBucketByMaterial(meshes, parent = null) {
       out.push(list[0]);
       return;
     }
-    const merged = B.Mesh.MergeMeshes(list, true, true, undefined, false, false);
+    const merged = B.Mesh.MergeMeshes(list, true, true, undefined, false, false, parent);
     if (merged) {
       merged.material = mat;
       merged.receiveShadows = rx;
@@ -182,10 +182,11 @@ export function buildDoubleSidedSign(scene, parent, mats, x, y, z, width, height
   const nx = Math.sin(rotY) * (depth * 0.5 + 0.016);
   const nz = Math.cos(rotY) * (depth * 0.5 + 0.016);
 
-  // Three.js PlaneGeometry local +Z normal rotates to (+sin(rotY), 0, +cos(rotY))!
+  // Flip UV horizontally only when worldGroup.scale.z = -1 mirrors plane chirality
   const front = B.MeshBuilder.CreatePlane("dsSignF", { width, height }, scene);
   front.position.set(x + nx, y, z + nz);
   front.rotation.y = rotY;
+  front.scaling.x = -1;
   front.material = sMat;
   front.isPickable = false;
   front.parent = parent;
@@ -193,6 +194,7 @@ export function buildDoubleSidedSign(scene, parent, mats, x, y, z, width, height
   const back = B.MeshBuilder.CreatePlane("dsSignB", { width, height }, scene);
   back.position.set(x - nx, y, z - nz);
   back.rotation.y = rotY + Math.PI;
+  back.scaling.x = -1;
   back.material = sMat;
   back.isPickable = false;
   back.parent = parent;
@@ -639,7 +641,7 @@ export function buildLoungeSofaSet(scene, parent, mats, fObj, x, z, rotY = 0) {
   fObj.colliders.push({ minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez, height: 0.98 });
 }
 
-/** Walnut/biome base + brushed brass mid-rail + crisp mullions + glass wall + obsidian baseboard & cap (batched!). */
+/** Real corporate room wall: matte plaster/wood lower wall + steel baseboard & sill + multi-bay framed glass + frosted privacy band + matte soffit! */
 export function buildFramedPartition(scene, parent, mats, fObj, x1, z1, x2, z2, h = 3.4, signLabel = null, accentHex = "#D4A84F", baseMat = null) {
   const len = Math.hypot(x2 - x1, z2 - z1);
   if (len < 0.25) return;
@@ -651,27 +653,45 @@ export function buildFramedPartition(scene, parent, mats, fObj, x1, z1, x2, z2, 
   g.parent = parent;
 
   const solidParts = [];
-  const baseboard = B.MeshBuilder.CreateBox("rpSkirt", { width: 0.25, height: 0.10, depth: len + 0.02 }, scene);
-  baseboard.position.y = 0.05; baseboard.material = mats.obsidian; baseboard.parent = g; solidParts.push(baseboard);
-  const base = B.MeshBuilder.CreateBox("rpBase", { width: 0.22, height: 0.94, depth: len }, scene);
-  base.position.y = 0.56; base.material = baseMat || mats.walnut; base.parent = g; solidParts.push(base);
-  const trim = B.MeshBuilder.CreateBox("rpTrim", { width: 0.26, height: 0.055, depth: len + 0.02 }, scene);
-  trim.position.y = 1.05; trim.material = mats.gold; trim.parent = g; solidParts.push(trim);
-  const cap = B.MeshBuilder.CreateBox("rpCap", { width: 0.26, height: 0.44, depth: len + 0.04 }, scene);
-  cap.position.y = h - 0.30; cap.material = mats.obsidian; cap.parent = g; solidParts.push(cap);
-  // End brass posts + intermediate slim vertical mullions for architectural rhythm
+  const wallFill = baseMat || mats.wallCream;
+  const frameMetal = mats.steel || mats.obsidian;
+  const sillY = 1.08;
+  const capH = 0.36;
+  const glassH = Math.max(0.4, h - sillY - capH - 0.10);
+  const glassY = sillY + 0.05 + glassH * 0.5;
+
+  // Matte recessed steel baseboard + solid plaster/architectural lower wall + crisp sill + matte soffit header
+  const baseboard = B.MeshBuilder.CreateBox("rpSkirt", { width: 0.25, height: 0.11, depth: len + 0.02 }, scene);
+  baseboard.position.y = 0.055; baseboard.material = frameMetal; baseboard.parent = g; solidParts.push(baseboard);
+  const base = B.MeshBuilder.CreateBox("rpBase", { width: 0.22, height: sillY - 0.11, depth: len }, scene);
+  base.position.y = 0.11 + (sillY - 0.11) * 0.5; base.material = wallFill; base.parent = g; solidParts.push(base);
+  const sill = B.MeshBuilder.CreateBox("rpTrim", { width: 0.26, height: 0.05, depth: len + 0.03 }, scene);
+  sill.position.y = sillY + 0.025; sill.material = mats.gold; sill.parent = g; solidParts.push(sill);
+  const topChannel = B.MeshBuilder.CreateBox("rpTopCh", { width: 0.18, height: 0.05, depth: len + 0.02 }, scene);
+  topChannel.position.y = h - capH - 0.025; topChannel.material = frameMetal; topChannel.parent = g; solidParts.push(topChannel);
+  const cap = B.MeshBuilder.CreateBox("rpCap", { width: 0.24, height: capH, depth: len + 0.04 }, scene);
+  cap.position.y = h - capH * 0.5; cap.material = wallFill; cap.parent = g; solidParts.push(cap);
+
+  // Structural corner posts + slim steel mullions every ~1.8m so every bay clearly reads as framed glass
   [-len / 2, len / 2].forEach((oz) => {
-    const post = B.MeshBuilder.CreateBox("rpPost", { width: 0.28, height: h - 0.08, depth: 0.16 }, scene);
-    post.position.set(0, (h - 0.08) / 2, oz); post.material = mats.gold; post.parent = g; solidParts.push(post);
+    const post = B.MeshBuilder.CreateBox("rpPost", { width: 0.28, height: h - 0.02, depth: 0.15 }, scene);
+    post.position.set(0, (h - 0.02) * 0.5, oz); post.material = frameMetal; post.parent = g; solidParts.push(post);
   });
-  if (len > 3.2) {
-    const mul = B.MeshBuilder.CreateBox("rpMul", { width: 0.10, height: h - 1.56, depth: 0.06 }, scene);
-    mul.position.y = 1.08 + (h - 1.56) * 0.5; mul.material = mats.obsidian; mul.parent = g; solidParts.push(mul);
+  const bays = Math.max(1, Math.round(len / 1.8));
+  for (let b = 1; b < bays; b++) {
+    const mz = -len / 2 + (b / bays) * len;
+    const mul = B.MeshBuilder.CreateBox("rpMul", { width: 0.09, height: glassH, depth: 0.055 }, scene);
+    mul.position.set(0, glassY, mz); mul.material = frameMetal; mul.parent = g; solidParts.push(mul);
   }
   mergeBucketByMaterial(solidParts, g);
 
-  const glass = B.MeshBuilder.CreateBox("rpGl", { width: 0.05, height: h - 1.56, depth: len }, scene);
-  glass.position.y = 1.08 + (h - 1.56) / 2; glass.material = mats.intGlass; glass.isPickable = false; glass.parent = g;
+  // Real architectural tempered glass pane + frosted privacy modesty stripe!
+  const glass = B.MeshBuilder.CreateBox("rpGl", { width: 0.04, height: glassH, depth: len - 0.10 }, scene);
+  glass.position.y = glassY; glass.material = mats.intGlass; glass.isPickable = false; glass.parent = g;
+  if (mats.frostedGlass && glassH > 0.7) {
+    const band = B.MeshBuilder.CreateBox("rpFrost", { width: 0.048, height: 0.22, depth: len - 0.12 }, scene);
+    band.position.y = sillY + 0.44; band.material = mats.frostedGlass; band.isPickable = false; band.parent = g;
+  }
 
   if (signLabel) {
     buildDoubleSidedSign(scene, g, mats, 0, h - 0.02, 0, Math.min(3.2, len * 0.85), 0.56, 0.12, -Math.PI / 2, signLabel, accentHex);

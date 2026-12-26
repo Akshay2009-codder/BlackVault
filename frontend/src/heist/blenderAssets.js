@@ -109,6 +109,43 @@ export async function mountBlenderBreachGLBs(scene, breachPack, shadowGen = null
   }
 }
 
+function sanitizeGLBMaterial(m, kind = "default") {
+  const tm = m?.material?._mat || m?.material;
+  if (!tm) return;
+  const n = (tm.name || m.material?.name || "").toLowerCase();
+  if (kind === "rack" || kind === "console") {
+    if (n.includes("brass") || n.includes("gold")) {
+      tm.normalMap = null;
+      tm.metalness = 0.90;
+      tm.roughness = 0.24;
+      tm.envMapIntensity = 0.95;
+      tm.needsUpdate = true;
+    } else if (n.includes("screen") || n.includes("scr")) {
+      tm.normalMap = null;
+      tm.metalness = 0.14;
+      tm.roughness = 0.08;
+      tm.envMapIntensity = 0.90;
+      tm.needsUpdate = true;
+    } else if (n.includes("mesh")) {
+      if (tm.normalScale) tm.normalScale.set(0.16, 0.16);
+      tm.metalness = 0.62;
+      tm.roughness = 0.38;
+      tm.envMapIntensity = 0.65;
+      tm.needsUpdate = true;
+    } else if (!n.includes("led")) {
+      // Remove crumpled procedural baked normal noise from painted metal server/console bodies!
+      tm.normalMap = null;
+      tm.metalness = 0.38;
+      tm.roughness = 0.44;
+      tm.envMapIntensity = 0.55;
+      tm.needsUpdate = true;
+    }
+  } else {
+    if (tm.normalScale) tm.normalScale.set(0.24, 0.24);
+    tm.envMapIntensity = 0.72;
+  }
+}
+
 /** Upgrades Floor 04 vault racks, Floor 03 GPU banks (reused server_rack.glb!) & all 16 data extraction consoles! */
 export async function mountBlenderFurnitureGLBs(scene, floors, shadowGen = null) {
   const [rackC, conC] = await Promise.all([
@@ -142,9 +179,7 @@ export async function mountBlenderFurnitureGLBs(scene, floors, shadowGen = null)
           m.isPickable = false;
           m.receiveShadows = true;
           if (shadowGen && i < 2) shadowGen.addShadowCaster(m, false);
-          if (m.material && m.material.getClassName?.() === "PBRMaterial") {
-            attachFresnelRim(m.material, "#D4A84F", 3.4, 0.24);
-          }
+          sanitizeGLBMaterial(m, "rack");
         });
       });
       racks++;
@@ -182,8 +217,8 @@ export async function mountBlenderFurnitureGLBs(scene, floors, shadowGen = null)
               cMat.albedoColor = B.Color3.FromHexString("#38BDF8");
               m.material = cMat;
             }
-          } else if (m.material && m.material.getClassName?.() === "PBRMaterial") {
-            attachFresnelRim(m.material, "#38BDF8", 3.4, 0.24);
+          } else {
+            sanitizeGLBMaterial(m, "rack");
           }
         });
       });
@@ -218,9 +253,7 @@ export async function mountBlenderFurnitureGLBs(scene, floors, shadowGen = null)
             if (m.material && /scr|screen/i.test(m.material.name || "")) {
               scrMats.push(m.material);
             }
-            if (m.material && m.material.getClassName?.() === "PBRMaterial") {
-              attachFresnelRim(m.material, accentHex, 3.0, 0.30);
-            }
+            sanitizeGLBMaterial(m, "console");
           });
         });
         // Expose dim hook so main.js / collect() dims the GLB console screen on extract!

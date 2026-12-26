@@ -255,8 +255,8 @@ export function buildHumanCharacter(scene, config, shadowGen = null) {
             const mCopy = origMat.clone(`${origMat.name}_${name}`);
             clonedMats.add(origMat);
             mCopy.backFaceCulling = true;
-            mCopy.roughness = 0.26;
-            mCopy.metallic = isGuard ? 0.14 : 0.08;
+            mCopy.roughness = 0.64;
+            mCopy.metallic = isGuard ? 0.06 : 0.0;
             // Preserve Yashraj's original 1K UV atlas while selectively recoloring ONLY the red suit pixels!
             if (mCopy.albedoTexture) {
               const origTex = mCopy.albedoTexture;
@@ -275,7 +275,7 @@ export function buildHumanCharacter(scene, config, shadowGen = null) {
             } else {
               mCopy.albedoColor = tint;
             }
-            if (mCopy.clearCoat) { mCopy.clearCoat.isEnabled = true; mCopy.clearCoat.intensity = 0.58; mCopy.clearCoat.roughness = 0.16; }
+            if (mCopy.clearCoat) { mCopy.clearCoat.isEnabled = false; mCopy.clearCoat.intensity = 0.0; mCopy.clearCoat.roughness = 0.6; }
             attachFresnelRim(mCopy, isGuard ? "#F43F5E" : coatHex, 3.6, isGuard ? 0.26 : 0.18);
             m._bvSharedCopy = mCopy;
             m.material = mCopy;
