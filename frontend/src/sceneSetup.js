@@ -2,27 +2,18 @@
 // Wonder-inducing "golden hour meets aurora" aesthetic.
 // Warm ivory/pearl architecture, god-ray dominant key, enchanted motes.
 //
-// Post-processing stack (in order):
-//   1. RenderPass   — main scene render
-//   2. UnrealBloomPass — bloom tuned for god-rays + glowing accents
-//   3. ShaderPass (vignette + warm colour-grade) — luminous cinematic grade
-//   4. OutputPass   — gamma/sRGB conversion
+// Post-processing note: direct AgX Filmic rendering keeps frame times lean on integrated GPUs.
+// CSS #vignette-overlay provides the optical vignette at zero WebGL fragment cost.
 
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 let scene, camera, renderer;
 let skyDirLight = null;
 let lastShadowZ = -999;
 let dustParticles = null;
-let composer = null;
-let bloomPass = null;
-let gradePass = null;
+let _envTex = null;
+let _contextLost = false;
 
 // Idle camera sway state — subtle breathing effect
 let swayTime = 0;
@@ -37,62 +28,6 @@ export function registerFlickerLight(light, baseIntensity) {
 }
 
 export function setCamSwayEnabled(v) { camSwayEnabled = v; }
-
-// ── Custom vignette + colour-grade shader ──────────────────────────────
-// Applied as a full-screen ShaderPass after bloom.
-// Vignette: radial darkness from edges toward centre.
-// Colour grade: lift shadows to warm dark-teal, push highlights cream.
-const VignetteColorGradeShader = {
-  uniforms: {
-    tDiffuse: { value: null },
-    uVigStrength: { value: 0.24 },
-    uVigSoftness: { value: 0.86 },
-    uSaturation:  { value: 1.15 },
-    uContrast:    { value: 1.07 },
-    uShadowTint:  { value: new THREE.Color(0.08, 0.12, 0.17) },
-    uHighlightTint: { value: new THREE.Color(1.0, 0.985, 0.955) },
-  },
-  vertexShader: /* glsl */`
-    varying vec2 vUv;
-    void main() {
-      vUv = uv;
-      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    }
-  `,
-  fragmentShader: /* glsl */`
-    uniform sampler2D tDiffuse;
-    uniform float uVigStrength;
-    uniform float uVigSoftness;
-    uniform float uSaturation;
-    uniform float uContrast;
-    uniform vec3 uShadowTint;
-    uniform vec3 uHighlightTint;
-    varying vec2 vUv;
-
-    void main() {
-      vec4 color = texture2D(tDiffuse, vUv);
-
-      vec2 uv = vUv - 0.5;
-      float vd = dot(uv, uv);
-      float vignette = smoothstep(uVigSoftness, uVigSoftness - 0.40, vd * uVigStrength);
-      color.rgb *= vignette;
-
-      float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
-      color.rgb = mix(vec3(luma), color.rgb, uSaturation);
-      color.rgb = (color.rgb - 0.5) * uContrast + 0.5;
-
-      float brightness = dot(color.rgb, vec3(0.333));
-      color.rgb = mix(
-        mix(color.rgb, uShadowTint,    (1.0 - brightness) * 0.16),
-        mix(color.rgb, uHighlightTint, brightness          * 0.06),
-        0.5
-      );
-
-      color.rgb = clamp(color.rgb, 0.0, 1.0);
-      gl_FragColor = color;
-    }
-  `,
-};
 
 export function initScene() {
   const canvas = document.getElementById("scene");
@@ -118,24 +53,40 @@ export function initScene() {
     precision: "highp",
   });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.02;
+  renderer.toneMapping = THREE.AgXToneMapping ?? THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
 
-  // ── Real Image-Based Lighting (IBL) via RoomEnvironment + PMREM ───
-  const pmremGenerator = new THREE.PMREMGenerator(renderer);
-  pmremGenerator.compileEquirectangularShader();
-  const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = envTex;
-  if ("environmentIntensity" in scene) {
-    scene.environmentIntensity = 0.56;
-  }
-  pmremGenerator.dispose();
+  const rebuildEnv = () => {
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    pmremGenerator.compileEquirectangularShader();
+    const envScene = new RoomEnvironment();
+    const prev = _envTex;
+    _envTex = pmremGenerator.fromScene(envScene, 0.04).texture;
+    scene.environment = _envTex;
+    if ("environmentIntensity" in scene) scene.environmentIntensity = 0.62;
+    envScene.dispose?.();
+    prev?.dispose?.();
+    pmremGenerator.dispose();
+  };
+  rebuildEnv();
+
+  canvas?.addEventListener("webglcontextlost", (e) => {
+    e.preventDefault();
+    _contextLost = true;
+    console.warn("[BlackVault] WebGL context lost — awaiting restore");
+  }, false);
+  canvas?.addEventListener("webglcontextrestored", () => {
+    _contextLost = false;
+    rebuildEnv();
+    renderer.shadowMap.needsUpdate = true;
+    console.info("[BlackVault] WebGL context restored");
+  }, false);
 
   // Calibrated three-point architectural lighting (rich contrast, zero flat floor wash)
   const ambientLight = new THREE.AmbientLight(0xdce8f8, 0.18);
@@ -148,8 +99,8 @@ export function initScene() {
   skyDirLight = new THREE.DirectionalLight(0xffe7ba, 1.32);
   skyDirLight.position.set(14, 24.0, 16);
   skyDirLight.castShadow = true;
-  skyDirLight.shadow.mapSize.width = 2048;
-  skyDirLight.shadow.mapSize.height = 2048;
+  skyDirLight.shadow.mapSize.width = 1024;
+  skyDirLight.shadow.mapSize.height = 1024;
   skyDirLight.shadow.radius = 2.8;
   skyDirLight.shadow.bias = -0.0005;
   skyDirLight.shadow.normalBias = 0.03;
@@ -167,12 +118,7 @@ export function initScene() {
   coolFill.position.set(-14, 15, -14);
   scene.add(coolFill);
 
-  // Direct ACES Filmic rendering (massive 5-10x FPS boost over multi-pass EffectComposer!
-  // CSS #vignette-overlay provides the optical vignette at zero WebGL fragment cost.)
-  composer = null;
-  bloomPass = null;
-  gradePass = null;
-
+  // Direct AgX Filmic rendering (massive FPS win over redundant multi-pass overhead)
   // ── Atmospheric Soft-Bokeh Data Motes (GPU-friendly) ─────────────
   createDustMotes();
 
@@ -283,12 +229,13 @@ export function updateSceneEffects(delta, playerPos = null) {
       const phs = particles.userData.phases;
       const maxY = particles.userData.maxY || 9.0;
       const count = pos.length / 3;
+      const dtScale = delta * 60;
       for (let i = 0; i < count; i++) {
         // Slow upward drift
         pos[i * 3 + 1] += spd[i] * delta;
-        // Gentle figure-eight lateral oscillation — enchanted float
-        pos[i * 3]     += Math.sin(t * 0.22 + phs[i]) * 0.0018;
-        pos[i * 3 + 2] += Math.cos(t * 0.15 + phs[i] * 0.7) * 0.0010;
+        // Gentle figure-eight lateral oscillation — frame-rate independent
+        pos[i * 3]     += Math.sin(t * 0.22 + phs[i]) * 0.0018 * dtScale;
+        pos[i * 3 + 2] += Math.cos(t * 0.15 + phs[i] * 0.7) * 0.0010 * dtScale;
         // Reset when too high — teleport back to floor
         if (pos[i * 3 + 1] > maxY) {
           pos[i * 3 + 1] = 0.3 + Math.random() * 0.5;
@@ -322,12 +269,18 @@ function onWindowResize() {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.0));
-  if (composer) composer.setSize(w, h);
-  if (bloomPass) bloomPass.resolution.set(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
 }
 
 export function getScene()    { return scene; }
 export function getCamera()   { return camera; }
 export function getRenderer() { return renderer; }
-export function getComposer() { return composer; }
+export function getComposer() { return null; }
+export function isContextLost() { return _contextLost; }
+export function disposeScene() {
+  window.removeEventListener("resize", onWindowResize);
+  _envTex?.dispose?.();
+  _envTex = null;
+  if (scene) scene.environment = null;
+  renderer?.dispose?.();
+}

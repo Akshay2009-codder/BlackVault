@@ -1,83 +1,204 @@
 <!-- Pause Menu -->
-<div id="pause-menu" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+<div id="pause-menu" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pause-heading">
   <div class="sq-modal">
     <div class="sq-modal-head">
       <span class="sq-breadcrumb">BlackVault / System / <b>Paused</b></span>
     </div>
     <div class="sq-modal-body">
-      <h2>Mission Suspended</h2>
+      <h2 id="pause-heading">Mission Suspended</h2>
       <p class="modal-lead">Floor progress saves automatically to local storage.</p>
       <div class="modal-btns">
-        <button id="pause-resume-btn" class="launch-button" style="margin-top:0;width:100%;" type="button">Resume Mission →</button>
-        <button id="pause-restart-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Restart Floor</button>
-        <button id="pause-replay-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Replay Heli &amp; Rope Intro</button>
-        <button id="pause-settings-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Settings</button>
+        <button id="pause-resume-btn" class="launch-button modal-full-btn" type="button">
+          <span>Resume Mission</span>
+          <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5L12.5 8l-4 3.5"/></svg>
+        </button>
+        <button id="pause-restart-btn" class="secondary-button modal-full-btn" type="button">Restart Floor</button>
+        <button id="pause-replay-btn" class="secondary-button modal-full-btn" type="button">Replay Heli &amp; Rope Intro</button>
         <div class="sq-two-col">
-          <a href="tower.html" class="secondary-button" style="margin-top:0;text-decoration:none;">5F Tower</a>
-          <a href="game.html" class="secondary-button" style="margin-top:0;text-decoration:none;">Three.js HQ</a>
+          <button id="pause-settings-btn" class="secondary-button modal-full-btn" type="button">Settings</button>
+          <button id="pause-controls-btn" class="secondary-button modal-full-btn" type="button">Controls</button>
         </div>
-        <button id="pause-menu-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Main Menu</button>
+        <div class="sq-two-col">
+          <a href="tower.html" class="secondary-button modal-link-btn">5F Tower</a>
+          <a href="game.html" class="secondary-button modal-link-btn">Kestrel HQ</a>
+        </div>
+        <button id="pause-menu-btn" class="secondary-button modal-full-btn" type="button">Main Menu</button>
       </div>
     </div>
   </div>
 </div>
 
 <!-- Settings -->
-<div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+<div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
   <div class="sq-modal">
-    <div class="sq-modal-head"><span class="sq-breadcrumb">BlackVault / System / <b>Calibration</b></span></div>
+    <div class="sq-modal-head">
+      <span class="sq-breadcrumb">BlackVault / System / <b>Calibration</b></span>
+      <button id="settings-x-btn" class="modal-close-icon" type="button" aria-label="Cancel and close settings">
+        <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>
+      </button>
+    </div>
     <div class="sq-modal-body">
-      <h2>Settings</h2>
+      <h2 id="settings-heading">Settings</h2>
+      <p class="modal-lead">Preview changes live; click Save &amp; Apply to keep them or Cancel to revert.</p>
       <div class="sq-settings-list">
-        <div class="setting-row"><label for="set-volume">Master Volume</label><input id="set-volume" type="range" min="0" max="100" value="85" /></div>
-        <div class="setting-row"><label for="set-music">Music &amp; Tension Pulse</label><input id="set-music" type="checkbox" checked /></div>
-        <div class="setting-row"><label for="set-voice">Team Radio Voice Synthesis</label><input id="set-voice" type="checkbox" checked /></div>
-        <div class="setting-row"><label for="set-sens">Mouse Look Sensitivity</label><input id="set-sens" type="range" min="40" max="200" value="100" /></div>
         <div class="setting-row">
-          <label for="set-quality">Render Quality</label>
-          <select id="set-quality">
-            <option value="high">High (FXAA + Bloom)</option>
-            <option value="balanced">Balanced (FXAA)</option>
-            <option value="performance">Performance (Max FPS)</option>
-          </select>
+          <label for="set-volume">Master Volume</label>
+          <div class="setting-ctrl">
+            <input id="set-volume" class="bv-range" type="range" min="0" max="100" value="85" />
+            <span id="set-volume-val" class="setting-val">85%</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label for="set-sfx">Sound Effects &amp; Footsteps</label>
+          <label class="bv-toggle">
+            <input id="set-sfx" type="checkbox" checked />
+            <span class="bv-toggle-track" aria-hidden="true"><i></i></span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <label for="set-music">Music &amp; Tension Pulse</label>
+          <label class="bv-toggle">
+            <input id="set-music" type="checkbox" checked />
+            <span class="bv-toggle-track" aria-hidden="true"><i></i></span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <label for="set-voice">Team Radio Voice Synthesis</label>
+          <label class="bv-toggle">
+            <input id="set-voice" type="checkbox" checked />
+            <span class="bv-toggle-track" aria-hidden="true"><i></i></span>
+          </label>
+        </div>
+        <div class="setting-row">
+          <label for="set-sens">Mouse Look Sensitivity</label>
+          <div class="setting-ctrl">
+            <input id="set-sens" class="bv-range" type="range" min="40" max="200" value="100" />
+            <span id="set-sens-val" class="setting-val">1.00x</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <label for="set-pointer-lock">Pointer Lock Look (FPS-style)</label>
+          <label class="bv-toggle">
+            <input id="set-pointer-lock" type="checkbox" />
+            <span class="bv-toggle-track" aria-hidden="true"><i></i></span>
+          </label>
+        </div>
+        <div class="setting-row setting-row-col">
+          <div class="setting-inline">
+            <label for="set-quality">Render Quality</label>
+            <select id="set-quality">
+              <option value="high">High (Bloom + Crisp Shadows)</option>
+              <option value="balanced">Balanced (Recommended)</option>
+              <option value="performance">Performance (Max FPS)</option>
+            </select>
+          </div>
+          <span id="set-quality-hint" class="setting-hint">Sharpest lighting, bloom, and shadow refresh.</span>
         </div>
       </div>
-      <button id="settings-close-btn" class="launch-button" style="width:100%;" type="button">Save &amp; Apply ✓</button>
+      <div class="modal-btn-row-2">
+        <button id="settings-cancel-btn" class="secondary-button modal-full-btn" type="button">Cancel</button>
+        <button id="settings-close-btn" class="launch-button modal-full-btn" type="button">
+          <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.5 3.5L13 4.5"/></svg>
+          <span>Save &amp; Apply</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Controls Reference -->
+<div id="controls-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="controls-heading">
+  <div class="sq-modal">
+    <div class="sq-modal-head">
+      <span class="sq-breadcrumb">BlackVault / Help / <b>Controls</b></span>
+      <button id="controls-x-btn" class="modal-close-icon" type="button" aria-label="Close controls">
+        <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>
+      </button>
+    </div>
+    <div class="sq-modal-body">
+      <h2 id="controls-heading">Field Controls</h2>
+      <p class="modal-lead">Drag on the viewport to look around, or enable Pointer Lock in Settings.</p>
+      <div class="ctrl-grid">
+        <div class="ctrl-row"><span>Move</span><kbd>WASD</kbd></div>
+        <div class="ctrl-row"><span>Crouch / Stealth</span><kbd>C</kbd></div>
+        <div class="ctrl-row"><span>Sprint</span><kbd>Shift</kbd></div>
+        <div class="ctrl-row"><span>Jump</span><kbd>Space</kbd></div>
+        <div class="ctrl-row"><span>Interact / Auth</span><kbd>E</kbd></div>
+        <div class="ctrl-row"><span>Camera Zoom</span><kbd>Scroll</kbd></div>
+        <div class="ctrl-row"><span>Run Python</span><kbd>Ctrl+Enter</kbd></div>
+        <div class="ctrl-row"><span>Submit Auth</span><kbd>Ctrl+Shift+Enter</kbd></div>
+        <div class="ctrl-row"><span>Skip Cutscene</span><kbd>Space</kbd></div>
+        <div class="ctrl-row"><span>Pause / Back</span><kbd>Esc</kbd></div>
+      </div>
+      <button id="controls-close-btn" class="launch-button modal-full-btn" type="button">Got It</button>
     </div>
   </div>
 </div>
 
 <!-- Mission Failed Modal -->
-<div id="mission-failed-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+<div id="mission-failed-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fail-heading">
   <div class="sq-modal sq-fail">
-    <div class="sq-modal-head"><span class="sq-breadcrumb">BlackVault / Alert / <b>Breach</b></span></div>
+    <div class="sq-modal-head">
+      <span class="sq-breadcrumb">BlackVault / Alert / <b>Breach</b></span>
+    </div>
     <div class="sq-modal-body">
-      <h2 class="fail-title">MISSION FAILED</h2>
+      <h2 id="fail-heading" class="fail-title">MISSION FAILED</h2>
       <p id="fail-reason" class="modal-lead">SECURITY GUARDS CAUGHT YOU!</p>
+      <p class="fail-tip">Crouch (<kbd>C</kbd>) behind desks and racks to break sightlines, or sprint (<kbd>Shift</kbd>) away to reset patrol pursuit.</p>
       <div class="modal-btns">
-        <button id="fail-retry-btn" class="launch-button" style="margin-top:0;width:100%;" type="button">Restart Floor ↺</button>
-        <button id="fail-menu-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Return to Main Menu</button>
+        <button id="fail-retry-btn" class="launch-button modal-full-btn" type="button">
+          <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 3v2.8h2.8"/></svg>
+          <span>Retry Floor</span>
+        </button>
+        <button id="fail-replay-btn" class="secondary-button modal-full-btn" type="button">Replay Heli &amp; Rope Intro</button>
+        <button id="fail-menu-btn" class="secondary-button modal-full-btn" type="button">Return to Main Menu</button>
       </div>
     </div>
   </div>
 </div>
 
-<!-- Mission Complete Dashboard -->
-<div id="mission-complete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+<!-- Mission Complete Debrief -->
+<div id="mission-complete-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="vic-heading">
   <div class="sq-modal sq-vic">
-    <div class="sq-modal-head"><span class="sq-breadcrumb">BlackVault / Extraction / <b>Complete</b></span></div>
+    <div class="sq-modal-head">
+      <span class="sq-breadcrumb">BlackVault / Extraction / <b>Complete</b></span>
+    </div>
     <div class="sq-modal-body">
-      <h2 class="vic-title">MISSION COMPLETED</h2>
-      <p class="modal-lead">DATA SUCCESSFULLY EXTRACTED · OPERATION SUCCESSFUL</p>
-      <div class="stats-grid">
-        <div class="stat-box"><label>DATA COLLECTED</label><span id="vic-data">16 / 16</span></div>
-        <div class="stat-box"><label>TIME TAKEN</label><span id="vic-time">00:00</span></div>
-        <div class="stat-box"><label>AUTH RATING</label><span id="vic-stars">0 / 15 ★</span></div>
-        <div class="stat-box"><label>ALERTS TRIPPED</label><span id="vic-alerts">0</span></div>
+      <div class="vic-header">
+        <div>
+          <h2 id="vic-heading" class="vic-title">MISSION COMPLETED</h2>
+          <p class="modal-lead vic-lead">Data extracted. Squad cleared south boulevard.</p>
+        </div>
+        <div class="vic-rank-box" aria-label="Mission rank">
+          <span class="vic-rank-caption">RANK</span>
+          <strong id="vic-rank">A</strong>
+        </div>
       </div>
+
+      <div class="vic-badges">
+        <span class="vic-pill">SCORE: <strong id="vic-score">0</strong></span>
+        <span id="vic-ghost-pill" class="vic-pill ghost hidden">GHOST BONUS +1200</span>
+        <span id="vic-best-pill" class="vic-pill best hidden">BEST: 0</span>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box"><label>FILES EXTRACTED</label><span id="vic-data">16 / 16</span></div>
+        <div class="stat-box"><label>CLEAR TIME</label><span id="vic-time">00:00</span></div>
+        <div class="stat-box"><label>AUTH RATING</label><span id="vic-stars">0 / 15</span></div>
+        <div class="stat-box"><label>DETECTIONS</label><span id="vic-alerts">0</span></div>
+      </div>
+
+      <div id="vic-breakdown" class="vic-breakdown hidden">
+        <div class="vic-breakdown-head">FLOOR CLEAR BREAKDOWN</div>
+        <div id="vic-breakdown-rows"></div>
+      </div>
+
       <div class="modal-btns">
-        <button id="vic-replay-btn" class="launch-button" style="margin-top:0;width:100%;" type="button">Play Again →</button>
-        <button id="vic-menu-btn" class="secondary-button" style="margin-top:0;width:100%;" type="button">Main Menu</button>
+        <button id="vic-replay-btn" class="launch-button modal-full-btn" type="button">
+          <span>Play Again</span>
+          <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5L12.5 8l-4 3.5"/></svg>
+        </button>
+        <button id="vic-menu-btn" class="secondary-button modal-full-btn" type="button">Main Menu</button>
       </div>
     </div>
   </div>

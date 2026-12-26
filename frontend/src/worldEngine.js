@@ -209,7 +209,8 @@ export function buildLayeredTerrainBabylon(scene, parent, opts = {}) {
       void main() {
         vec4 wp = world * vec4(position, 1.0);
         vWorldPos = wp.xyz;
-        vWorldNorm = normalize(mat3(world) * normal);
+        mat3 nMat = mat3(normalize(world[0].xyz), normalize(world[1].xyz), normalize(world[2].xyz));
+        vWorldNorm = normalize(nMat * normal);
         gl_Position = worldViewProjection * vec4(position, 1.0);
       }
     `;
@@ -233,16 +234,26 @@ export function buildLayeredTerrainBabylon(scene, parent, opts = {}) {
     attributes: ["position", "normal"],
     uniforms: ["world", "worldViewProjection", "uSunDir", "uFogColor", "uFogDensity", "uCamPos"],
   });
+  const zFlip = B.__isThreeR188 ? -1 : 1;
   const sunDir = opts.sunDir || new B.Vector3(0.48, 0.72, -0.52);
   const fogCol = opts.fogColor || new B.Color3(0.80, 0.87, 0.94);
-  mat.setVector3("uSunDir", sunDir);
+  const rhSun = new B.Vector3(sunDir.x, sunDir.y, sunDir.z * zFlip);
+  const rhCam = new B.Vector3(0, 12, -55 * zFlip);
+  mat.setVector3("uSunDir", rhSun);
   mat.setColor3("uFogColor", fogCol);
   mat.setFloat("uFogDensity", opts.fogDensity ?? 0.0028);
-  mat.setVector3("uCamPos", new B.Vector3(0, 12, -55));
+  mat.setVector3("uCamPos", rhCam);
   mat.backFaceCulling = true;
   mesh.material = mat;
   if (parent) mesh.parent = parent;
-  return { mesh, mat, updateCam: (p) => mat.setVector3("uCamPos", p) };
+  return {
+    mesh,
+    mat,
+    updateCam: (p) => {
+      rhCam.set(p.x, p.y, p.z * zFlip);
+      mat.setVector3("uCamPos", rhCam);
+    },
+  };
 }
 
 export function buildCausticOverlayBabylon(scene, parent, pools, y = 0.255) {
@@ -574,6 +585,7 @@ export function buildInstancedDensityThree(THREE, grp, opts = {}) {
     towers.setMatrixAt(i, dummy.matrix);
   });
   towers.instanceMatrix.needsUpdate = true;
+  towers.computeBoundingSphere?.();
   grp.add(towers);
 
   // 2. Instanced Shrubs & Grass Tufts (1 draw call each!)
@@ -595,6 +607,7 @@ export function buildInstancedDensityThree(THREE, grp, opts = {}) {
   }
   shrubs.count = si;
   shrubs.instanceMatrix.needsUpdate = true;
+  shrubs.computeBoundingSphere?.();
   grp.add(shrubs);
 
   const grassMat = new THREE.MeshStandardMaterial({ color: 0x457f3d, roughness: 0.88, side: THREE.DoubleSide });
@@ -615,6 +628,7 @@ export function buildInstancedDensityThree(THREE, grp, opts = {}) {
   }
   tufts.count = gi;
   tufts.instanceMatrix.needsUpdate = true;
+  tufts.computeBoundingSphere?.();
   grp.add(tufts);
 
   return { towers, shrubs, tufts, counts: { skyline: towerPositions.length, shrubs: si, grass: gi } };

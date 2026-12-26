@@ -344,7 +344,8 @@ export function synthPBRPack(preset, opts = {}) {
 /** Returns the live Babylon.js engine version label (e.g. "Babylon.js 9.40.0"). */
 export function getBabylonVersionLabel(B = (typeof window !== "undefined" ? window.BABYLON : null)) {
   const v = B?.Engine?.Version;
-  return v ? `Babylon.js ${v}` : "Babylon.js 9";
+  if (!v) return "Three.js r188";
+  return /three\.js/i.test(v) ? v : `Babylon.js ${v}`;
 }
 
 /** Modern Babylon.js 9 LoadAssetContainerAsync wrapper (avoids deprecated SceneLoader statics). */
@@ -409,10 +410,16 @@ export function applyBabylonPBR(scene, mat, pack, opts = {}) {
   return mat;
 }
 
-/** Upgrades a Babylon.js PBRMaterial with view-dependent grazing-angle Fresnel rim lighting via MaterialPluginBase. */
+/** Upgrades a Babylon.js PBRMaterial (or Three.js r188 adapter material) with view-dependent grazing-angle Fresnel rim lighting. */
 export function attachFresnelRim(mat, colorHex = "#FFD400", power = 3.0, intensity = 0.45) {
   const B = window.BABYLON;
-  if (!B || !B.MaterialPluginBase || !mat) return null;
+  if (!B || !mat) return null;
+  if (B.__isThreeR188 && B.THREE && mat._mat) {
+    attachThreeFresnelRim(B.THREE, mat._mat, colorHex, power, intensity);
+    mat._bvFresnelPlugin = mat._mat._bvRimUniforms || true;
+    return mat._bvFresnelPlugin;
+  }
+  if (!B.MaterialPluginBase) return null;
   if (mat._bvFresnelPlugin) {
     mat._bvFresnelPlugin._col = B.Color3.FromHexString(colorHex);
     mat._bvFresnelPlugin._power = power;
@@ -501,6 +508,10 @@ export function enableSubsurfaceScattering(mat, tintHex = "#7DD36B", intensity =
     }
     if (opts.scattering) {
       mat.subSurface.isScatteringEnabled = true;
+    }
+    if (B.__isThreeR188) {
+      mat.markDirty?.();
+      mat._sync?.();
     }
   } catch (err) {
     console.warn("[pbrSynth] SSS skipped:", err);
@@ -609,27 +620,42 @@ export function applyThreePBR(THREE, mat, pack, rx = 1, ry = 1, opts = {}) {
 /** Injects true view-space grazing Fresnel rim light into a Three.js MeshStandard/PhysicalMaterial. */
 export function attachThreeFresnelRim(THREE, mat, colorHex = 0xffd400, power = 3.0, intensity = 0.55) {
   if (!THREE || !mat) return mat;
-  const col = new THREE.Color(colorHex);
+  if (mat._bvRimUniforms) {
+    mat._bvRimUniforms.uBvRimColor.value.set(colorHex);
+    mat._bvRimUniforms.uBvRimPower.value = power;
+    mat._bvRimUniforms.uBvRimIntensity.value = intensity;
+    return mat;
+  }
+  const uniforms = {
+    uBvRimColor: { value: new THREE.Color(colorHex) },
+    uBvRimPower: { value: power },
+    uBvRimIntensity: { value: intensity },
+  };
+  mat._bvRimUniforms = uniforms;
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.uBvRimColor = { value: col };
-    shader.uniforms.uBvRimPower = { value: power };
-    shader.uniforms.uBvRimIntensity = { value: intensity };
-    shader.fragmentShader =
-      `uniform vec3 uBvRimColor;\nuniform float uBvRimPower;\nuniform float uBvRimIntensity;\n` +
-      shader.fragmentShader.replace(
-        "#include <dithering_fragment>",
-        `
+    shader.uniforms.uBvRimColor = uniforms.uBvRimColor;
+    shader.uniforms.uBvRimPower = uniforms.uBvRimPower;
+    shader.uniforms.uBvRimIntensity = uniforms.uBvRimIntensity;
+    // Inject linear HDR Fresnel rim BEFORE tone mapping & sRGB encode (never after dithering!)
+    const rimChunk = `
         {
           vec3 bvV = normalize(vViewPosition);
           float bvNdotV = clamp(dot(normalize(normal), bvV), 0.0, 1.0);
           float bvRim = pow(1.0 - bvNdotV, uBvRimPower) * uBvRimIntensity;
-          gl_FragColor.rgb += uBvRimColor * bvRim;
+          outgoingLight += uBvRimColor * bvRim;
         }
-        #include <dithering_fragment>
-        `
-      );
+        #include <opaque_fragment>
+        `;
+    shader.fragmentShader =
+      `uniform vec3 uBvRimColor;\nuniform float uBvRimPower;\nuniform float uBvRimIntensity;\n` +
+      (shader.fragmentShader.includes("#include <opaque_fragment>")
+        ? shader.fragmentShader.replace("#include <opaque_fragment>", rimChunk)
+        : shader.fragmentShader.replace(
+            "#include <dithering_fragment>",
+            rimChunk.replace("#include <opaque_fragment>", "#include <dithering_fragment>").replace("outgoingLight", "gl_FragColor.rgb")
+          ));
   };
-  mat.customProgramCacheKey = () => `bvRim_${colorHex}_${power}_${intensity}`;
+  mat.customProgramCacheKey = () => "bvRimSharedV2";
   mat.needsUpdate = true;
   return mat;
 }

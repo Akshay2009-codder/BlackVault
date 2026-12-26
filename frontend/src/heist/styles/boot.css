@@ -1,33 +1,22 @@
-/* ═══ STUDIO FULL-BLEED VAULT LOADING SCREEN (Iconic BlackVault Boot) ═══ */
+/* ═══ STUDIO FULL-BLEED VAULT LOADING SCREEN (BlackVault Obsidian / Paper / Yellow) ═══ */
 #boot-overlay {
   position: fixed;
   inset: 0;
   z-index: 9000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: #0A0A0A;
-  overflow: hidden;
-  transition: opacity 560ms cubic-bezier(0.22, 1, 0.36, 1), visibility 560ms step-end;
-}
-
-#boot-overlay.bv-boot-v2 {
   display: block;
-  transition: transform 640ms cubic-bezier(0.76, 0, 0.24, 1),
-              opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
-              visibility 640ms step-end;
+  background: var(--bg-boot);
+  overflow: hidden;
+  transition: transform 620ms cubic-bezier(0.76, 0, 0.24, 1),
+              opacity 480ms var(--ease-out-expo),
+              visibility 620ms step-end;
   will-change: transform, opacity;
 }
 
 #boot-overlay.boot-done {
+  transform: translateY(-2.5%);
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-}
-
-#boot-overlay.bv-boot-v2.boot-done {
-  transform: translateY(-2.5%);
-  opacity: 0;
 }
 
 #boot-overlay.boot-gone {
@@ -40,7 +29,7 @@
   overflow: hidden;
   pointer-events: none;
   will-change: transform;
-  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 300ms var(--ease-out-expo);
 }
 
 .boot-bg img {
@@ -50,33 +39,34 @@
   object-position: 62% center;
   opacity: 0.78;
   transform: scale(1.03);
-  transition: transform 900ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 900ms var(--ease-out-expo);
 }
 
 #boot-overlay.boot-done .boot-bg img {
-  transform: scale(1.09);
+  transform: scale(1.08);
 }
 
 .boot-bg-scrim {
   position: absolute;
   inset: 0;
   background:
-    linear-gradient(180deg, rgba(10, 10, 10, 0.72) 0%, rgba(10, 10, 10, 0.22) 38%, rgba(10, 10, 10, 0.88) 84%, #0A0A0A 100%),
-    linear-gradient(90deg, rgba(10, 10, 10, 0.90) 0%, rgba(10, 10, 10, 0.56) 46%, rgba(10, 10, 10, 0.16) 100%);
+    linear-gradient(180deg, rgba(8, 8, 8, 0.76) 0%, rgba(8, 8, 8, 0.22) 38%, rgba(8, 8, 8, 0.90) 84%, var(--bg) 100%),
+    linear-gradient(90deg, rgba(8, 8, 8, 0.92) 0%, rgba(8, 8, 8, 0.58) 46%, rgba(8, 8, 8, 0.16) 100%);
 }
 
+/* Shared architectural corner frame (14px inset keeps generous clearance from shell text) */
 .boot-frame {
   position: absolute;
-  inset: 24px;
+  inset: 14px;
   pointer-events: none;
   z-index: 2;
 }
 
 .bf-corner {
   position: absolute;
-  width: 18px;
-  height: 18px;
-  border-color: rgba(242, 237, 228, 0.28);
+  width: 16px;
+  height: 16px;
+  border-color: rgba(242, 237, 228, 0.30);
   border-style: solid;
 }
 
@@ -92,7 +82,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: clamp(40px, 5vw, 56px);
+  padding: clamp(32px, 4.4vw, 56px);
 }
 
 .boot-topbar {
@@ -112,23 +102,23 @@
   font-family: var(--font-display);
   font-size: 16px;
   font-weight: 900;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
 }
 
 .boot-meta-right {
   display: inline-flex;
   align-items: center;
-  gap: 18px;
-  font-family: var(--font-boot-mono);
-  font-size: 12px;
-  letter-spacing: 0.12em;
+  gap: 16px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
 }
 
-.boot-meta-label { color: #D9D3C7; }
+.boot-meta-label { color: var(--ink-2); }
 
 .boot-elapsed {
-  color: #FFD400;
-  font-weight: 600;
+  color: var(--accent);
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   min-width: 46px;
   text-align: right;
@@ -151,19 +141,46 @@
 
 .boot-title {
   font-family: var(--font-display);
-  font-size: clamp(42px, 7.2vw, 88px);
+  font-size: clamp(42px, 6.8vw, 88px);
   font-weight: 900;
   line-height: 0.92;
   letter-spacing: -0.04em;
 }
 
 .boot-status-line {
-  font-family: var(--font-boot-mono);
+  font-family: var(--font-mono);
   font-size: 13px;
-  color: #E5DFD3;
+  color: var(--ink-2);
   letter-spacing: 0.02em;
   min-height: 20px;
 }
+
+.boot-status-line.is-error {
+  color: var(--red);
+  font-weight: 600;
+}
+
+.boot-error-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.boot-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  background: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: var(--r-sm);
+  color: var(--bg);
+  font: 700 11.5px/1 var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.boot-retry-btn:hover { background: var(--accent-hover); }
 
 .boot-hint-row { margin-top: 6px; }
 
@@ -171,11 +188,11 @@
   display: inline-flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 14px 8px 0;
+  padding: 9px 14px 9px 0;
   background: transparent;
   border: none;
-  border-top: 1px solid rgba(242, 237, 228, 0.16);
-  color: #C9C3B8;
+  border-top: 1px solid rgba(242, 237, 228, 0.20);
+  color: var(--ink-2);
   font-family: inherit;
   font-size: 13.5px;
   text-align: left;
@@ -183,30 +200,33 @@
   transition: color 180ms ease, border-color 180ms ease;
 }
 
-.boot-hint-btn:hover {
-  color: #F2EDE4;
-  border-top-color: rgba(255, 212, 0, 0.65);
+.boot-hint-btn:hover,
+.boot-hint-btn:focus-visible {
+  color: var(--ink);
+  border-top-color: var(--accent);
 }
 
 .boot-hint-idx {
-  font-family: var(--font-boot-mono);
-  font-size: 11.5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
   font-weight: 700;
-  color: #FFD400;
+  color: var(--accent);
   letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
-.boot-hint-text { line-height: 1.4; }
+.boot-hint-text { line-height: 1.42; max-width: 58ch; }
 
 .boot-hint-arrow {
-  color: #FFD400;
-  font-size: 14px;
-  transition: transform 180ms ease;
-  flex-shrink: 0;
+  color: var(--accent);
+  transition: transform 180ms var(--ease-out-expo);
 }
 
-.boot-hint-btn:hover .boot-hint-arrow { transform: translateX(4px); }
+.boot-hint-btn:hover .boot-hint-arrow,
+.boot-hint-btn:focus-visible .boot-hint-arrow {
+  transform: translateX(4px);
+}
 
 .boot-pct-col {
   display: flex;
@@ -218,18 +238,18 @@
 }
 
 .boot-pct {
-  font-size: clamp(56px, 8.5vw, 112px);
+  font-size: clamp(54px, 8vw, 108px);
   font-weight: 900;
-  letter-spacing: -0.05em;
-  color: #F2EDE4;
+  letter-spacing: -0.04em;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
 .boot-pct-unit {
-  font-family: var(--font-boot-mono);
-  font-size: clamp(18px, 2.2vw, 28px);
+  font-family: var(--font-mono);
+  font-size: clamp(18px, 2.2vw, 26px);
   font-weight: 700;
-  color: #FFD400;
+  color: var(--accent);
 }
 
 .boot-bar-wrap {
@@ -238,28 +258,28 @@
   right: 0;
   bottom: 0;
   height: 4px;
-  background: rgba(242, 237, 228, 0.12);
+  background: rgba(242, 237, 228, 0.14);
   z-index: 4;
 }
 
 .boot-bar {
   width: 100%;
   height: 100%;
-  background: #FFD400;
+  background: var(--accent);
   transform-origin: left center;
   transform: scaleX(0);
   will-change: transform;
 }
 
+@media (max-height: 700px) {
+  .boot-shell { padding: 32px 44px; }
+  .boot-title { font-size: clamp(40px, 6vw, 68px); }
+  .boot-pct { font-size: clamp(48px, 7vw, 84px); }
+}
+
 @media (max-width: 720px) {
-  .boot-frame { inset: 14px; }
+  .boot-frame { inset: 12px; }
+  .boot-shell { padding: 28px 26px; }
   .boot-bottom { flex-direction: column; align-items: flex-start; gap: 20px; }
   .boot-meta-label { display: none; }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  #boot-overlay.bv-boot-v2, .boot-bg, .boot-bg img {
-    transition-duration: 1ms !important;
-  }
-}
-

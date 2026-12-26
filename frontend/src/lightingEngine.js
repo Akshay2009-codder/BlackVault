@@ -36,12 +36,12 @@ export function photometricIntensity(lumens, reference = 1600) {
 
 /** Real-world inspired photometric presets for exterior daylight, breach & interior biomes. */
 export const PHOTOMETRIC_PRESETS = {
-  "exterior-golden": { sunK: 4350, skyK: 8200, bounceK: 3900, sunLux: 2650, skyFill: 0.94, bounceLm: 520, envLevel: 0.56, ev100: -0.12, fogD: 0.0025, fogRGB: [0.89, 0.88, 0.84], shadowBias: 0.0034, normalBias: 0.028, rays: 0.060 },
-  "exterior-land":   { sunK: 4850, skyK: 7900, bounceK: 4200, sunLux: 2520, skyFill: 0.98, bounceLm: 480, envLevel: 0.52, ev100: -0.06, fogD: 0.0022, fogRGB: [0.85, 0.90, 0.95], shadowBias: 0.0032, normalBias: 0.026, rays: 0.048 },
-  "exterior-squad":  { sunK: 5200, skyK: 7600, bounceK: 4500, sunLux: 2420, skyFill: 1.02, bounceLm: 560, envLevel: 0.50, ev100: -0.02, fogD: 0.0020, fogRGB: [0.84, 0.91, 0.97], shadowBias: 0.0028, normalBias: 0.024, rays: 0.042 },
-  "rooftop-breach":  { sunK: 5450, skyK: 7400, bounceK: 4800, sunLux: 2280, skyFill: 1.04, bounceLm: 620, envLevel: 0.48, ev100: -0.05, fogD: 0.0019, fogRGB: [0.83, 0.90, 0.96], shadowBias: 0.0024, normalBias: 0.022, rays: 0.036 },
-  "rope-drop":       { sunK: 5000, skyK: 7200, bounceK: 3400, sunLux: 2100, skyFill: 0.92, bounceLm: 740, envLevel: 0.46, ev100: -0.10, fogD: 0.0023, fogRGB: [0.80, 0.87, 0.94], shadowBias: 0.0028, normalBias: 0.026, rays: 0.024 },
-  "interior-4":      { sunK: 5600, skyK: 6800, bounceK: 2900, sunLux: 1750, skyFill: 0.96, bounceLm: 480, envLevel: 0.42, ev100: -0.02, fogD: 0.0016, fogRGB: [0.82, 0.87, 0.93], shadowBias: 0.0036, normalBias: 0.028, rays: 0.000 },
+  "exterior-golden": { sunK: 4350, skyK: 8200, bounceK: 3900, sunLux: 2650, skyFill: 0.94, bounceLm: 520, envLevel: 0.88, ev100: -0.10, fogD: 0.0025, fogRGB: [0.89, 0.88, 0.84], shadowBias: 0.0028, normalBias: 0.032, rays: 0.060 },
+  "exterior-land":   { sunK: 4850, skyK: 7900, bounceK: 4200, sunLux: 2520, skyFill: 0.98, bounceLm: 480, envLevel: 0.84, ev100: -0.05, fogD: 0.0022, fogRGB: [0.85, 0.90, 0.95], shadowBias: 0.0026, normalBias: 0.030, rays: 0.048 },
+  "exterior-squad":  { sunK: 5200, skyK: 7600, bounceK: 4500, sunLux: 2420, skyFill: 1.02, bounceLm: 560, envLevel: 0.80, ev100: -0.02, fogD: 0.0020, fogRGB: [0.84, 0.91, 0.97], shadowBias: 0.0024, normalBias: 0.028, rays: 0.042 },
+  "rooftop-breach":  { sunK: 5450, skyK: 7400, bounceK: 4800, sunLux: 2280, skyFill: 1.04, bounceLm: 620, envLevel: 0.78, ev100: -0.04, fogD: 0.0019, fogRGB: [0.83, 0.90, 0.96], shadowBias: 0.0022, normalBias: 0.026, rays: 0.036 },
+  "rope-drop":       { sunK: 5000, skyK: 7200, bounceK: 3400, sunLux: 2100, skyFill: 0.92, bounceLm: 740, envLevel: 0.74, ev100: -0.08, fogD: 0.0023, fogRGB: [0.80, 0.87, 0.94], shadowBias: 0.0024, normalBias: 0.028, rays: 0.024 },
+  "interior-4":      { sunK: 5600, skyK: 6800, bounceK: 2900, sunLux: 1750, skyFill: 0.96, bounceLm: 480, envLevel: 0.72, ev100:  0.00, fogD: 0.0016, fogRGB: [0.82, 0.87, 0.93], shadowBias: 0.0028, normalBias: 0.032, rays: 0.000 },
 };
 
 /** Smooth EV100 exposure control mapped safely for ACES Filmic tone mapping. */
@@ -167,12 +167,12 @@ export function updateLightingRigForAct(scene, rig, presetKey, blend = 0.08) {
 
 // Biome lighting lobes: zenith, horizon, ground GI bounce, warm/cool side accents, sun spike radiance
 const BIOME_HDR_PROFILES = {
-  0: { zenith: [0.35, 0.72, 1.35], horizon: [1.15, 1.22, 1.28], ground: [0.22, 0.30, 0.18], sideA: [1.18, 1.04, 0.82], sideB: [0.55, 0.78, 1.05], sunBoost: 1.7, intensity: 0.50 },
-  1: { zenith: [0.90, 0.98, 1.08], horizon: [1.02, 0.94, 0.82], ground: [0.38, 0.33, 0.26], sideA: [1.10, 0.92, 0.62], sideB: [0.62, 0.74, 0.88], sunBoost: 1.3, intensity: 0.46 },
-  2: { zenith: [0.40, 0.32, 0.25], horizon: [0.62, 0.44, 0.26], ground: [0.20, 0.14, 0.10], sideA: [1.18, 0.74, 0.32], sideB: [0.32, 0.36, 0.42], sunBoost: 1.1, intensity: 0.46 },
-  3: { zenith: [0.34, 0.62, 0.88], horizon: [0.56, 0.78, 0.96], ground: [0.16, 0.24, 0.32], sideA: [0.44, 0.92, 1.22], sideB: [0.76, 0.86, 0.98], sunBoost: 1.2, intensity: 0.46 },
-  4: { zenith: [0.26, 0.20, 0.28], horizon: [0.48, 0.22, 0.28], ground: [0.14, 0.09, 0.12], sideA: [1.08, 0.28, 0.38], sideB: [0.24, 0.36, 0.52], sunBoost: 1.0, intensity: 0.44 },
-  5: { zenith: [0.22, 0.17, 0.38], horizon: [0.42, 0.34, 0.48], ground: [0.12, 0.10, 0.20], sideA: [1.12, 0.90, 0.46], sideB: [0.72, 0.42, 1.12], sunBoost: 1.4, intensity: 0.50 },
+  0: { zenith: [0.35, 0.72, 1.35], horizon: [1.15, 1.22, 1.28], ground: [0.22, 0.30, 0.18], sideA: [1.18, 1.04, 0.82], sideB: [0.55, 0.78, 1.05], sunBoost: 1.7, intensity: 0.82 },
+  1: { zenith: [0.90, 0.98, 1.08], horizon: [1.02, 0.94, 0.82], ground: [0.38, 0.33, 0.26], sideA: [1.10, 0.92, 0.62], sideB: [0.62, 0.74, 0.88], sunBoost: 1.3, intensity: 0.74 },
+  2: { zenith: [0.40, 0.32, 0.25], horizon: [0.62, 0.44, 0.26], ground: [0.20, 0.14, 0.10], sideA: [1.18, 0.74, 0.32], sideB: [0.32, 0.36, 0.42], sunBoost: 1.1, intensity: 0.74 },
+  3: { zenith: [0.34, 0.62, 0.88], horizon: [0.56, 0.78, 0.96], ground: [0.16, 0.24, 0.32], sideA: [0.44, 0.92, 1.22], sideB: [0.76, 0.86, 0.98], sunBoost: 1.2, intensity: 0.76 },
+  4: { zenith: [0.26, 0.20, 0.28], horizon: [0.48, 0.22, 0.28], ground: [0.14, 0.09, 0.12], sideA: [1.08, 0.28, 0.38], sideB: [0.24, 0.36, 0.52], sunBoost: 1.0, intensity: 0.72 },
+  5: { zenith: [0.22, 0.17, 0.38], horizon: [0.42, 0.34, 0.48], ground: [0.12, 0.10, 0.20], sideA: [1.12, 0.90, 0.46], sideB: [0.72, 0.42, 1.12], sunBoost: 1.4, intensity: 0.80 },
 };
 
 /**
@@ -188,7 +188,8 @@ export function getBiomeHDRCubeTexture(scene, biomeId = 1, size = 128) {
   const prof = BIOME_HDR_PROFILES[biomeId] || BIOME_HDR_PROFILES[1];
   const eng = scene.getEngine ? scene.getEngine() : null;
   const caps = eng?.getCaps ? eng.getCaps() : null;
-  const useFloat = Boolean(caps?.textureFloatRender && caps?.textureFloatLinearFiltering && eng?.webGLVersion >= 2);
+  // WebGL2 guarantees linear filtering for HalfFloatType cubemaps natively (no OES_texture_float_linear gate needed)
+  const useFloat = Boolean(caps?.textureFloatRender && eng?.webGLVersion >= 2);
   const faces = [];
 
   for (let f = 0; f < 6; f++) {
@@ -277,6 +278,17 @@ export function applyBiomeHDRI(scene, biomeId = 1, size = 128) {
   scene.environmentTexture = entry.tex;
   scene.environmentIntensity = entry.intensity;
   return entry;
+}
+
+/** Releases cached biome HDR cubemaps (and PMREM render targets) for a scene or all scenes. */
+export function disposeBiomeHDRCache(scene = null) {
+  const prefix = scene ? `${scene.uid || "s"}|` : null;
+  for (const [k, entry] of _hdrEnvCache.entries()) {
+    if (!prefix || k.startsWith(prefix)) {
+      entry?.tex?.dispose?.();
+      _hdrEnvCache.delete(k);
+    }
+  }
 }
 
 /**
@@ -377,7 +389,8 @@ export function buildVolumetricGodRaysBabylon(scene, parent, shafts, hex = "#FFE
       void main() {
         vec4 wp = world * vec4(position, 1.0);
         vUv = uv;
-        vNormW = normalize(mat3(world) * normal);
+        mat3 nMat = mat3(normalize(world[0].xyz), normalize(world[1].xyz), normalize(world[2].xyz));
+        vNormW = normalize(nMat * normal);
         vViewW = normalize(cameraPosition - wp.xyz);
         gl_Position = worldViewProjection * vec4(position, 1.0);
       }

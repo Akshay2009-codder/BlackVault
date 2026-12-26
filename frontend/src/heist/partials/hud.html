@@ -1,57 +1,120 @@
-<!-- Gameplay HUD (BlackVault Obsidian / Paper / Alert Yellow Instruments — Center Clear) -->
+<!-- Gameplay HUD (BlackVault Obsidian / Paper / Alert Yellow — Center Clear, Responsive Safe Grid) -->
 <div id="heist-hud" class="hidden">
+  <!-- Subtle Center Reticle -->
   <div class="reticle" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
 
-  <!-- Top-Left Telemetry Panel -->
-  <div class="hud-tl megapolis-panel">
-    <div class="hud-top-row">
-      <img src="assets/brand/blackvault-logo.svg" width="16" height="16" alt="" />
-      <span class="eyebrow-sm">FL <b id="hud-floor">04</b></span>
-      <span class="hud-chip" id="hud-data">DATA COLLECTED: 0/4</span>
-      <span id="hud-you" class="hud-you-pill">YOU: 0/1</span>
-      <span id="hud-security" class="hud-sec sec-normal">NORMAL</span>
-    </div>
-    <div class="hud-floor-name" id="hud-floor-name">Central Data &amp; Security Floor</div>
-    <div class="hud-room-track" id="hud-floor-track" aria-label="Floor progression 4F to 1F">
-      <span class="room-seg active" data-floor="4" title="4F Security Vault"></span>
-      <span class="room-seg" data-floor="3" title="3F AI & Data"></span>
-      <span class="room-seg" data-floor="2" title="2F R&D Labs"></span>
-      <span class="room-seg" data-floor="1" title="1F Executive HQ"></span>
-    </div>
-    <div id="hud-objective" class="hud-obj">Extract confidential nodes.</div>
-    <div class="meter"><i id="hud-health-bar" style="width:100%"></i></div>
+  <!-- Directional Threat Arc (rotates toward highest-threat guard when suspicious/alert) -->
+  <div id="threat-arc" class="threat-arc" aria-hidden="true">
+    <svg viewBox="0 0 220 220" width="220" height="220">
+      <path d="M 68 24 A 96 96 0 0 1 152 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="square" />
+      <polygon points="110,6 116,16 104,16" fill="currentColor" />
+    </svg>
   </div>
 
-  <!-- Top-Center Detection Readout -->
-  <div id="hud-detect-wrap" class="megapolis-panel hidden">
-    <div class="detect-label">SECURITY LOCK // DETECTION</div>
-    <div class="meter"><i id="hud-detect-fill" style="width:0%"></i></div>
-  </div>
-
-  <!-- Top-Right Round Radar Instrument -->
-  <div class="hud-radar megapolis-panel">
-    <div class="radar-head">
-      <span>RADAR // <b id="radar-floor">4F</b></span>
-      <span id="hud-fps">60 FPS</span>
+  <!-- Top Safe-Area Flex/Grid Band (zero overlap across 1920px → 390px) -->
+  <div class="hud-top-band">
+    <!-- Top-Left Telemetry Panel -->
+    <div class="hud-tl megapolis-panel">
+      <div class="hud-top-row">
+        <img src="assets/brand/blackvault-logo.svg" width="16" height="16" alt="" />
+        <span class="hud-fl-tag">FL <b id="hud-floor">04</b></span>
+        <span class="hud-chip" id="hud-data">DATA: 0/4</span>
+        <span id="hud-you" class="hud-you-pill">YOU: 0/1</span>
+        <span id="hud-emp" class="hud-chip" title="Tactical EMP buffer charges">EMP 2/2</span>
+        <span id="hud-security" class="hud-sec sec-normal" data-status="CLEAR">
+          <i id="hud-sec-dot" class="live-dot sage"></i>
+          <span id="hud-sec-label">CLEAR</span>
+        </span>
+      </div>
+      <div class="hud-floor-name" id="hud-floor-name">Central Data &amp; Security Floor</div>
+      <div class="hud-room-track" id="hud-floor-track" aria-label="Floor progression 4F to 1F">
+        <span class="room-seg active" data-floor="4" title="4F Security Vault"><b>4F</b></span>
+        <span class="room-seg" data-floor="3" title="3F AI &amp; Data"><b>3F</b></span>
+        <span class="room-seg" data-floor="2" title="2F R&amp;D Labs"><b>2F</b></span>
+        <span class="room-seg" data-floor="1" title="1F Executive HQ"><b>1F</b></span>
+      </div>
+      <div id="hud-objective" class="hud-obj">Extract confidential nodes.</div>
+      <div class="hud-meters">
+        <div class="meter" aria-label="EMP buffer charge"><i id="hud-health-bar"></i></div>
+        <div id="hud-stamina-wrap" class="meter stamina-meter" aria-label="Sprint stamina"><i id="hud-stamina-bar"></i></div>
+      </div>
     </div>
-    <canvas id="radar-canvas" width="164" height="164"></canvas>
+
+    <!-- Top-Center Animated Detection Readout -->
+    <div id="hud-detect-wrap" class="megapolis-panel" aria-live="polite">
+      <div class="detect-head">
+        <span id="hud-detect-glyph" class="detect-glyph" aria-hidden="true">?</span>
+        <span id="hud-detect-title" class="detect-label">SUSPICION</span>
+        <span id="hud-detect-pct" class="detect-pct">0%</span>
+      </div>
+      <div class="meter detect-meter"><i id="hud-detect-fill"></i></div>
+    </div>
+
+    <!-- Top-Right Radar + Compact Interactive Utility Controls -->
+    <div class="hud-tr-col">
+      <div class="hud-radar megapolis-panel">
+        <div class="radar-head">
+          <span>RADAR // <b id="radar-floor">4F</b></span>
+          <span id="hud-fps">60 FPS</span>
+        </div>
+        <div class="radar-dial">
+          <canvas id="radar-canvas" width="168" height="168"></canvas>
+          <span class="rc-tick rc-n" aria-hidden="true">N</span>
+          <span class="rc-tick rc-e" aria-hidden="true">E</span>
+          <span class="rc-tick rc-s" aria-hidden="true">S</span>
+          <span class="rc-tick rc-w" aria-hidden="true">W</span>
+        </div>
+        <div class="radar-legend" aria-hidden="true">
+          <span><i class="rl-dot rl-data"></i>DATA</span>
+          <span><i class="rl-dot rl-guard"></i>GUARD</span>
+          <span><i class="rl-dot rl-team"></i>SQUAD</span>
+          <span><i class="rl-dot rl-lift"></i>LIFT</span>
+        </div>
+      </div>
+
+      <div class="hud-util-bar" role="toolbar" aria-label="Quick controls">
+        <button id="hud-mute-btn" class="hud-util-btn" type="button" aria-pressed="false" title="Toggle Audio Mute" aria-label="Toggle Audio Mute">
+          <svg class="bv-icon" id="hud-mute-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 6H5l3.5-3v10L5 10H2.5V6z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M13 3.5a6.2 6.2 0 0 1 0 9"/></svg>
+        </button>
+        <button id="hud-quality-btn" class="hud-util-btn" type="button" title="Cycle Render Quality (High / Balanced / Performance)" aria-label="Cycle Render Quality">
+          <span id="hud-quality-label">HI</span>
+        </button>
+        <button id="hud-help-btn" class="hud-util-btn" type="button" title="Controls Reference" aria-label="Controls Reference">
+          <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M6.2 6.2a1.9 1.9 0 0 1 3.6.7c0 1.2-1.8 1.5-1.8 2.8M8 11.8v.1"/></svg>
+        </button>
+        <button id="hud-pause-btn" class="hud-util-btn" type="button" title="Pause (Esc)" aria-label="Pause">
+          <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>
+        </button>
+      </div>
+    </div>
   </div>
 
-  <!-- Bottom-Left Minimal Keybind Strip -->
-  <div class="hud-bl megapolis-panel">
+  <!-- Bottom-Left Keybind Strip (pointer-events: none — never blocks canvas mouse look!) -->
+  <div class="hud-bl megapolis-panel" aria-hidden="true">
     <span id="hud-stance" class="hud-stance">STAND</span>
-    <span><kbd>WASD</kbd> / <kbd>Scroll</kbd> Move</span>
-    <span><kbd>Shift</kbd> Run</span>
-    <span><kbd>Space</kbd> Jump</span>
-    <span><kbd>E</kbd> Collect</span>
-    <span><kbd>Esc</kbd> Pause</span>
+    <span class="kb-item" data-kb="move"><kbd>WASD</kbd> Move</span>
+    <span class="kb-item" data-kb="crouch"><kbd>C</kbd> Crouch</span>
+    <span class="kb-item" data-kb="run"><kbd>Shift</kbd> Run</span>
+    <span class="kb-item" data-kb="jump"><kbd>Space</kbd> Jump</span>
+    <span class="kb-item" data-kb="interact"><kbd>E</kbd> Act</span>
+    <span class="kb-item" data-kb="pause"><kbd>Esc</kbd> Pause</span>
   </div>
 
-  <div id="interact-prompt" class="hidden">[ E ] Interact</div>
+  <!-- World-Projected or Bottom-Center Contextual Prompt -->
+  <div id="interact-prompt" class="prompt-pill hidden" role="status" aria-live="polite">
+    <kbd id="prompt-key">E</kbd>
+    <span id="prompt-label">Interact</span>
+  </div>
 </div>
 
-<!-- Radio Comms Toast -->
-<div id="radio-toast" class="diagnostics-overlay hidden" role="status" aria-live="polite">
-  <span id="radio-sender">CIPHER · Arjun Mehta</span>
-  <b id="radio-text">Comms online.</b>
+<!-- Live Radio Callout Card (Bottom-Right; lifted cleanly above cutscene bar during intro/outro) -->
+<div id="radio-toast" class="radio-card hidden" role="status" aria-live="polite">
+  <div id="radio-badge" class="radio-badge" aria-hidden="true">SP</div>
+  <div class="radio-body">
+    <div class="radio-meta">
+      <span id="radio-sender">CIPHER · Arjun Mehta</span>
+      <span class="radio-wave" aria-hidden="true"><i></i><i></i><i></i></span>
+    </div>
+    <b id="radio-text">Comms online.</b>
+  </div>
 </div>

@@ -3,26 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="BlackVault — Corporate Data Heist (Round HQ, Blender 5.2 Assets, Babylon.js 9)." />
-  <title>BlackVault — Corporate Data Heist (Babylon.js 9)</title>
+  <meta name="theme-color" content="#080808" />
+  <meta name="description" content="BlackVault — Corporate Data Heist. Infiltrate the round HQ, outsmart patrolling guards, and unlock every floor with real Python and ML code." />
+  <title>BlackVault — Corporate Data Heist</title>
   <link rel="icon" type="image/svg+xml" href="assets/brand/blackvault-logo.svg" />
-  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="preload" href="assets/brand/hero-vault.jpg" as="image" fetchpriority="high">
-  <link rel="preload" href="assets/brand/blackvault-logo.svg" as="image">
-  <link rel="preload" href="assets/models/among_us_perfect.glb" as="fetch" crossorigin>
-  <link rel="preload" href="assets/models/gaming_setup_opt.glb" as="fetch" crossorigin>
-  <link rel="preload" href="assets/models/indoor_plant.glb" as="fetch" crossorigin>
-  <link rel="preload" href="/assets/models/architecture/hatch_frame.glb" as="fetch" crossorigin>
-  <link rel="preload" href="/assets/models/interactive/roof_jali.glb" as="fetch" crossorigin>
-  <link rel="preload" href="/assets/models/interactive/rassi_segment.glb" as="fetch" crossorigin>
-  <link rel="preload" href="/assets/models/furniture/server_rack.glb" as="fetch" crossorigin>
-  <link rel="preload" href="/assets/models/furniture/data_console.glb" as="fetch" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="preload" href="assets/brand/hero-vault.jpg" as="image" fetchpriority="high" />
+  <link rel="preload" href="assets/brand/blackvault-logo.svg" as="image" />
+  <link rel="preload" href="/fonts/jetbrains-mono-latin.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="/assets/models/among_us_perfect.glb" as="fetch" crossorigin />
+  <link rel="preload" href="/assets/models/gaming_setup_opt.glb" as="fetch" crossorigin />
+  <link rel="preload" href="/assets/models/indoor_plant.glb" as="fetch" crossorigin />
+  <link rel="preload" href="/assets/models/architecture/hatch_frame.glb" as="fetch" crossorigin />
+  <link rel="preload" href="/assets/models/interactive/roof_jali.glb" as="fetch" crossorigin />
+  <link rel="preload" href="/assets/models/interactive/rassi_segment.glb" as="fetch" crossorigin />
+  <link rel="preload" href="/assets/models/furniture/server_rack.glb" as="fetch" crossorigin />
+  <link rel="preload" href="/assets/models/furniture/data_console.glb" as="fetch" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="heist.css" />
 </head>
-<body>
+<body data-bv-mode="boot">
   <canvas id="scene"></canvas>
   <div id="alert-vignette" aria-hidden="true"></div>
 
@@ -43,11 +44,11 @@
     <div class="boot-shell">
       <header class="boot-topbar">
         <div class="boot-brand">
-          <img src="assets/brand/blackvault-logo.svg" alt="BlackVault mascot" width="38" height="38" />
+          <img src="assets/brand/blackvault-logo.svg" alt="BlackVault" width="38" height="38" />
           <span class="boot-brand-name"><span class="bv-paper">BLACK</span><span class="bv-yellow">VAULT</span></span>
         </div>
         <div class="boot-meta-right">
-          <span class="boot-meta-label" id="boot-stage-label">HEIST · ENGINE</span>
+          <span class="boot-meta-label" id="boot-stage-label">TACTICAL BRIEF</span>
           <span class="boot-elapsed" id="boot-elapsed">0.0s</span>
         </div>
       </header>
@@ -55,12 +56,15 @@
       <div class="boot-bottom">
         <div class="boot-info-col">
           <h1 class="boot-title"><span class="bv-paper">BLACK</span><span class="bv-yellow">VAULT</span></h1>
-          <p class="boot-status-line" id="boot-status">Initializing Babylon.js 9 WebGL2 engine</p>
+          <p class="boot-status-line" id="boot-status">Preparing rooftop infiltration…</p>
+          <div id="boot-error-row" class="boot-error-row hidden">
+            <button id="boot-retry-btn" class="boot-retry-btn" type="button">Retry Load</button>
+          </div>
           <div class="boot-hint-row">
             <button class="boot-hint-btn" id="boot-tip-btn" type="button" title="Next tip (Space or click)">
               <span class="boot-hint-idx" id="boot-tip-tag">01 / 04</span>
               <span class="boot-hint-text" id="boot-tip-text">Unbolt the rooftop jali, drop one braided rope, and breach Floor 04.</span>
-              <span class="boot-hint-arrow" aria-hidden="true">→</span>
+              <svg class="bv-icon boot-hint-arrow" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5L12.5 8l-4 3.5"/></svg>
             </button>
           </div>
         </div>
@@ -80,10 +84,8 @@
   <!-- Modular UI mount target (partials/main-menu, hud, cutscene, modals, ide) -->
   <div id="heist-ui-root"></div>
 
-  <!-- Babylon.js 9.40.0 + Loaders + Monaco Editor -->
-  <script src="https://cdn.jsdelivr.net/npm/babylonjs@9.40.0/babylon.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/babylonjs-loaders@9.40.0/babylonjs.loaders.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
-  <script type="module" src="src/heist/main.js"></script>
+  <!-- Defer Monaco loader so 3D engine bootstrap is never blocked; IDE falls back cleanly if offline -->
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
+  <script type="module" src="src/engine/bootHeist.js"></script>
 </body>
 </html>

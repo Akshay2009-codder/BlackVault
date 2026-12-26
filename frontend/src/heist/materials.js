@@ -1,62 +1,23 @@
-// Bright Daylight Corporate PBR Textures, Sunlit Sky Shader & Studio Environment IBL (Babylon.js)
-// Upgraded v2: Seamless fBM/Worley noise, Sobel Tangent-Space Normal maps, Packed ORM (AO/Rough/Metal),
-// Subsurface Scattering foliage, and Fresnel glass rim lighting.
+// BlackVault Corporate Data Heist — AAA Architectural PBR Material Library & Golden-Hour Sky
+// Apple Park × Control × Hitman material palette:
+//   - F0 Lobby: pale honed travertine/limestone + smoked walnut + champagne brass
+//   - F1 Executive: smoked oak herringbone + warm cream plaster + brushed bronze
+//   - F2 R&D Lab: matte architectural terrazzo + cool slate glass + tungsten accents
+//   - F3 AI Compute: dark basalt raised-floor tiles + subtle cyan fiber inlay
+//   - F4 Security Vault: monolithic honed obsidian-basalt slabs + champagne/muted-crimson seams
+// Zero dead boot textures, crisp full-res DynamicTextures, real PBR normal/roughness/AO packs.
 
 import { synthPBRPack, applyBabylonPBR, attachFresnelRim, enableSubsurfaceScattering } from "../pbrSynth.js";
 
 const B = window.BABYLON;
 
+/** Kept for import compatibility (main.js uses lightingEngine.applyBiomeHDRI + RoomEnvironment PMREM). */
 export function createNightEnvironment(scene) {
-  const size = 64;
-  const faces = [];
-  for (let f = 0; f < 6; f++) {
-    const data = new Uint8Array(size * size * 4);
-    for (let y = 0; y < size; y++) {
-      const v = 1 - (y / (size - 1)) * 2;
-      for (let x = 0; x < size; x++) {
-        const u = (x / (size - 1)) * 2 - 1;
-        const dy = f === 2 ? 1 : f === 3 ? -1 : v;
-        let r = 185, g = 210, b = 232;
-        if (dy > 0.08) {
-          // Bright crisp daylight cerulean sky dome bounce
-          const t = Math.min(1, (dy - 0.08) / 0.92);
-          r = 165 - t * 65; g = 205 - t * 40; b = 240 - t * 10;
-          if (Math.abs(v - 0.45) < 0.14 && Math.abs(u) < 0.72) {
-            r += 52; g += 48; b += 42;
-          }
-        } else if (dy > -0.18) {
-          // Warm sunlit horizon bounce
-          const h = 1 - Math.abs(dy) / 0.18;
-          r = 215 + h * 30; g = 220 + h * 24; b = 226 + h * 18;
-        } else {
-          // Soft stone plaza bounce
-          r = 152; g = 158; b = 166;
-        }
-        const i = (y * size + x) * 4;
-        data[i] = Math.min(255, Math.max(0, r | 0));
-        data[i + 1] = Math.min(255, Math.max(0, g | 0));
-        data[i + 2] = Math.min(255, Math.max(0, b | 0));
-        data[i + 3] = 255;
-      }
-    }
-    faces.push(data);
-  }
-  try {
-    const tex = new B.RawCubeTexture(
-      scene, faces, size, B.Constants.TEXTUREFORMAT_RGBA, B.Constants.TEXTURETYPE_UNSIGNED_BYTE,
-      false, false, B.Texture.BILINEAR_SAMPLINGMODE
-    );
-    tex.level = 0.95;
-    tex.coordinatesMode = B.Texture.CUBIC_MODE;
-    scene.environmentTexture = tex;
-    scene.environmentIntensity = 0.88;
-    return tex;
-  } catch {
-    return null;
-  }
+  return scene?.environmentTexture || null;
 }
 
-export function createNightSkyMaterial(scene) {
+/** Cinematic Golden-Hour Atmospheric Scattering Sky Dome (zero fBM cost, seamless fog horizon match). */
+export function createDaySkyMaterial(scene) {
   B.Effect.ShadersStore["heistDaySkyVertexShader"] = `
     precision highp float;
     attribute vec3 position;
@@ -73,39 +34,50 @@ export function createNightSkyMaterial(scene) {
     precision highp float;
     uniform float uTime;
     varying vec3 vDir;
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
-    float noise(vec2 p) {
-      vec2 i = floor(p); vec2 f = fract(p);
-      f = f * f * (3.0 - 2.0 * f);
-      return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
-                 mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-    }
-    float fbm(vec2 p) {
-      float v = 0.0; float a = 0.5;
-      mat2 rot = mat2(0.877, 0.479, -0.479, 0.877);
-      for (int i = 0; i < 4; i++) {
-        v += a * noise(p);
-        p = rot * p * 2.04 + vec2(13.7, 29.1);
-        a *= 0.5;
-      }
-      return v;
-    }
     void main() {
-      float h = clamp(vDir.y, 0.0, 1.0);
-      vec3 zenith = vec3(0.20, 0.50, 0.84);
-      vec3 mid    = vec3(0.50, 0.76, 0.96);
-      vec3 horiz  = vec3(0.88, 0.93, 0.98);
-      vec3 col = mix(horiz, mid, smoothstep(0.0, 0.28, h));
-      col = mix(col, zenith, smoothstep(0.26, 0.90, h));
+      vec3 dir = normalize(vDir);
+      float h = clamp(dir.y, -0.12, 1.0);
+      float hPos = max(h, 0.0);
 
-      // Fast analytical sun halo & soft horizon band (zero fBM loops — 10x faster per pixel at 120 FPS!)
-      vec3 sunDir = normalize(vec3(-0.48, 0.56, -0.68));
-      float sd = max(dot(vDir, sunDir), 0.0);
-      col += vec3(1.0, 0.91, 0.72) * pow(sd, 10.0) * 0.26;
-      col += vec3(1.0, 0.97, 0.88) * smoothstep(0.996, 0.9992, sd) * 0.95;
-      float band = sin(vDir.x * 3.1 + uTime * 0.03) * 0.5 + 0.5;
-      float wisp = smoothstep(0.06, 0.26, vDir.y) * smoothstep(0.75, 0.22, vDir.y) * band * 0.14;
-      col = mix(col, vec3(0.96, 0.97, 0.99), wisp);
+      // Golden-hour Rayleigh sky gradient (balanced linear-safe values matching AgX + fog)
+      vec3 zenith   = vec3(0.09, 0.21, 0.44);
+      vec3 midSky   = vec3(0.32, 0.50, 0.72);
+      vec3 horizSky = vec3(0.84, 0.80, 0.74);
+      vec3 lowGlow  = vec3(0.95, 0.72, 0.46);
+      vec3 groundH  = vec3(0.68, 0.69, 0.72);
+
+      vec3 col = mix(horizSky, midSky, smoothstep(0.0, 0.28, hPos));
+      col = mix(col, zenith, smoothstep(0.24, 0.88, hPos));
+
+      // Directional sun (warm golden-hour low-mid elevation matching directional key light!)
+      vec3 sunDir = normalize(vec3(-0.56, 0.30, -0.77));
+      float sd = max(dot(dir, sunDir), 0.0);
+
+      // Broad warm Mie horizon scattering concentrated around solar azimuth
+      float horizBand = exp(-hPos * 8.5);
+      float azWarm = pow(max(dot(normalize(vec3(dir.x, 0.0, dir.z)), normalize(vec3(sunDir.x, 0.0, sunDir.z))), 0.0), 2.4);
+      col = mix(col, lowGlow, horizBand * (0.28 + 0.52 * azWarm));
+
+      // Soft atmospheric solar halo + crisp golden disc (subtle bloom trigger > 1.05)
+      col += vec3(1.0, 0.72, 0.40) * pow(sd, 6.0) * 0.28;
+      col += vec3(1.0, 0.86, 0.58) * pow(sd, 48.0) * 0.46;
+      col += vec3(1.35, 1.18, 0.88) * smoothstep(0.9970, 0.9994, sd) * 0.95;
+
+      // Soft multi-band drifting high-altitude cirrus & lit cumulus wisps
+      float az = atan(dir.z, dir.x);
+      float drift = uTime * 0.014;
+      float w1 = sin(az * 5.0 + drift + sin(dir.y * 12.0)) * 0.5 + 0.5;
+      float w2 = sin(az * 11.0 - drift * 0.7 + 1.8) * 0.5 + 0.5;
+      float w3 = sin(dir.y * 22.0 + az * 3.0 + drift * 0.4) * 0.5 + 0.5;
+      float cloud = smoothstep(0.42, 0.88, w1 * 0.52 + w2 * 0.28 + w3 * 0.20);
+      float cloudBand = smoothstep(0.04, 0.19, hPos) * smoothstep(0.68, 0.20, hPos);
+      vec3 cloudBase = mix(vec3(0.76, 0.78, 0.84), vec3(1.02, 0.86, 0.68), pow(sd, 2.0) * 0.8 + 0.2);
+      col = mix(col, cloudBase, cloud * cloudBand * 0.34);
+
+      // Gentle ground hemisphere blend below horizon so zero harsh seam under skyline
+      if (h < 0.0) {
+        col = mix(horizSky, groundH, smoothstep(0.0, -0.10, h));
+      }
 
       gl_FragColor = vec4(col, 1.0);
     }
@@ -119,10 +91,12 @@ export function createNightSkyMaterial(scene) {
   return mat;
 }
 
-function makeDynTex(scene, name, w, h, drawFn, uScale = 1, vScale = 1) {
-  // Compress dynamic canvas textures 2x on each side (4x less VRAM & upload cost)
-  const cw = Math.max(64, w >> 1);
-  const ch = Math.max(64, h >> 1);
+// Backwards-compat export alias for building.js / external callers
+export const createNightSkyMaterial = createDaySkyMaterial;
+
+function makeDynTex(scene, name, w, h, drawFn, uScale = 1, vScale = 1, fullRes = true) {
+  const cw = fullRes ? w : Math.max(64, w >> 1);
+  const ch = fullRes ? h : Math.max(64, h >> 1);
   const tex = new B.DynamicTexture(name, { width: cw, height: ch }, scene, true);
   const ctx = tex.getContext();
   ctx.save();
@@ -131,145 +105,205 @@ function makeDynTex(scene, name, w, h, drawFn, uScale = 1, vScale = 1) {
   ctx.restore();
   tex.uScale = uScale;
   tex.vScale = vScale;
+  tex.anisotropicFilteringLevel = 8;
   tex.update();
   return tex;
 }
 
+function _det(i, seed = 1) {
+  const x = Math.sin(i * 127.1 + seed * 311.7) * 43758.5453123;
+  return x - Math.floor(x);
+}
+
 export function createHeistMaterials(scene) {
-  const mk = (name, hex, rough = 0.5, metal = 0.1, emHex = null, emPow = 0, alpha = 1) => {
+  const mk = (name, hex, rough = 0.5, metal = 0.1, emHex = null, emPow = 0, alpha = 1, backFaceCulling = true) => {
     const m = new B.PBRMaterial(name, scene);
     m.albedoColor = B.Color3.FromHexString(hex);
     m.roughness = rough;
     m.metallic = metal;
-    if (emHex) m.emissiveColor = B.Color3.FromHexString(emHex).scale(emPow);
-    if (alpha < 1) { m.alpha = alpha; m.backFaceCulling = false; }
+    if (emHex && emPow > 0) m.emissiveColor = B.Color3.FromHexString(emHex).scale(emPow);
+    if (alpha < 1) {
+      m.alpha = alpha;
+      m.backFaceCulling = backFaceCulling;
+    }
     return m;
   };
 
-  // Exact Yashraj floor biome textures (1F Limestone+Brass, 2F Steel+Copper, 3F Arctic+Cyan, 4F Obsidian+Crimson!)
-  const execFloorTex = makeDynTex(scene, "execYashFloor", 512, 512, (ctx) => {
-    ctx.fillStyle = "#C9C4BA"; ctx.fillRect(0, 0, 512, 512);
-    for (let r = 0; r < 2; r++) for (let c = 0; c < 2; c++) {
-      ctx.fillStyle = (r + c) % 2 === 0 ? "#D2CDC3" : "#C4BFB5";
-      ctx.fillRect(c * 256 + 4, r * 256 + 4, 248, 248);
-    }
-    ctx.strokeStyle = "rgba(180, 140, 62, 0.58)"; ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, 508, 508);
-    ctx.beginPath(); ctx.moveTo(256, 0); ctx.lineTo(256, 512); ctx.moveTo(0, 256); ctx.lineTo(512, 256); ctx.stroke();
-  }, 10, 10);
+  const mkPBR = (name, preset, packOpts, applyOpts, size = 128) => {
+    const m = new B.PBRMaterial(name, scene);
+    const pack = synthPBRPack(preset, { size, ...packOpts });
+    applyBabylonPBR(scene, m, pack, applyOpts);
+    return m;
+  };
 
-  const rdFloorTex = makeDynTex(scene, "rdYashFloor", 512, 512, (ctx) => {
-    ctx.fillStyle = "#1D1A18"; ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = "#3A2C22"; ctx.lineWidth = 4;
-    for (let y = 0; y <= 512; y += 64) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke(); }
-    for (let x = 0; x <= 512; x += 128) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 512); ctx.stroke(); }
-    ctx.fillStyle = "rgba(245,158,11,0.18)";
-    for (let y = 0; y < 512; y += 128) ctx.fillRect(0, y + 62, 512, 3);
-  }, 10, 10);
-
-  const aiFloorTex = makeDynTex(scene, "aiYashFloor", 512, 512, (ctx) => {
-    ctx.fillStyle = "#26323F"; ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = "rgba(186,230,253,0.18)"; ctx.lineWidth = 2;
-    for (let i = 0; i <= 512; i += 128) {
-      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
-    }
-    ctx.fillStyle = "rgba(56,189,248,0.48)";
-    for (let y = 128; y < 512; y += 128) for (let x = 128; x < 512; x += 128) {
-      ctx.fillRect(x - 6, y - 1, 12, 2); ctx.fillRect(x - 1, y - 6, 2, 12);
-    }
-  }, 10, 10);
-
-  const secFloorTex = makeDynTex(scene, "secYashFloor", 512, 512, (ctx) => {
-    ctx.fillStyle = "#161216"; ctx.fillRect(0, 0, 512, 512);
-    for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
-      ctx.fillStyle = (r + c) % 2 === 0 ? "#1C161B" : "#130F13";
-      ctx.fillRect(c * 128 + 3, r * 128 + 3, 122, 122);
-    }
-    ctx.strokeStyle = "rgba(244,63,94,0.34)"; ctx.lineWidth = 2;
-    ctx.strokeRect(4, 4, 504, 504);
-  }, 10, 10);
-
-  const woodTex = makeDynTex(scene, "yashWalnutWood", 512, 256, (ctx) => {
-    ctx.fillStyle = "#5B3924"; ctx.fillRect(0, 0, 512, 256);
-    for (let y = 0; y < 256; y += 3) {
-      const s = Math.sin(y * 0.12) * 10 + (Math.random() - 0.5) * 6;
-      ctx.fillStyle = `rgb(${92 + s | 0},${58 + s * 0.65 | 0},${36 + s * 0.45 | 0})`;
-      ctx.fillRect(0, y, 512, 3);
-    }
-    ctx.fillStyle = "rgba(22, 12, 6, 0.48)";
-    for (let x = 0; x < 512; x += 32) ctx.fillRect(x, 0, 3, 256);
-  }, 4, 1);
-
-  const asphaltTex = makeDynTex(scene, "dayRoadAsphalt", 512, 512, (ctx) => {
-    ctx.fillStyle = "#626B75"; ctx.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 6000; i++) {
-      const v = 86 + Math.floor(Math.random() * 30);
-      ctx.fillStyle = `rgb(${v},${v + 2},${v + 5})`;
-      ctx.fillRect(Math.random() * 512, Math.random() * 512, 2, 2);
-    }
-  }, 12, 12);
-
+  // Architectural skyline tower facade (256×512 = crisp & 4x faster boot synthesis!)
   const cityWinTex = makeDynTex(scene, "cityWinDay", 256, 512, (ctx) => {
-    ctx.fillStyle = "#C7D5E2"; ctx.fillRect(0, 0, 256, 512);
-    for (let y = 10; y < 504; y += 18) {
-      for (let x = 8; x < 248; x += 18) {
-        ctx.fillStyle = Math.random() > 0.35 ? "#6FA2C9" : "#90B8D4";
-        ctx.fillRect(x, y, 12, 10);
+    const g = ctx.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0.0, "#152538");
+    g.addColorStop(0.32, "#2A445E");
+    g.addColorStop(0.66, "#4A5662");
+    g.addColorStop(1.0, "#141A22");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 256, 512);
+
+    const sheen = ctx.createLinearGradient(0, 60, 256, 380);
+    sheen.addColorStop(0.0, "rgba(255,210,145,0.0)");
+    sheen.addColorStop(0.45, "rgba(255,218,162,0.18)");
+    sheen.addColorStop(0.55, "rgba(255,238,210,0.22)");
+    sheen.addColorStop(0.75, "rgba(148,186,224,0.05)");
+    sheen.addColorStop(1.0, "rgba(0,0,0,0.0)");
+    ctx.fillStyle = sheen;
+    ctx.fillRect(0, 0, 256, 512);
+
+    for (let row = 0, y = 0; y < 512; row++, y += 16) {
+      const isMech = row === 0 || row === 10 || row === 20 || row === 27;
+      ctx.fillStyle = isMech ? "rgba(14,18,24,0.94)" : "rgba(14,19,26,0.78)";
+      ctx.fillRect(0, y, 256, isMech ? 9 : 5);
+      if (isMech) {
+        ctx.fillStyle = "rgba(120,132,148,0.20)";
+        for (let lx = 5; lx < 252; lx += 11) ctx.fillRect(lx, y + 2, 7, 5);
+        continue;
+      }
+      for (let col = 0, x = 4; x < 252; col++, x += 20) {
+        const r = _det(row * 23 + col, 14);
+        ctx.fillStyle = r > 0.84
+          ? "rgba(255,214,142,0.66)"
+          : r > 0.62
+          ? "rgba(255,198,128,0.34)"
+          : r > 0.34
+          ? "rgba(146,188,224,0.28)"
+          : "rgba(26,44,64,0.52)";
+        ctx.fillRect(x, y + 5, 16, 10);
+        ctx.fillStyle = "rgba(218,226,238,0.14)";
+        ctx.fillRect(x + 7, y + 5, 1, 10);
       }
     }
-  }, 1, 1);
+    ctx.fillStyle = "rgba(222,216,204,0.55)";
+    ctx.fillRect(0, 0, 256, 4);
+  }, 1, 1, true);
 
+  // Subtle server-bay side & front textures (256×512 = crisp & 4x faster boot!)
   const rackTexRed = makeDynTex(scene, "rackSec", 256, 512, (ctx) => {
-    ctx.fillStyle = "#222C38"; ctx.fillRect(0, 0, 256, 512);
-    const cols = ["#0D9488", "#F59E0B", "#0284C7", "#E11D48"];
-    for (let y = 14; y < 500; y += 22) {
-      ctx.fillStyle = "#313F50"; ctx.fillRect(14, y, 228, 16);
-      for (let x = 22; x < 176; x += 14) {
-        if (Math.random() > 0.28) {
-          ctx.fillStyle = cols[Math.floor(Math.random() * cols.length)];
-          ctx.fillRect(x, y + 5, 7, 5);
+    ctx.fillStyle = "#10141B"; ctx.fillRect(0, 0, 256, 512);
+    const cols = ["#D97706", "#E11D48", "#38BDF8", "#10B981"];
+    for (let r = 0, y = 12; y < 500; r++, y += 21) {
+      ctx.fillStyle = "#1B222C"; ctx.fillRect(12, y, 232, 16);
+      ctx.fillStyle = "#090C11"; ctx.fillRect(184, y + 4, 48, 8);
+      for (let c = 0, x = 20; x < 175; c++, x += 13) {
+        if (_det(r * 13 + c, 12) > 0.34) {
+          ctx.fillStyle = cols[(r + c) % cols.length];
+          ctx.fillRect(x, y + 5, 6, 5);
         }
       }
     }
-  });
+  }, 1, 1, true);
 
   const rackTexTeal = makeDynTex(scene, "rackTealDay", 256, 512, (ctx) => {
-    ctx.fillStyle = "#243440"; ctx.fillRect(0, 0, 256, 512);
-    const cols = ["#14B8A6", "#38BDF8", "#F59E0B", "#22C55E"];
-    for (let y = 14; y < 500; y += 22) {
-      ctx.fillStyle = "#344959"; ctx.fillRect(14, y, 228, 16);
-      for (let x = 22; x < 176; x += 14) {
-        if (Math.random() > 0.30) {
-          ctx.fillStyle = cols[Math.floor(Math.random() * cols.length)];
-          ctx.fillRect(x, y + 5, 7, 5);
+    ctx.fillStyle = "#0E161E"; ctx.fillRect(0, 0, 256, 512);
+    const cols = ["#38BDF8", "#2DD4BF", "#22C55E", "#F59E0B"];
+    for (let r = 0, y = 12; y < 500; r++, y += 21) {
+      ctx.fillStyle = "#182532"; ctx.fillRect(12, y, 232, 16);
+      ctx.fillStyle = "#080E14"; ctx.fillRect(184, y + 4, 48, 8);
+      for (let c = 0, x = 20; x < 175; c++, x += 13) {
+        if (_det(r * 13 + c, 21) > 0.32) {
+          ctx.fillStyle = cols[(r + c) % cols.length];
+          ctx.fillRect(x, y + 5, 6, 5);
         }
       }
     }
-  });
+  }, 1, 1, true);
 
+  // Crisp full-res 512×512 helipad deck (H-mark, tonnage rating, approach arrows, anti-slip aggregate)
   const helipadTex = makeDynTex(scene, "heistHeliDay", 512, 512, (ctx) => {
-    ctx.fillStyle = "#525C68"; ctx.fillRect(0, 0, 512, 512);
-    ctx.strokeStyle = "#F59E0B"; ctx.lineWidth = 18;
-    ctx.beginPath(); ctx.arc(256, 256, 208, 0, Math.PI * 2); ctx.stroke();
-    ctx.strokeStyle = "rgba(255,255,255,0.85)"; ctx.lineWidth = 6; ctx.setLineDash([22, 16]);
-    ctx.beginPath(); ctx.arc(256, 256, 174, 0, Math.PI * 2); ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(172, 146, 36, 220); ctx.fillRect(304, 146, 36, 220); ctx.fillRect(172, 238, 168, 36);
-  });
-
-  const screenTex = makeDynTex(scene, "termScreenDay", 512, 256, (ctx) => {
-    ctx.fillStyle = "#0F172A"; ctx.fillRect(0, 0, 512, 256);
-    ctx.strokeStyle = "rgba(56,189,248,0.18)";
-    for (let x = 0; x < 512; x += 32) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke(); }
-    ctx.fillStyle = "#14B8A6"; ctx.font = "bold 20px 'JetBrains Mono', monospace";
-    ctx.fillText("CONFIDENTIAL // DATA ARCHIVE", 20, 36);
-    for (let i = 0; i < 14; i++) {
-      const h = 30 + Math.abs(Math.sin(i * 0.7)) * 120;
-      ctx.fillStyle = i % 3 === 0 ? "#38BDF8" : "#14B8A6";
-      ctx.fillRect(24 + i * 32, 224 - h, 20, h);
+    ctx.fillStyle = "#2E353E"; ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 650; i++) {
+      const gx = _det(i, 7) * 512;
+      const gy = _det(i, 19) * 512;
+      ctx.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.032)" : "rgba(0,0,0,0.065)";
+      ctx.fillRect(gx, gy, 3, 3);
     }
-  });
+    ctx.strokeStyle = "#191E24"; ctx.lineWidth = 24;
+    ctx.beginPath(); ctx.arc(256, 256, 240, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "#D4A84F"; ctx.lineWidth = 14;
+    ctx.beginPath(); ctx.arc(256, 256, 206, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = "rgba(242,237,228,0.82)"; ctx.lineWidth = 5; ctx.setLineDash([22, 14]);
+    ctx.beginPath(); ctx.arc(256, 256, 170, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = "#FFD400";
+    for (let k = 0; k < 8; k++) {
+      ctx.save();
+      ctx.translate(256, 256);
+      ctx.rotate((k * Math.PI) / 4);
+      ctx.fillRect(-4, -228, 8, k % 2 === 0 ? 18 : 10);
+      ctx.restore();
+    }
+    ctx.fillStyle = "rgba(10,12,16,0.48)";
+    ctx.fillRect(166, 140, 48, 232); ctx.fillRect(298, 140, 48, 232); ctx.fillRect(166, 232, 180, 48);
+    ctx.fillStyle = "#F2EDE4";
+    ctx.fillRect(172, 146, 36, 220); ctx.fillRect(304, 146, 36, 220); ctx.fillRect(172, 238, 168, 36);
+    ctx.fillStyle = "#FFD400"; ctx.font = "900 22px 'JetBrains Mono', monospace"; ctx.textAlign = "center";
+    ctx.fillText("6.0T", 256, 102);
+    ctx.fillStyle = "rgba(242,237,228,0.88)"; ctx.font = "800 20px 'JetBrains Mono', monospace";
+    ctx.fillText("D-18 · BV-01", 256, 422);
+    ctx.strokeStyle = "#FFD400"; ctx.lineWidth = 6; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    [1, -1].forEach((dir) => {
+      ctx.beginPath();
+      ctx.moveTo(256 + dir * 140, 236);
+      ctx.lineTo(256 + dir * 116, 256);
+      ctx.lineTo(256 + dir * 140, 276);
+      ctx.stroke();
+    });
+  }, 1, 1, true);
+
+  // Sharp 512×256 terminal / workstation telemetry screen (4x faster boot, razor-sharp on desks!)
+  const screenTex = makeDynTex(scene, "termScreenDay", 512, 256, (ctx) => {
+    ctx.fillStyle = "#070D16"; ctx.fillRect(0, 0, 512, 256);
+    ctx.strokeStyle = "rgba(56,189,248,0.12)"; ctx.lineWidth = 1;
+    for (let x = 0; x < 512; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, 256); ctx.stroke(); }
+    for (let y = 0; y < 256; y += 24) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(512, y); ctx.stroke(); }
+    ctx.fillStyle = "#0E1724"; ctx.fillRect(0, 0, 512, 32);
+    ctx.fillStyle = "#FFD400"; ctx.fillRect(0, 0, 512, 3);
+    ctx.fillStyle = "#F2EDE4"; ctx.font = "800 14px 'JetBrains Mono', monospace";
+    ctx.fillText("BLACKVAULT // TELEMETRY NODE", 16, 21);
+    ctx.fillStyle = "#22C55E"; ctx.font = "700 11px 'JetBrains Mono', monospace";
+    ctx.textAlign = "right";
+    ctx.fillText("AES-256 · ONLINE", 495, 21);
+    ctx.textAlign = "left";
+    ctx.strokeStyle = "rgba(212,168,79,0.32)"; ctx.lineWidth = 1;
+    ctx.strokeRect(14, 43, 280, 130);
+    for (let i = 0; i < 16; i++) {
+      const h = 22 + Math.abs(Math.sin(i * 0.72 + 0.4)) * 86;
+      ctx.fillStyle = i % 5 === 0 ? "#FFD400" : i % 2 === 0 ? "#38BDF8" : "#14B8A6";
+      ctx.fillRect(23 + i * 16.5, 165 - h, 11, h);
+    }
+    ctx.strokeStyle = "rgba(56,189,248,0.28)";
+    ctx.strokeRect(306, 43, 192, 198);
+    const lines = [
+      ["#FFD400", "def verify_key(v):"],
+      ["#94A3B8", "  norm = l2_scale(v)"],
+      ["#38BDF8", "  loss = bce(y, p)"],
+      ["#22C55E", "  auc  = 0.9942 [OK]"],
+      ["#94A3B8", "  drift= 0.0018"],
+      ["#F59E0B", "  epoch= 128 / 128"],
+      ["#F2EDE4", ">> READY EXTRACT"],
+      ["#38BDF8", "   shard = 0x4F2A"],
+      ["#22C55E", "   checksum VALID"],
+    ];
+    ctx.font = "600 11px 'JetBrains Mono', monospace";
+    lines.forEach(([col, txt], i) => {
+      ctx.fillStyle = col;
+      ctx.fillText(txt, 317, 67 + i * 19);
+    });
+    ctx.strokeStyle = "rgba(56,189,248,0.28)";
+    ctx.strokeRect(14, 185, 280, 56);
+    ctx.strokeStyle = "#2DD4BF"; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let x = 0; x <= 260; x += 6) {
+      const y = 213 + Math.sin(x * 0.09) * 14 * Math.cos(x * 0.022);
+      if (x === 0) ctx.moveTo(24 + x, y); else ctx.lineTo(24 + x, y);
+    }
+    ctx.stroke();
+  }, 1, 1, true);
 
   const wrapPbr = (name, tex, rough, metal, emScale = 0) => {
     const m = new B.PBRMaterial(name, scene);
@@ -278,141 +312,278 @@ export function createHeistMaterials(scene) {
     return m;
   };
 
-  const cityWinMat = new B.StandardMaterial("cityWinMat", scene);
-  cityWinMat.diffuseTexture = cityWinTex;
-  cityWinMat.specularColor = new B.Color3(0.45, 0.55, 0.65);
+  // Convert cityWinMat to true PBRMaterial so golden-hour sky IBL reflects off distant skyscrapers!
+  const cityWinMat = new B.PBRMaterial("cityWinMat", scene);
+  cityWinMat.albedoTexture = cityWinTex;
+  cityWinMat.emissiveTexture = cityWinTex;
+  cityWinMat.emissiveColor = new B.Color3(0.32, 0.30, 0.28);
+  cityWinMat.roughness = 0.22;
+  cityWinMat.metallic = 0.68;
 
   const screenMat = new B.StandardMaterial("heistScrMat", scene);
   screenMat.diffuseTexture = screenTex;
   screenMat.emissiveTexture = screenTex;
-  screenMat.emissiveColor = new B.Color3(0.75, 0.75, 0.75);
+  screenMat.emissiveColor = new B.Color3(0.88, 0.90, 0.94);
 
-  const helipadMat = new B.StandardMaterial("heistHeliMat", scene);
-  helipadMat.diffuseTexture = helipadTex;
-
-  // Compressed procedural PBR packs (floors 128px, secondary surfaces 64px = 4x less VRAM & boot CPU!)
-  const mkPBR = (name, preset, packOpts, applyOpts, size = 64) => {
-    const m = new B.PBRMaterial(name, scene);
-    const pack = synthPBRPack(preset, { size, ...packOpts });
-    applyBabylonPBR(scene, m, pack, applyOpts);
-    return m;
-  };
-
-  const execFloor = mkPBR("execFloorMat", "tileGrid",
-    { baseHex: "#CDC7BC", groutHex: "#6D5B36", accentHex: "#D4A84F", tiles: 2, groutWidth: 0.014, veins: true, borderLine: true, roughness: 0.52, metallic: 0.04, normalStrength: 2.0, seed: 11 },
-    { uScale: 10, vScale: 10, normalLevel: 0.50, aoStrength: 0.85, aniso: 2 },
+  const helipadMat = mkPBR("heistHeliMat", "asphalt",
+    { baseHex: "#343B45", roughness: 0.78, metallic: 0.04, normalStrength: 1.6, seed: 404 },
+    { uScale: 2, vScale: 2, normalLevel: 0.28, aoStrength: 0.65, keepAlbedo: true, aniso: 8 },
     128
+  );
+  helipadMat.albedoTexture = helipadTex;
+  helipadMat.albedoColor = B.Color3.White();
+
+  // ── Floor Biome PBR Packs (Deep Cinematic Contrast — Zero Washed-Out Grey!) ──
+  const execFloor = mkPBR("execFloorMat", "walnut",
+    { baseHex: "#432E20", slats: 10, roughness: 0.36, metallic: 0.04, normalStrength: 2.0, seed: 11 },
+    { uScale: 10, vScale: 10, normalLevel: 0.44, aoStrength: 0.85, aniso: 8 },
+    256
   );
   const rdFloor = mkPBR("rdFloorMat", "tileGrid",
-    { baseHex: "#211D1A", groutHex: "#120F0E", accentHex: "#F59E0B", tiles: 4, groutWidth: 0.018, borderLine: true, roughness: 0.58, metallic: 0.14, normalStrength: 2.2, seed: 22 },
-    { uScale: 10, vScale: 10, normalLevel: 0.58, aoStrength: 0.88, aniso: 2 },
-    128
+    { baseHex: "#242830", groutHex: "#101318", accentHex: "#C9A15A", tiles: 4, groutWidth: 0.012, veins: false, borderLine: false, roughness: 0.50, metallic: 0.16, normalStrength: 1.7, seed: 22 },
+    { uScale: 9, vScale: 9, normalLevel: 0.40, aoStrength: 0.86, aniso: 8 },
+    256
   );
   const aiFloor = mkPBR("aiFloorMat", "tileGrid",
-    { baseHex: "#293644", groutHex: "#131C26", accentHex: "#38BDF8", tiles: 4, groutWidth: 0.015, borderLine: true, roughness: 0.54, metallic: 0.08, normalStrength: 2.0, seed: 33 },
-    { uScale: 10, vScale: 10, normalLevel: 0.52, aoStrength: 0.85, aniso: 2 },
-    128
+    { baseHex: "#121822", groutHex: "#070B10", accentHex: "#38BDF8", tiles: 4, groutWidth: 0.011, borderLine: true, roughness: 0.34, metallic: 0.24, normalStrength: 1.8, seed: 33 },
+    { uScale: 9, vScale: 9, normalLevel: 0.42, aoStrength: 0.88, aniso: 8 },
+    256
   );
+  // F4 Security Vault: rich monolithic dark obsidian-basalt slabs w/ fine gunmetal hairlines!
   const secFloor = mkPBR("secFloorMat", "tileGrid",
-    { baseHex: "#17131A", groutHex: "#0B080D", accentHex: "#F43F5E", tiles: 4, groutWidth: 0.015, veins: true, borderLine: true, roughness: 0.50, metallic: 0.08, normalStrength: 2.0, seed: 44 },
-    { uScale: 10, vScale: 10, normalLevel: 0.54, aoStrength: 0.88, aniso: 2 },
-    128
+    { baseHex: "#0F131A", groutHex: "#06080C", accentHex: "#665844", tiles: 2, groutWidth: 0.009, veins: false, borderLine: false, roughness: 0.28, metallic: 0.24, normalStrength: 1.5, seed: 44 },
+    { uScale: 8, vScale: 8, normalLevel: 0.36, aoStrength: 0.88, aniso: 8 },
+    256
   );
+  const lobbyFloor = mkPBR("lobbyFloorMat", "tileGrid",
+    { baseHex: "#C8BEB0", groutHex: "#827868", accentHex: "#B89A62", tiles: 2, groutWidth: 0.010, veins: true, borderLine: false, roughness: 0.30, metallic: 0.04, normalStrength: 1.5, seed: 19 },
+    { uScale: 9, vScale: 9, normalLevel: 0.34, aoStrength: 0.82, aniso: 8 },
+    256
+  );
+
+  // Architectural Solids & Finishes (lean 64px–128px PBR packs = 4x faster boot!)
   const walnut = mkPBR("walnutMat", "walnut",
-    { baseHex: "#623C25", slats: 8, roughness: 0.48, metallic: 0.04, normalStrength: 4.0, seed: 55 },
-    { uScale: 4, vScale: 1, normalLevel: 1.05, aoStrength: 0.95 }
+    { baseHex: "#4F311D", slats: 8, roughness: 0.40, metallic: 0.03, normalStrength: 3.4, seed: 55 },
+    { uScale: 4, vScale: 1, normalLevel: 0.82, aoStrength: 0.90, aniso: 4 },
+    128
   );
   const asphalt = mkPBR("asphaltMat", "asphalt",
-    { baseHex: "#4A525C", roughness: 0.86, metallic: 0.04, normalStrength: 4.2, seed: 66 },
-    { uScale: 12, vScale: 12, normalLevel: 1.0, aoStrength: 0.9 }
+    { baseHex: "#262B32", roughness: 0.86, metallic: 0.02, normalStrength: 3.4, seed: 66 },
+    { uScale: 8, vScale: 24, normalLevel: 0.80, aoStrength: 0.88, aniso: 4 },
+    128
   );
   const charcoal = mkPBR("plazaStone", "tileGrid",
-    { baseHex: "#434D5B", groutHex: "#1E242C", tiles: 4, groutWidth: 0.024, roughness: 0.62, metallic: 0.08, seed: 77 },
-    { uScale: 14, vScale: 14, normalLevel: 0.92, aoStrength: 0.92 }
+    { baseHex: "#363C45", groutHex: "#1D2229", tiles: 4, groutWidth: 0.012, roughness: 0.62, metallic: 0.05, seed: 77 },
+    { uScale: 16, vScale: 16, normalLevel: 0.44, aoStrength: 0.86, aniso: 4 },
+    128
   );
   const concrete = mkPBR("wallLimestone", "concrete",
-    { baseHex: "#E4DFD5", tiles: 2, roughness: 0.78, metallic: 0.03, seed: 88 },
-    { uScale: 6, vScale: 2, normalLevel: 0.85, aoStrength: 0.88 }
+    { baseHex: "#D4CCC0", tiles: 2, roughness: 0.76, metallic: 0.02, normalStrength: 1.5, seed: 88 },
+    { uScale: 8, vScale: 1, normalLevel: 0.34, aoStrength: 0.82, aniso: 4 },
+    64
   );
   const wallCream = mkPBR("wallCream", "concrete",
-    { baseHex: "#DDD7CC", tiles: 2, roughness: 0.82, metallic: 0.02, seed: 89 },
-    { uScale: 5, vScale: 2, normalLevel: 0.75, aoStrength: 0.85 }
+    { baseHex: "#D6CEC2", tiles: 2, roughness: 0.78, metallic: 0.02, normalStrength: 1.4, seed: 89 },
+    { uScale: 5, vScale: 2, normalLevel: 0.40, aoStrength: 0.82 },
+    64
   );
   const wallLab = mkPBR("wallLab", "concrete",
-    { baseHex: "#C8D7E4", tiles: 3, roughness: 0.68, metallic: 0.06, seed: 91 },
-    { uScale: 5, vScale: 2, normalLevel: 0.78, aoStrength: 0.88 }
+    { baseHex: "#8290A0", tiles: 3, roughness: 0.54, metallic: 0.16, normalStrength: 1.5, seed: 91 },
+    { uScale: 5, vScale: 2, normalLevel: 0.42, aoStrength: 0.86 },
+    64
   );
-  const wallDark = mkPBR("wallDark", "concrete",
-    { baseHex: "#2B2520", tiles: 2, roughness: 0.60, metallic: 0.18, seed: 92 },
-    { uScale: 4, vScale: 2, normalLevel: 0.86, aoStrength: 0.92 }
+  const wallDark = mkPBR("wallDark", "brushedMetal",
+    { baseHex: "#151A22", roughness: 0.36, metallic: 0.58, normalStrength: 1.8, seed: 92 },
+    { uScale: 4, vScale: 2, normalLevel: 0.42, aoStrength: 0.88 },
+    64
   );
-  const obsidian = mkPBR("obsidian", "concrete",
-    { baseHex: "#1E2530", tiles: 4, roughness: 0.60, metallic: 0.16, normalStrength: 1.5, seed: 101 },
-    { uScale: 4, vScale: 2, normalLevel: 0.34, aoStrength: 0.82, aniso: 4 }
+  const obsidian = mkPBR("obsidian", "brushedMetal",
+    { baseHex: "#12161E", roughness: 0.32, metallic: 0.62, normalStrength: 1.4, seed: 101 },
+    { uScale: 4, vScale: 2, normalLevel: 0.28, aoStrength: 0.88, aniso: 4 },
+    64
   );
   const steel = mkPBR("steel", "brushedMetal",
-    { baseHex: "#313E50", roughness: 0.50, metallic: 0.54, seed: 102 },
-    { uScale: 2, vScale: 2, normalLevel: 0.56, aoStrength: 0.85 }
+    { baseHex: "#3C4656", roughness: 0.34, metallic: 0.80, seed: 102 },
+    { uScale: 2, vScale: 2, normalLevel: 0.42, aoStrength: 0.86, aniso: 4 },
+    64
+  );
+  const chrome = mkPBR("chrome", "brushedMetal",
+    { baseHex: "#CBD4DE", roughness: 0.14, metallic: 0.94, normalStrength: 0.8, seed: 109 },
+    { uScale: 2, vScale: 2, normalLevel: 0.12, aoStrength: 0.78 },
+    64
   );
   const gold = mkPBR("brass", "brushedMetal",
-    { baseHex: "#D4A84F", roughness: 0.36, metallic: 0.76, seed: 103 },
-    { uScale: 2, vScale: 2, normalLevel: 0.42, aoStrength: 0.82 }
+    { baseHex: "#CFA55E", roughness: 0.22, metallic: 0.90, normalStrength: 1.0, seed: 103 },
+    { uScale: 2, vScale: 2, normalLevel: 0.16, aoStrength: 0.80 },
+    64
+  );
+  const copper = mkPBR("copperMetal", "brushedMetal",
+    { baseHex: "#B87040", roughness: 0.24, metallic: 0.88, seed: 108 },
+    { uScale: 2, vScale: 2, normalLevel: 0.34, aoStrength: 0.84 },
+    64
   );
   const lawn = mkPBR("sunlitLawn", "lawn",
-    { baseHex: "#5DA364", normalStrength: 4.5, seed: 104 },
-    { uScale: 28, vScale: 28, normalLevel: 1.0, aoStrength: 0.92 }
+    { baseHex: "#44623B", normalStrength: 3.6, seed: 104 },
+    { uScale: 34, vScale: 34, normalLevel: 0.78, aoStrength: 0.88, aniso: 4 },
+    128
   );
   const fabric = mkPBR("softSlate", "fabric",
-    { baseHex: "#4A6075", normalStrength: 3.6, seed: 105 },
-    { uScale: 4, vScale: 4, normalLevel: 0.82, aoStrength: 0.9 }
+    { baseHex: "#344250", normalStrength: 2.8, seed: 105 },
+    { uScale: 4, vScale: 4, normalLevel: 0.62, aoStrength: 0.88 },
+    64
   );
   const leather = mkPBR("tanLeather", "stone",
-    { baseHex: "#8E5A38", roughness: 0.52, metallic: 0.04, normalStrength: 2.8, seed: 106 },
-    { uScale: 2, vScale: 2, normalLevel: 0.72, aoStrength: 0.88 }
+    { baseHex: "#704228", roughness: 0.42, metallic: 0.04, normalStrength: 2.2, seed: 106 },
+    { uScale: 2, vScale: 2, normalLevel: 0.52, aoStrength: 0.86 },
+    64
+  );
+  const ceramic = mkPBR("ceramic", "stone",
+    { baseHex: "#E6E0D6", roughness: 0.24, metallic: 0.04, normalStrength: 0.8, seed: 112 },
+    { uScale: 2, vScale: 2, normalLevel: 0.18, aoStrength: 0.80 },
+    64
+  );
+  const ceiling = mkPBR("ceilingSlate", "tileGrid",
+    { baseHex: "#151921", groutHex: "#0B0E14", tiles: 4, groutWidth: 0.016, roughness: 0.82, metallic: 0.10, normalStrength: 1.4, seed: 114 },
+    { uScale: 10, vScale: 10, normalLevel: 0.36, aoStrength: 0.90 },
+    64
+  );
+  const solarMat = mkPBR("solarPanelMat", "tileGrid",
+    { baseHex: "#12243B", groutHex: "#8EA4BA", tiles: 6, groutWidth: 0.025, roughness: 0.16, metallic: 0.72, normalStrength: 1.8, seed: 115 },
+    { uScale: 3, vScale: 3, normalLevel: 0.36, aoStrength: 0.84 },
+    64
+  );
+  const hvacMat = mkPBR("hvacMetal", "brushedMetal",
+    { baseHex: "#4D5662", roughness: 0.44, metallic: 0.62, normalStrength: 1.8, seed: 116 },
+    { uScale: 2, vScale: 2, normalLevel: 0.42, aoStrength: 0.84 },
+    64
+  );
+  const cityPodium = mkPBR("cityPodiumMat", "concrete",
+    { baseHex: "#555C66", tiles: 4, roughness: 0.74, metallic: 0.06, normalStrength: 1.6, seed: 117 },
+    { uScale: 3, vScale: 2, normalLevel: 0.40, aoStrength: 0.84 },
+    64
+  );
+  const cityTrim = mkPBR("cityTrimMat", "brushedMetal",
+    { baseHex: "#9098A4", roughness: 0.40, metallic: 0.40, normalStrength: 1.2, seed: 118 },
+    { uScale: 3, vScale: 1, normalLevel: 0.24, aoStrength: 0.80 },
+    64
+  );
+  const roadPaint = mkPBR("roadPaint", "asphalt",
+    { baseHex: "#DAD4C9", roughness: 0.72, metallic: 0.02, normalStrength: 1.4, seed: 119 },
+    { uScale: 6, vScale: 6, normalLevel: 0.22, aoStrength: 0.76 },
+    64
+  );
+  const rubber = mkPBR("rubber", "stone",
+    { baseHex: "#171B22", roughness: 0.90, metallic: 0.04, normalStrength: 2.4, seed: 120 },
+    { uScale: 4, vScale: 4, normalLevel: 0.50, aoStrength: 0.86 },
+    64
+  );
+  const armor = mkPBR("guardArmor", "brushedMetal",
+    { baseHex: "#1B2330", roughness: 0.36, metallic: 0.50, normalStrength: 1.5, seed: 121 },
+    { uScale: 2, vScale: 2, normalLevel: 0.34, aoStrength: 0.86 },
+    64
   );
 
-  // Subsurface scattering strictly on organic foliage leaves (lightweight & visually impactful!)
-  const leafDark = enableSubsurfaceScattering(mk("leafDark", "#256D49", 0.68, 0.02), "#5AD47E", 0.65);
-  const leafLight = enableSubsurfaceScattering(mk("leafLight", "#44A06E", 0.62, 0.02), "#8CE89A", 0.78);
-  const ceramic = mk("ceramic", "#F8FAFC", 0.22, 0.04);
+  // Subsurface scattering foliage in rich natural olive/sage/forest hues
+  const leafDark = enableSubsurfaceScattering(mk("leafDark", "#2C4C2F", 0.72, 0.02), "#7FA35B", 0.48);
+  const leafLight = enableSubsurfaceScattering(mk("leafLight", "#4C6E3F", 0.66, 0.02), "#A5C46E", 0.60);
+  const hedgeMat = enableSubsurfaceScattering(mk("hedgeMat", "#31492C", 0.80, 0.01), "#6E8F52", 0.38);
 
-  // Subtle restrained Fresnel rims (natural matte-satin architectural glass, water & rope)
-  const extGlass = mk("extLowEGlass", "#6EA0C8", 0.16, 0.22, "#4E7EA8", 0.05, 0.26);
-  attachFresnelRim(extGlass, "#BAE6FD", 3.4, 0.16);
-  const intGlass = mk("intGlassTeal", "#99F6E4", 0.16, 0.12, null, 0, 0.16);
-  const water = mk("waterMat", "#1D7FA8", 0.14, 0.42, null, 0, 0.88);
-  attachFresnelRim(water, "#E0F2FE", 3.2, 0.18);
-  const ropeMat = mk("rappelRope", "#F59E0B", 0.88, 0.02, "#D97706", 0.12);
-  attachFresnelRim(ropeMat, "#FDE68A", 3.4, 0.14);
+  // Smoked obsidian-bronze architectural low-E curtain wall glazing w/ warm-lit inhabited floor bands!
+  // Outside (FRONTSIDE) looks like a sleek billion-dollar inhabited skyscraper; Inside sees unobstructed skyline!
+  const curtainTex = makeDynTex(scene, "hqCurtainGlass", 512, 512, (ctx) => {
+    const g = ctx.createLinearGradient(0, 0, 0, 512);
+    g.addColorStop(0.0, "#0A111B");
+    g.addColorStop(0.30, "#122133");
+    g.addColorStop(0.62, "#1A2B3D");
+    g.addColorStop(1.0, "#0A0F17");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 512);
+
+    // Golden-hour diagonal sky reflection sweep across curtain glazing
+    const glint = ctx.createLinearGradient(0, 0, 512, 340);
+    glint.addColorStop(0.0, "rgba(255,214,160,0.0)");
+    glint.addColorStop(0.42, "rgba(255,214,160,0.12)");
+    glint.addColorStop(0.52, "rgba(255,238,210,0.22)");
+    glint.addColorStop(0.66, "rgba(186,216,245,0.0)");
+    ctx.fillStyle = glint;
+    ctx.fillRect(0, 0, 512, 512);
+
+    const floorHints = [
+      "rgba(200,82,92,0.22)",   // F4 Security Vault (subtle crimson)
+      "rgba(56,189,248,0.24)",  // F3 AI Compute (arctic cyan)
+      "rgba(245,178,78,0.24)",  // F2 R&D Labs (warm amber)
+      "rgba(255,218,142,0.34)", // F1 Executive (rich warm gold)
+    ];
+    for (let f = 0; f < 4; f++) {
+      const y = f * 128;
+      // Dark anodized spandrel band + champagne drip line
+      ctx.fillStyle = "#0B0E14";
+      ctx.fillRect(0, y, 512, 22);
+      ctx.fillStyle = "rgba(207,165,94,0.48)";
+      ctx.fillRect(0, y + 20, 512, 2);
+      // Recessed warm/biome interior ceiling light bar glimpsed through smoked glass
+      ctx.fillStyle = floorHints[f];
+      ctx.fillRect(0, y + 28, 512, 10);
+      for (let col = 0, x = 0; x < 512; col++, x += 64) {
+        ctx.fillStyle = col % 2 === 0 ? "#18202B" : "#111720";
+        ctx.fillRect(x, y, 4, 128);
+        const r = _det(f * 19 + col, 31);
+        // Subtle blind drop variation
+        const blindH = r > 0.65 ? 44 : r > 0.30 ? 22 : 8;
+        ctx.fillStyle = "rgba(6,10,16,0.48)";
+        ctx.fillRect(x + 4, y + 22, 60, blindH);
+        // Cozy lit office interior bays behind glass!
+        if (r > 0.44) {
+          ctx.fillStyle = f === 3 ? "rgba(255,222,148,0.30)" : f === 0 ? "rgba(218,108,118,0.18)" : f === 1 ? "rgba(128,210,250,0.22)" : "rgba(248,196,112,0.26)";
+          ctx.fillRect(x + 10, y + 30 + blindH * 0.35, 48, Math.max(24, 92 - blindH * 0.55));
+        }
+      }
+    }
+  }, 6, 1, true);
+
+  const extGlass = mk("extLowEGlass", "#0A111C", 0.05, 0.38, "#162436", 0.24, 0.72, true);
+  extGlass.albedoTexture = curtainTex;
+  extGlass.emissiveTexture = curtainTex;
+  attachFresnelRim(extGlass, "#FFE0B2", 3.4, 0.34);
+
+  const intGlass = mk("intGlassTeal", "#6D889C", 0.12, 0.18, null, 0, 0.14, false);
+  const water = mk("waterMat", "#195D7A", 0.06, 0.38, null, 0, 0.82, true);
+  attachFresnelRim(water, "#FFE8C6", 3.2, 0.26);
+  const ropeMat = mk("rappelRope", "#C89B54", 0.88, 0.02, "#A67C3A", 0.06);
+  attachFresnelRim(ropeMat, "#FDE68A", 3.2, 0.14);
 
   return {
     execFloor,
     rdFloor,
     aiFloor,
     secFloor,
+    lobbyFloor,
     walnut,
     asphalt,
-    rackRed:   wrapPbr("rackRedMat", rackTexRed, 0.38, 0.32, 0.32),
-    rackTeal:  wrapPbr("rackTealMat", rackTexTeal, 0.38, 0.32, 0.32),
-    cityWin:   cityWinMat,
+    rackRed:    wrapPbr("rackRedMat", rackTexRed, 0.34, 0.36, 0.28),
+    rackTeal:   wrapPbr("rackTealMat", rackTexTeal, 0.34, 0.36, 0.28),
+    cityWin:    cityWinMat,
+    cityPodium,
+    cityTrim,
     screenMat,
     helipadMat,
     obsidian,
-    ceiling:   mk("ceilingSlate", "#202733", 0.88, 0.08),
+    ceiling,
     charcoal,
     concrete,
     wallCream,
     wallLab,
     wallDark,
     steel,
-    chrome:    mk("chrome", "#CBD5E1", 0.14, 0.94),
+    copper,
+    chrome,
     gold,
-    amberGlow: mk("yellowGlow", "#FFD400", 0.24, 0.16, "#FFD400", 0.95),
-    tealGlow:  mk("amberGlow", "#D97706", 0.22, 0.20, "#F59E0B", 0.90),
-    skyGlow:   mk("skyGlow", "#0284C7", 0.22, 0.20, "#38BDF8", 0.90),
-    redGlow:   mk("coralGlow", "#E11D48", 0.22, 0.20, "#F43F5E", 1.05),
-    greenGlow: mk("emeraldGlow", "#10B981", 0.22, 0.18, "#22C55E", 0.95),
-    whiteGlow: mk("whiteGlow", "#F2EDE4", 0.18, 0.0, "#F2EDE4", 0.65),
+    amberGlow:  mk("yellowGlow", "#FFD400", 0.20, 0.14, "#FFD400", 1.15),
+    tealGlow:   mk("amberGlow", "#E59824", 0.22, 0.18, "#F59E0B", 1.08),
+    skyGlow:    mk("skyGlow", "#2BA9E8", 0.22, 0.18, "#38BDF8", 1.08),
+    redGlow:    mk("coralGlow", "#C8324B", 0.22, 0.18, "#E11D48", 1.12),
+    greenGlow:  mk("emeraldGlow", "#1DB96C", 0.22, 0.16, "#22C55E", 1.10),
+    whiteGlow:  mk("whiteGlow", "#F4EFE6", 0.16, 0.0, "#FFF5E0", 1.02),
     extGlass,
     intGlass,
     leather,
@@ -420,13 +591,15 @@ export function createHeistMaterials(scene) {
     ceramic,
     leafDark,
     leafLight,
+    hedgeMat,
+    roadPaint,
+    solarMat,
+    hvacMat,
     water,
-    rubber:    mk("rubber", "#1F242B", 0.92, 0.04),
-    uniform:   mk("guardUniform", "#1E3A5F", 0.68, 0.14),
-    armor:     mk("guardArmor", "#1E293B", 0.44, 0.42),
+    rubber,
+    uniform:    mk("guardUniform", "#1E3A5F", 0.68, 0.14),
+    armor,
     lawn,
-    heliBody:  mk("heliWhiteBody", "#EEF2F6", 0.22, 0.36),
-    heliStripe:mk("heliTealStripe", "#0F766E", 0.24, 0.42),
     ropeMat,
   };
 }

@@ -158,7 +158,7 @@ function loadCrewmate(scene) {
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.06;
@@ -175,7 +175,7 @@ function loadCrewmate(scene) {
   scene.add(new THREE.HemisphereLight(0xd9ecff, 0x6b6458, 0.94));
   const sun = new THREE.DirectionalLight(0xfff4df, 1.9);
   sun.position.set(28, 46, -32); sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.radius = 2.6;
   sun.shadow.camera.near = 6; sun.shadow.camera.far = 160;
   sun.shadow.camera.left = -30; sun.shadow.camera.right = 30;
@@ -606,8 +606,8 @@ function loadCrewmate(scene) {
         while (d > Math.PI) d -= Math.PI * 2;
         while (d < -Math.PI) d += Math.PI * 2;
         state.yaw += d * Math.min(1, dt * 14);
-        if (frameCount % 3 === 0) renderer.shadowMap.needsUpdate = true;
-      } else if (!state.grounded && frameCount % 3 === 0) {
+        if (frameCount % 6 === 0) renderer.shadowMap.needsUpdate = true;
+      } else if (!state.grounded && frameCount % 6 === 0) {
         renderer.shadowMap.needsUpdate = true;
       }
       playerRoot.position.copy(state.pos);

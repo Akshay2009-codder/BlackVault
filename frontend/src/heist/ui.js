@@ -1,62 +1,363 @@
-// Game UI Manager: Main Menu, Minimal Tactical HUD, Radar Minimap Canvas,
-// Team Radio Comms (+ optional speechSynthesis), Pause, Settings, Fail & Victory Screens.
+// Game UI Manager: Live-Scene Menu, Zero-Thrash Responsive HUD, DPR Radar,
+// Safe Prompt Clamping, Radio Comms, Focus-Trapped Modal Stack & Debrief.
 
 import { FLOOR_DEFS, TEAM_MEMBERS, OUTER_R, CORE_R } from "./constants.js";
-import { loadSaveData } from "./state.js";
+import { loadSaveData, computeMissionRank } from "./state.js";
+
+const RADIO_BADGES = {
+  aria: "SP",
+  marcus: "CI",
+  elena: "WD",
+  devon: "EX",
+};
+
+const QUALITY_ORDER = ["high", "balanced", "performance"];
+const QUALITY_SHORT = { high: "HI", balanced: "BA", performance: "PF" };
+const QUALITY_HINTS = {
+  high: "Sharpest lighting, bloom, and shadow refresh.",
+  balanced: "Recommended — crisp anti-aliasing with smooth frame pacing.",
+  performance: "Maximum FPS — lighter shadows, no bloom or modal blur.",
+};
+
+const ROOM_RECTS = [
+  [-17.2, -10.8, -8.2, -1.6],
+  [  8.2, -10.8, 17.2, -1.6],
+  [-17.2,   5.2, -8.2, 14.4],
+  [  8.2,   5.2, 17.2, 14.4],
+];
+
+const FOCUSABLE_SEL = 'button:not([disabled]):not(.hidden), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const MUTE_ICON_ON = '<path d="M2.5 6H5l3.5-3v10L5 10H2.5V6z"/><path d="M11 5.5a3.5 3.5 0 0 1 0 5M13 3.5a6.2 6.2 0 0 1 0 9"/>';
+const MUTE_ICON_OFF = '<path d="M2.5 6H5l3.5-3v10L5 10H2.5V6z"/><path d="M11 6l3.5 4M14.5 6L11 10"/>';
 
 function fmtDuration(sec) {
-  const s = Math.max(0, Math.floor(sec));
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
   const m = Math.floor(s / 60);
   const r = s % 60;
   return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
 }
 
-export function createUIController(callbacks) {
+function parsePromptParts(raw) {
+  const m = /^\s*\[?\s*([A-Z])\s*\]?\s*[–—:\-]\s*(.+)$/.exec(raw);
+  if (m) return { key: m[1], label: m[2].trim() };
+  const m2 = /^\s*\[\s*([A-Z])\s*\]\s+(.+)$/.exec(raw);
+  if (m2) return { key: m2[1], label: m2[2].trim() };
+  return { key: "", label: raw.trim() };
+}
+
+function rectsOverlap(ax0, ay0, ax1, ay1, b) {
+  return !(ax1 < b.left - 8 || ax0 > b.right + 8 || ay1 < b.top - 8 || ay0 > b.bottom + 8);
+}
+
+export function createUIController(callbacks = {}) {
   const mainMenu = document.getElementById("main-menu");
   const continueBtn = document.getElementById("btn-continue");
   const hud = document.getElementById("heist-hud");
   const pauseMenu = document.getElementById("pause-menu");
   const settingsModal = document.getElementById("settings-modal");
+  const controlsModal = document.getElementById("controls-modal");
   const failModal = document.getElementById("mission-failed-modal");
   const victoryModal = document.getElementById("mission-complete-modal");
   const alertVignette = document.getElementById("alert-vignette");
+  const threatArc = document.getElementById("threat-arc");
 
-  // HUD readouts
+  // Cached HUD readouts (zero per-frame querySelector!)
+  const hudTlEl = hud?.querySelector(".hud-tl");
+  const hudTrEl = hud?.querySelector(".hud-tr-col");
+  const hudBlEl = hud?.querySelector(".hud-bl");
   const hudFloor = document.getElementById("hud-floor");
   const hudYou = document.getElementById("hud-you");
+  const hudEmp = document.getElementById("hud-emp");
   const hudFloorName = document.getElementById("hud-floor-name");
   const hudData = document.getElementById("hud-data");
   const hudSecurity = document.getElementById("hud-security");
+  const hudSecLabel = document.getElementById("hud-sec-label");
+  const hudSecDot = document.getElementById("hud-sec-dot");
   const hudObjective = document.getElementById("hud-objective");
   const hudStance = document.getElementById("hud-stance");
   const hudHealthBar = document.getElementById("hud-health-bar");
+  const hudStaminaWrap = document.getElementById("hud-stamina-wrap");
+  const hudStaminaBar = document.getElementById("hud-stamina-bar");
   const hudDetectWrap = document.getElementById("hud-detect-wrap");
+  const hudDetectGlyph = document.getElementById("hud-detect-glyph");
+  const hudDetectTitle = document.getElementById("hud-detect-title");
+  const hudDetectPct = document.getElementById("hud-detect-pct");
   const hudDetectFill = document.getElementById("hud-detect-fill");
+  const radarFloorEl = document.getElementById("radar-floor");
+  const fpsEl = document.getElementById("hud-fps");
   const promptEl = document.getElementById("interact-prompt");
+  const promptKeyEl = document.getElementById("prompt-key");
+  const promptLabelEl = document.getElementById("prompt-label");
+  const hudMuteBtn = document.getElementById("hud-mute-btn");
+  const hudMuteIcon = document.getElementById("hud-mute-icon");
+  const hudQualityBtn = document.getElementById("hud-quality-btn");
+  const hudQualityLabel = document.getElementById("hud-quality-label");
+  const hudHelpBtn = document.getElementById("hud-help-btn");
+
+  // Debrief elements
+  const failReasonEl = document.getElementById("fail-reason");
+  const vicDataEl = document.getElementById("vic-data");
+  const vicTimeEl = document.getElementById("vic-time");
+  const vicStarsEl = document.getElementById("vic-stars");
+  const vicAlertsEl = document.getElementById("vic-alerts");
+  const vicRankEl = document.getElementById("vic-rank");
+  const vicScoreEl = document.getElementById("vic-score");
+  const vicGhostPill = document.getElementById("vic-ghost-pill");
+  const vicBestPill = document.getElementById("vic-best-pill");
+  const vicBreakdown = document.getElementById("vic-breakdown");
+  const vicBreakdownRows = document.getElementById("vic-breakdown-rows");
+
+  const floorSegs = Array.from(document.querySelectorAll("#hud-floor-track .room-seg")).map((el) => ({
+    el,
+    floor: Number(el.getAttribute("data-floor")),
+    state: "",
+  }));
+
+  const kbItems = {
+    crouch: document.querySelector('.hud-bl .kb-item[data-kb="crouch"]'),
+    run: document.querySelector('.hud-bl .kb-item[data-kb="run"]'),
+    jump: document.querySelector('.hud-bl .kb-item[data-kb="jump"]'),
+    interact: document.querySelector('.hud-bl .kb-item[data-kb="interact"]'),
+  };
 
   // Radio comms toast
   const radioToast = document.getElementById("radio-toast");
+  const radioBadge = document.getElementById("radio-badge");
   const radioSender = document.getElementById("radio-sender");
   const radioText = document.getElementById("radio-text");
   let radioTimer = null;
+  let radioHideTimer = null;
 
-  // Minimap radar canvas
+  // High-DPI Minimap radar canvas (adapts cleanly to responsive CSS diameter!)
   const radarCanvas = document.getElementById("radar-canvas");
   const radarCtx = radarCanvas ? radarCanvas.getContext("2d") : null;
+  let radarDpr = 0;
+  let radarCssSize = 168;
+  let lastRadarDrawMs = 0;
 
-  // Settings inputs
+  function ensureRadarDPR() {
+    if (!radarCanvas || !radarCtx) return;
+    const measured = Math.round(radarCanvas.clientWidth || 168);
+    const cssSize = measured >= 64 ? measured : 168;
+    const dpr = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+    if (dpr === radarDpr && cssSize === radarCssSize) return;
+    radarDpr = dpr;
+    radarCssSize = cssSize;
+    radarCanvas.width = Math.round(cssSize * dpr);
+    radarCanvas.height = Math.round(cssSize * dpr);
+    radarCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  ensureRadarDPR();
+
+  // Settings inputs + live readouts
   const volSlider = document.getElementById("set-volume");
+  const volVal = document.getElementById("set-volume-val");
+  const sfxChk = document.getElementById("set-sfx");
   const musicChk = document.getElementById("set-music");
   const voiceChk = document.getElementById("set-voice");
   const sensSlider = document.getElementById("set-sens");
+  const sensVal = document.getElementById("set-sens-val");
+  const ptrLockChk = document.getElementById("set-pointer-lock");
   const qualSel = document.getElementById("set-quality");
+  const qualHint = document.getElementById("set-quality-hint");
+
+  // Modal focus & state tracking
+  let settingsSnapshot = null;
+  let settingsReturnFocus = null;
+  let controlsReturnFocus = null;
+  let isMutedLocal = false;
+  let currentQuality = "high";
+  let currentMasterVolume = 0.85;
+
+  const cache = {
+    floorCode: "",
+    floorName: "",
+    radarFloor: "",
+    fpsText: "",
+    dataText: "",
+    youText: "",
+    youCls: "",
+    empText: "",
+    secText: "",
+    secCls: "",
+    secDotCls: "",
+    objText: "",
+    stanceText: "",
+    stanceCls: "",
+    healthScale: -1,
+    staminaScale: -1,
+    staminaVis: null,
+    staminaLow: null,
+    detectVis: null,
+    detectAlert: null,
+    detectScale: -1,
+    detectPctText: "",
+    vigRgb: "",
+    vigOpacity: "",
+    threatVis: null,
+    threatAlert: null,
+    threatRot: "",
+    promptVis: null,
+    promptRaw: "",
+    promptTransform: "",
+    kbCrouch: null,
+    kbRun: null,
+    kbJump: null,
+    kbInteract: null,
+  };
+
+  function isVisible(el) {
+    return Boolean(el && !el.classList.contains("hidden"));
+  }
+
+  function isSettingsOpen() { return isVisible(settingsModal); }
+  function isControlsOpen() { return isVisible(controlsModal); }
+
+  function getTopModal() {
+    if (isVisible(controlsModal)) return controlsModal;
+    if (isVisible(settingsModal)) return settingsModal;
+    if (isVisible(victoryModal)) return victoryModal;
+    if (isVisible(failModal)) return failModal;
+    if (isVisible(pauseMenu)) return pauseMenu;
+    return null;
+  }
+
+  function focusFirstIn(modalEl) {
+    if (!modalEl) return;
+    requestAnimationFrame(() => {
+      const target = modalEl.querySelector(FOCUSABLE_SEL);
+      target?.focus?.({ preventScroll: true });
+    });
+  }
+
+  // Global modal Tab focus trap + top-modal Esc handling + Enter on Fail/Victory
+  window.addEventListener("keydown", (e) => {
+    const top = getTopModal();
+    if (!top) return;
+
+    if (e.key === "Tab") {
+      const focusables = Array.from(top.querySelectorAll(FOCUSABLE_SEL)).filter((el) => el.offsetParent !== null);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !top.contains(document.activeElement))) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && (document.activeElement === last || !top.contains(document.activeElement))) {
+        e.preventDefault();
+        first.focus();
+      }
+      return;
+    }
+
+    if (e.key === "Escape") {
+      if (top === controlsModal) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeControls();
+      } else if (top === settingsModal) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeSettings(true);
+      }
+    }
+  }, true);
+
+  function cancelSpeech() {
+    try {
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    } catch {}
+  }
+
+  function readSettingsForm() {
+    return {
+      masterVolume: Number(volSlider?.value ?? 85) / 100,
+      sfxEnabled: sfxChk ? sfxChk.checked : true,
+      musicEnabled: musicChk ? musicChk.checked : true,
+      voiceEnabled: voiceChk ? voiceChk.checked : true,
+      mouseSensitivity: Number(sensSlider?.value ?? 100) / 100,
+      pointerLockEnabled: ptrLockChk ? ptrLockChk.checked : false,
+      quality: qualSel?.value || "high",
+    };
+  }
+
+  function syncSettingsReadouts() {
+    if (volVal && volSlider) volVal.textContent = `${volSlider.value}%`;
+    if (sensVal && sensSlider) sensVal.textContent = `${(Number(sensSlider.value) / 100).toFixed(2)}x`;
+    if (qualHint && qualSel) qualHint.textContent = QUALITY_HINTS[qualSel.value] || QUALITY_HINTS.high;
+  }
+
+  function previewCurrentSettings() {
+    syncSettingsReadouts();
+    const draft = readSettingsForm();
+    currentMasterVolume = draft.masterVolume;
+    setQualityUI(draft.quality);
+    if (callbacks.onPreviewSettings) callbacks.onPreviewSettings(draft);
+  }
+
+  function setMutedUI(muted) {
+    isMutedLocal = Boolean(muted);
+    if (hudMuteBtn) hudMuteBtn.setAttribute("aria-pressed", isMutedLocal ? "true" : "false");
+    if (hudMuteIcon) hudMuteIcon.innerHTML = isMutedLocal ? MUTE_ICON_OFF : MUTE_ICON_ON;
+    if (isMutedLocal) cancelSpeech();
+  }
+
+  function setQualityUI(q) {
+    const valid = QUALITY_ORDER.includes(q) ? q : "high";
+    currentQuality = valid;
+    if (hudQualityLabel) hudQualityLabel.textContent = QUALITY_SHORT[valid] || "HI";
+    document.body.classList.toggle("quality-performance", valid === "performance");
+  }
+
+  function setStamina(frac) {
+    if (!hudStaminaWrap || !hudStaminaBar) return;
+    const clamped = Math.max(0, Math.min(1, Number(frac)));
+    const vis = clamped < 0.99;
+    const low = clamped < 0.26;
+    if (cache.staminaVis !== vis) {
+      cache.staminaVis = vis;
+      hudStaminaWrap.classList.toggle("active", vis);
+    }
+    if (cache.staminaLow !== low) {
+      cache.staminaLow = low;
+      hudStaminaWrap.classList.toggle("low", low);
+    }
+    if (Math.abs(cache.staminaScale - clamped) > 0.008) {
+      cache.staminaScale = clamped;
+      hudStaminaBar.style.transform = `scaleX(${clamped.toFixed(3)})`;
+    }
+  }
+
+  function showBootError(message, onRetry = null) {
+    const statusEl = document.getElementById("boot-status");
+    const errRow = document.getElementById("boot-error-row");
+    const retryBtn = document.getElementById("boot-retry-btn");
+    if (statusEl) {
+      statusEl.textContent = message || "Unable to load BlackVault assets.";
+      statusEl.classList.add("is-error");
+    }
+    if (errRow) errRow.classList.remove("hidden");
+    if (retryBtn) {
+      retryBtn.onclick = () => {
+        if (onRetry) onRetry();
+        else window.location.reload();
+      };
+    }
+  }
 
   function refreshContinueButton() {
     const save = loadSaveData();
     if (continueBtn) {
-      if (save && (save.collectedIds?.length > 0 || save.currentFloor > 1)) {
+      const hasProgress = save && (
+        (save.collectedIds?.length || 0) > 0 ||
+        (save.completedChallenges?.length || 0) > 0 ||
+        (typeof save.currentFloor === "number" && save.currentFloor < 4)
+      );
+      if (hasProgress) {
         continueBtn.classList.remove("hidden");
-        continueBtn.textContent = `Continue · Floor ${String(save.currentFloor).padStart(2, "0")}`;
+        const label = save.currentFloor === 0 ? "Ground Exfil" : `Floor ${String(save.currentFloor).padStart(2, "0")}`;
+        continueBtn.textContent = `Continue · ${label}`;
       } else {
         continueBtn.classList.add("hidden");
       }
@@ -64,76 +365,178 @@ export function createUIController(callbacks) {
   }
 
   function showRadio(memberId, message, voiceEnabled = true) {
+    if (!radioToast) return;
     const m = TEAM_MEMBERS.find((t) => t.id === memberId) || TEAM_MEMBERS[1];
-    radioToast.style.borderLeftColor = m.accent;
-    radioSender.textContent = `${m.callsign} · ${m.name}`;
-    radioSender.style.color = m.accent;
-    radioText.textContent = message;
-    radioToast.classList.remove("hidden");
-    clearTimeout(radioTimer);
-    radioTimer = setTimeout(() => radioToast.classList.add("hidden"), 4800);
+    radioToast.style.setProperty("--radio-accent", m.accent);
+    if (radioBadge) radioBadge.textContent = RADIO_BADGES[m.id] || m.callsign.slice(0, 2);
+    if (radioSender) radioSender.textContent = `${m.callsign} · ${m.name}`;
+    if (radioText) radioText.textContent = message;
 
-    if (voiceEnabled && "speechSynthesis" in window) {
+    clearTimeout(radioTimer);
+    clearTimeout(radioHideTimer);
+    radioToast.classList.remove("hidden");
+    requestAnimationFrame(() => radioToast.classList.add("radio-visible"));
+    radioTimer = setTimeout(() => {
+      radioToast.classList.remove("radio-visible");
+      radioHideTimer = setTimeout(() => radioToast.classList.add("hidden"), 280);
+    }, 4800);
+
+    if (voiceEnabled && !isMutedLocal && "speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(message);
         u.rate = 1.04;
         u.pitch = m.id === "elena" ? 1.15 : m.id === "aria" ? 1.18 : 0.92;
-        u.volume = 0.6;
+        u.volume = Math.max(0, Math.min(1, currentMasterVolume * 0.72));
         window.speechSynthesis.speak(u);
       } catch {}
     }
   }
 
-  function updateHUD(state, floorObj, playerPos, playerYaw, guards = [], roomLabel = "", fps = 0) {
+  function updateHUD(state, floorObj, playerPos, playerYaw, guards = [], roomLabel = "", fps = 0, teammates = null) {
     const def = FLOOR_DEFS[state.currentFloor];
-    hudFloor.textContent = def.code;
-    hudFloorName.textContent = roomLabel ? `${def.name} · ${roomLabel}` : def.name;
-    const radarFloorEl = document.getElementById("radar-floor");
-    if (radarFloorEl) radarFloorEl.textContent = state.currentFloor === 0 ? "G" : `${state.currentFloor}F`;
-    const fpsEl = document.getElementById("hud-fps");
-    if (fpsEl && fps > 0) fpsEl.textContent = `${Math.round(fps)} FPS`;
-    const secDot = document.getElementById("hud-sec-dot");
-    if (secDot) {
-      secDot.className = `live-dot ${state.securityStatus === "ALERT" ? "" : state.securityStatus === "SUSPICIOUS" ? "amber" : "sage"}`;
+    if (!def || !floorObj) return;
+
+    if (typeof state.muted === "boolean" && state.muted !== isMutedLocal) {
+      setMutedUI(state.muted);
     }
-    // Update Yashraj-style 4F -> 3F -> 2F -> 1F downward progress segments
-    document.querySelectorAll("#hud-floor-track .room-seg").forEach((seg) => {
-      const sf = Number(seg.getAttribute("data-floor"));
-      seg.classList.toggle("active", sf === state.currentFloor);
-      seg.classList.toggle("done", state.currentFloor === 0 || (sf > state.currentFloor && state.currentFloor > 0));
-    });
-    const fTotal = floorObj.dataNodes.length;
-    const fDone = floorObj.dataNodes.filter((n) => n.collected).length;
-    const youDone = floorObj.dataNodes.filter((n) => state.playerCollectedIds?.has(n.id)).length;
-    if (state.mode === "escape") {
-      hudData.textContent = `TOTAL: ${state.collectedIds.size}/${state.totalDataTarget}`;
-      if (hudYou) hudYou.textContent = "EXFIL";
-    } else {
-      hudData.textContent = `DATA COLLECTED: ${fDone}/${fTotal}`;
-      if (hudYou) {
-        hudYou.textContent = youDone >= 1 ? "YOU: 1/1 ✓" : "YOU: 0/1";
-        hudYou.className = youDone >= 1 ? "hud-you-pill ok" : "hud-you-pill";
+
+    // Floor code & room name
+    if (hudFloor && cache.floorCode !== def.code) {
+      cache.floorCode = def.code;
+      hudFloor.textContent = def.code;
+    }
+    const nextFloorName = roomLabel ? `${def.name} · ${roomLabel}` : def.name;
+    if (hudFloorName && cache.floorName !== nextFloorName) {
+      cache.floorName = nextFloorName;
+      hudFloorName.textContent = nextFloorName;
+    }
+    const nextRadarFloor = state.currentFloor === 0 ? "G" : `${state.currentFloor}F`;
+    if (radarFloorEl && cache.radarFloor !== nextRadarFloor) {
+      cache.radarFloor = nextRadarFloor;
+      radarFloorEl.textContent = nextRadarFloor;
+    }
+    if (fpsEl && fps > 0) {
+      const nextFps = `${Math.round(fps)} FPS`;
+      if (cache.fpsText !== nextFps) {
+        cache.fpsText = nextFps;
+        fpsEl.textContent = nextFps;
       }
     }
 
-    hudSecurity.textContent = state.securityStatus;
-    hudSecurity.className = `hud-sec sec-${state.securityStatus.toLowerCase()}`;
-
-    const floorRemaining = fTotal - fDone;
-    if (state.mode === "escape") {
-      hudObjective.textContent = "Sprint south with Arjun & Priya to Rohan's white SUV!";
-    } else if (youDone < 1 && floorRemaining === 1) {
-      hudObjective.textContent = `Grab the last data file yourself to unlock the North Elevator!`;
-    } else if (youDone < 1) {
-      hudObjective.textContent = `Collect 1 data file yourself (Arjun & Priya grab the other ${floorRemaining - 1}).`;
-    } else if (floorRemaining > 0) {
-      hudObjective.textContent = `Your file secured! Wait for Arjun & Priya (${floorRemaining} left) or grab it yourself.`;
-    } else {
-      hudObjective.textContent = `All 4/4 files collected! Head to North Elevator for Python auth.`;
+    // Floor progression pips (4F -> 3F -> 2F -> 1F)
+    for (let i = 0; i < floorSegs.length; i++) {
+      const seg = floorSegs[i];
+      const nextState =
+        seg.floor === state.currentFloor
+          ? "active"
+          : state.currentFloor === 0 || (seg.floor > state.currentFloor && state.currentFloor > 0)
+          ? "done"
+          : "";
+      if (seg.state !== nextState) {
+        seg.state = nextState;
+        seg.el.classList.toggle("active", nextState === "active");
+        seg.el.classList.toggle("done", nextState === "done");
+      }
     }
 
-    hudStance.textContent = state.isJumping
+    // Data counts
+    const nodes = floorObj.dataNodes || [];
+    const fTotal = nodes.length;
+    let fDone = 0;
+    let youDone = 0;
+    for (let i = 0; i < fTotal; i++) {
+      const n = nodes[i];
+      if (n.collected) fDone++;
+      if (state.playerCollectedIds?.has(n.id)) youDone++;
+    }
+
+    let nextDataText, nextYouText, nextYouCls;
+    if (state.mode === "escape") {
+      nextDataText = `TOTAL: ${state.collectedIds.size}/${state.totalDataTarget}`;
+      nextYouText = "EXFIL";
+      nextYouCls = "hud-you-pill ok";
+    } else {
+      nextDataText = `DATA: ${fDone}/${fTotal}`;
+      nextYouText = youDone >= 1 ? "YOU: 1/1 DONE" : "YOU: 0/1";
+      nextYouCls = youDone >= 1 ? "hud-you-pill ok" : "hud-you-pill";
+    }
+    if (hudData && cache.dataText !== nextDataText) {
+      cache.dataText = nextDataText;
+      hudData.textContent = nextDataText;
+    }
+    if (hudYou) {
+      if (cache.youText !== nextYouText) {
+        cache.youText = nextYouText;
+        hudYou.textContent = nextYouText;
+      }
+      if (cache.youCls !== nextYouCls) {
+        cache.youCls = nextYouCls;
+        hudYou.className = nextYouCls;
+      }
+    }
+
+    // 2-charge Tactical EMP Buffer readout
+    const hp = Math.max(0, Math.min(100, Number(state.health ?? 100)));
+    const empCharges = hp >= 75 ? 2 : hp >= 25 ? 1 : 0;
+    const nextEmpText = `EMP ${empCharges}/2`;
+    if (hudEmp && cache.empText !== nextEmpText) {
+      cache.empText = nextEmpText;
+      hudEmp.textContent = nextEmpText;
+    }
+
+    // Stealth status pill
+    let secText = "CLEAR";
+    let secCls = "hud-sec sec-normal";
+    let secDotCls = "live-dot sage";
+    if (state.securityStatus === "ALERT") {
+      secText = "ALERT";
+      secCls = "hud-sec sec-alert";
+      secDotCls = "live-dot crimson";
+    } else if (state.securityStatus === "SUSPICIOUS") {
+      secText = "SUSPICIOUS";
+      secCls = "hud-sec sec-suspicious";
+      secDotCls = "live-dot amber";
+    } else if (state.isHidden) {
+      secText = "HIDDEN";
+      secCls = "hud-sec sec-hidden";
+      secDotCls = "live-dot cyan";
+    }
+    if (hudSecLabel && cache.secText !== secText) {
+      cache.secText = secText;
+      hudSecLabel.textContent = secText;
+    }
+    if (hudSecurity && cache.secCls !== secCls) {
+      cache.secCls = secCls;
+      hudSecurity.className = secCls;
+      hudSecurity.setAttribute("data-status", secText);
+    }
+    if (hudSecDot && cache.secDotCls !== secDotCls) {
+      cache.secDotCls = secDotCls;
+      hudSecDot.className = secDotCls;
+    }
+
+    // Objective readout
+    const floorRemaining = fTotal - fDone;
+    let objText;
+    if (state.mode === "escape") {
+      objText = "Sprint south with Arjun & Priya to Rohan's white SUV.";
+    } else if (youDone < 1 && floorRemaining === 1) {
+      objText = "Grab the last data file yourself to unlock the North Elevator.";
+    } else if (youDone < 1) {
+      objText = `Collect 1 file yourself (squad pulls the other ${Math.max(0, floorRemaining - 1)}).`;
+    } else if (floorRemaining > 0) {
+      objText = `Your file secured. Wait for squad (${floorRemaining} left) or collect it.`;
+    } else {
+      objText = "All 4/4 secured. Head to the North Elevator for Python auth.";
+    }
+    if (hudObjective && cache.objText !== objText) {
+      cache.objText = objText;
+      hudObjective.textContent = objText;
+    }
+
+    // Stance badge + active keybind highlight
+    const stanceText = state.isJumping
       ? "JUMP"
       : state.isHidden
       ? "HIDDEN"
@@ -142,245 +545,623 @@ export function createUIController(callbacks) {
       : state.isRunning
       ? "RUN"
       : "STAND";
-    hudStance.className = `hud-stance ${state.isHidden ? "st-hidden" : state.isCrouching ? "st-crouch" : ""}`;
-
-    if (hudHealthBar) hudHealthBar.style.width = `${Math.max(0, Math.min(100, state.health))}%`;
-
-    // Detection meter + red alert screen edge vignette
-    if (state.detectionMeter > 3) {
-      hudDetectWrap.classList.remove("hidden");
-      hudDetectFill.style.width = `${Math.min(100, state.detectionMeter)}%`;
-      hudDetectFill.style.background = state.detectionMeter > 75 ? "#EF4444" : "#F59E0B";
-    } else {
-      hudDetectWrap.classList.add("hidden");
+    const stanceCls = state.isJumping
+      ? "hud-stance st-jump"
+      : state.isHidden
+      ? "hud-stance st-hidden"
+      : state.isCrouching
+      ? "hud-stance st-crouch"
+      : state.isRunning
+      ? "hud-stance st-run"
+      : "hud-stance";
+    if (hudStance) {
+      if (cache.stanceText !== stanceText) {
+        cache.stanceText = stanceText;
+        hudStance.textContent = stanceText;
+      }
+      if (cache.stanceCls !== stanceCls) {
+        cache.stanceCls = stanceCls;
+        hudStance.className = stanceCls;
+      }
     }
 
+    const kbCrouch = Boolean(state.isCrouching);
+    const kbRun = Boolean(state.isRunning);
+    const kbJump = Boolean(state.isJumping);
+    const kbInteract = Boolean(state.activePrompt);
+    if (kbItems.crouch && cache.kbCrouch !== kbCrouch) { cache.kbCrouch = kbCrouch; kbItems.crouch.classList.toggle("active", kbCrouch); }
+    if (kbItems.run && cache.kbRun !== kbRun) { cache.kbRun = kbRun; kbItems.run.classList.toggle("active", kbRun); }
+    if (kbItems.jump && cache.kbJump !== kbJump) { cache.kbJump = kbJump; kbItems.jump.classList.toggle("active", kbJump); }
+    if (kbItems.interact && cache.kbInteract !== kbInteract) { cache.kbInteract = kbInteract; kbItems.interact.classList.toggle("active", kbInteract); }
+
+    // GPU-scaled EMP charge bar
+    const healthScale = hp / 100;
+    if (hudHealthBar && Math.abs(cache.healthScale - healthScale) > 0.005) {
+      cache.healthScale = healthScale;
+      hudHealthBar.style.transform = `scaleX(${healthScale.toFixed(3)})`;
+      hudHealthBar.style.backgroundColor = empCharges <= 1 ? "#F43F5E" : "#FFD400";
+    }
+
+    // Optional stamina meter (supports 0..1 or 0..100)
+    if (typeof state.stamina === "number" && Number.isFinite(state.stamina)) {
+      const sFrac = state.stamina > 1.05 ? state.stamina / 100 : state.stamina;
+      setStamina(sFrac);
+    }
+
+    // Detection bar + threat state glyph
+    const meterVal = Math.max(0, Math.min(100, Number(state.detectionMeter) || 0));
+    const detectVis = meterVal > 3 || state.securityStatus === "SUSPICIOUS" || state.securityStatus === "ALERT";
+    const detectAlert = meterVal > 72 || state.securityStatus === "ALERT";
+    if (hudDetectWrap) {
+      if (cache.detectVis !== detectVis) {
+        cache.detectVis = detectVis;
+        hudDetectWrap.classList.toggle("visible", detectVis);
+      }
+      if (cache.detectAlert !== detectAlert) {
+        cache.detectAlert = detectAlert;
+        hudDetectWrap.classList.toggle("alert", detectAlert);
+        if (hudDetectGlyph) hudDetectGlyph.textContent = detectAlert ? "!" : "?";
+        if (hudDetectTitle) hudDetectTitle.textContent = detectAlert ? "ALERT" : "SUSPICION";
+      }
+      const dScale = meterVal / 100;
+      if (hudDetectFill && Math.abs(cache.detectScale - dScale) > 0.008) {
+        cache.detectScale = dScale;
+        hudDetectFill.style.transform = `scaleX(${dScale.toFixed(3)})`;
+        hudDetectFill.style.backgroundColor = detectAlert ? "#F43F5E" : "#FFD400";
+      }
+      const dPctText = `${Math.round(meterVal)}%`;
+      if (hudDetectPct && cache.detectPctText !== dPctText) {
+        cache.detectPctText = dPctText;
+        hudDetectPct.textContent = dPctText;
+      }
+    }
+
+    // Peripheral threat vignette
     if (alertVignette) {
-      const alpha = state.mode === "escape" ? 0.34 : Math.min(0.45, (state.detectionMeter / 100) * 0.42);
-      alertVignette.style.opacity = String(alpha);
+      const isAlertVig = detectAlert || state.mode === "escape";
+      const vigRgb = isAlertVig ? "244, 63, 94" : "255, 212, 0";
+      const rawAlpha = state.mode === "escape" ? 0.34 : detectVis ? Math.min(0.46, 0.1 + (meterVal / 100) * 0.36) : 0;
+      const vigOp = rawAlpha.toFixed(2);
+      if (cache.vigRgb !== vigRgb) {
+        cache.vigRgb = vigRgb;
+        alertVignette.style.setProperty("--vig-rgb", vigRgb);
+      }
+      if (cache.vigOpacity !== vigOp) {
+        cache.vigOpacity = vigOp;
+        alertVignette.style.setProperty("--vig-opacity", vigOp);
+      }
     }
 
-    if (state.activePrompt) {
-      promptEl.textContent = state.activePrompt;
-      promptEl.classList.remove("hidden");
-    } else {
-      promptEl.classList.add("hidden");
+    // Directional threat arc
+    if (threatArc) {
+      const hasAngle = typeof state.threatAngleRad === "number" && Number.isFinite(state.threatAngleRad);
+      const tVis = hasAngle && (detectVis || state.mode === "escape");
+      if (cache.threatVis !== tVis) {
+        cache.threatVis = tVis;
+        threatArc.classList.toggle("visible", tVis);
+      }
+      if (cache.threatAlert !== detectAlert) {
+        cache.threatAlert = detectAlert;
+        threatArc.classList.toggle("alert", detectAlert);
+      }
+      if (tVis) {
+        const deg = `${Math.round((state.threatAngleRad * 180) / Math.PI)}deg`;
+        if (cache.threatRot !== deg) {
+          cache.threatRot = deg;
+          threatArc.style.setProperty("--threat-rot", deg);
+        }
+      }
     }
 
-    drawRadar(floorObj, playerPos, playerYaw, guards, state.mode === "escape");
+    // Contextual [E] interaction prompt (world-projected clamped OUTSIDE HUD corner rects!)
+    if (promptEl) {
+      const rawPrompt = state.activePrompt || "";
+      const pVis = rawPrompt.length > 0;
+      if (pVis) {
+        if (cache.promptRaw !== rawPrompt) {
+          cache.promptRaw = rawPrompt;
+          const parts = parsePromptParts(rawPrompt);
+          if (promptKeyEl) {
+            promptKeyEl.textContent = parts.key;
+            promptKeyEl.classList.toggle("hidden", !parts.key);
+          }
+          if (promptLabelEl) promptLabelEl.textContent = parts.label;
+        }
+        const vw = window.innerWidth || 1280;
+        const vh = window.innerHeight || 720;
+        const dockX = vw * 0.5;
+        const dockY = vh - 78;
+        let px = dockX;
+        let py = dockY;
+        const sp = state.promptScreenPos;
+        if (sp && Number.isFinite(sp.x) && Number.isFinite(sp.y)) {
+          const halfW = 135;
+          const h = 40;
+          const candX = Math.max(halfW + 12, Math.min(vw - halfW - 12, sp.x));
+          const candY = Math.max(68, Math.min(vh - 76, sp.y));
+          const x0 = candX - halfW, x1 = candX + halfW, y0 = candY - h, y1 = candY;
+          const hitHud =
+            (hudTlEl && rectsOverlap(x0, y0, x1, y1, hudTlEl.getBoundingClientRect())) ||
+            (hudTrEl && rectsOverlap(x0, y0, x1, y1, hudTrEl.getBoundingClientRect())) ||
+            (hudBlEl && rectsOverlap(x0, y0, x1, y1, hudBlEl.getBoundingClientRect()));
+          if (!hitHud) {
+            px = candX;
+            py = candY;
+          }
+        }
+        const tf = `translate3d(${Math.round(px)}px, ${Math.round(py)}px, 0) translate(-50%, -100%) scale(1)`;
+        if (cache.promptTransform !== tf) {
+          cache.promptTransform = tf;
+          promptEl.style.transform = tf;
+        }
+      }
+      if (cache.promptVis !== pVis) {
+        cache.promptVis = pVis;
+        if (pVis) {
+          promptEl.classList.remove("hidden");
+          requestAnimationFrame(() => {
+            if (cache.promptVis) promptEl.classList.add("prompt-visible");
+          });
+        } else {
+          promptEl.classList.remove("prompt-visible");
+          promptEl.classList.add("hidden");
+        }
+      }
+    }
+
+    // Cap radar 2D canvas redraw at ~60Hz max
+    const nowMs = performance.now();
+    if (nowMs - lastRadarDrawMs >= 16) {
+      lastRadarDrawMs = nowMs;
+      const matesList = Array.isArray(teammates) ? teammates : (Array.isArray(window.__heistTeammates) ? window.__heistTeammates : []);
+      drawRadar(floorObj, playerPos, playerYaw, guards, state, nowMs * 0.001, matesList);
+    }
   }
 
-  function drawRadar(floorObj, playerPos, playerYaw, guards, isEscape) {
+  function drawRadar(floorObj, playerPos, playerYaw, guards, state, tSec, matesList) {
     if (!radarCtx || !radarCanvas) return;
-    const w = radarCanvas.width;
-    const h = radarCanvas.height;
-    const cx = w / 2;
-    const cy = h / 2;
-    const scale = (w * 0.44) / OUTER_R;
+    ensureRadarDPR();
+    const isEscape = state.mode === "escape";
+    const size = radarCssSize;
+    const cx = size / 2;
+    const cy = size / 2;
+    const scale = (size * 0.44) / OUTER_R;
 
-    radarCtx.clearRect(0, 0, w, h);
+    radarCtx.clearRect(0, 0, size, size);
     radarCtx.save();
     radarCtx.beginPath();
-    radarCtx.arc(cx, cy, w * 0.48, 0, Math.PI * 2);
+    radarCtx.arc(cx, cy, size * 0.485, 0, Math.PI * 2);
     radarCtx.clip();
 
-    radarCtx.fillStyle = "#0E0E0E";
-    radarCtx.fillRect(0, 0, w, h);
+    radarCtx.fillStyle = "#080808";
+    radarCtx.fillRect(0, 0, size, size);
 
-    // Subtle concentric grid ring (BlackVault Alert Yellow dial)
-    radarCtx.strokeStyle = "rgba(242,237,228,0.10)";
-    radarCtx.lineWidth = 1.0;
+    radarCtx.strokeStyle = "rgba(242,237,228,0.08)";
+    radarCtx.lineWidth = 1;
     radarCtx.beginPath();
-    radarCtx.arc(cx, cy, OUTER_R * scale * 0.52, 0, Math.PI * 2);
+    radarCtx.arc(cx, cy, OUTER_R * scale * 0.56, 0, Math.PI * 2);
+    radarCtx.stroke();
+    radarCtx.beginPath();
+    radarCtx.moveTo(cx, 6); radarCtx.lineTo(cx, size - 6);
+    radarCtx.moveTo(6, cy); radarCtx.lineTo(size - 6, cy);
     radarCtx.stroke();
 
-    // Map world (x, z) -> canvas (dx, dy) with North (+Z) up, South (-Z) down
+    const sweepA = (tSec * 1.1) % (Math.PI * 2);
+    radarCtx.fillStyle = isEscape ? "rgba(244,63,94,0.07)" : "rgba(255,212,0,0.05)";
+    radarCtx.beginPath();
+    radarCtx.moveTo(cx, cy);
+    radarCtx.arc(cx, cy, OUTER_R * scale, sweepA, sweepA + 0.55);
+    radarCtx.closePath();
+    radarCtx.fill();
+
     const toPx = (wx, wz) => [cx + wx * scale, cy - wz * scale];
 
-    // ROUND corporate building outline (BlackVault Alert Yellow!)
-    radarCtx.strokeStyle = isEscape ? "rgba(244,63,94,0.85)" : "rgba(255,212,0,0.75)";
-    radarCtx.lineWidth = 1.8;
+    radarCtx.strokeStyle = isEscape ? "rgba(244,63,94,0.82)" : "rgba(255,212,0,0.68)";
+    radarCtx.lineWidth = 1.6;
     radarCtx.beginPath();
     radarCtx.arc(cx, cy, OUTER_R * scale, 0, Math.PI * 2);
     radarCtx.stroke();
 
-    // Faint room suite boundaries on floors 1-4 matching the 4 real enclosed rooms
     if (!isEscape) {
-      radarCtx.strokeStyle = "rgba(242,237,228,0.18)";
-      radarCtx.lineWidth = 1.0;
-      [
-        [-17.2, -10.8, -8.2, -1.6],
-        [  8.2, -10.8, 17.2, -1.6],
-        [-17.2,   5.2, -8.2, 14.4],
-        [  8.2,   5.2, 17.2, 14.4],
-      ].forEach(([x0, z0, x1, z1]) => {
+      radarCtx.strokeStyle = "rgba(242,237,228,0.16)";
+      radarCtx.lineWidth = 1;
+      for (let i = 0; i < ROOM_RECTS.length; i++) {
+        const [x0, z0, x1, z1] = ROOM_RECTS[i];
         const [px, py] = toPx(x0, z1);
         radarCtx.strokeRect(px, py, (x1 - x0) * scale, (z1 - z0) * scale);
-      });
+      }
     }
 
-    // Round central elevator core
     radarCtx.fillStyle = "#141414";
     radarCtx.beginPath();
     radarCtx.arc(cx, cy, CORE_R * scale, 0, Math.PI * 2);
     radarCtx.fill();
-    radarCtx.strokeStyle = "rgba(255,212,0,0.45)";
-    radarCtx.lineWidth = 1.0;
+    radarCtx.strokeStyle = "rgba(255,212,0,0.44)";
+    radarCtx.lineWidth = 1;
     radarCtx.stroke();
 
-    // Cover boxes
-    radarCtx.fillStyle = "rgba(100,116,139,0.42)";
-    floorObj.coverBoxes.forEach((b) => {
+    radarCtx.fillStyle = "rgba(163,163,163,0.34)";
+    const coverBoxes = floorObj.coverBoxes || [];
+    for (let i = 0; i < coverBoxes.length; i++) {
+      const b = coverBoxes[i];
       const [x1, y1] = toPx(b.minX, b.maxZ);
       radarCtx.fillRect(x1, y1, Math.max(2, (b.maxX - b.minX) * scale), Math.max(2, (b.maxZ - b.minZ) * scale));
-    });
-
-    // Elevator marker (cyan square or green south exit arrow on escape)
-    if (isEscape) {
-      const [ex, ey] = toPx(0, -OUTER_R + 1.0);
-      radarCtx.fillStyle = "#22C55E";
-      radarCtx.fillRect(ex - 5, ey - 4, 10, 8);
-    } else {
-      const [ex, ey] = toPx(floorObj.elevatorTerminal.x, floorObj.elevatorTerminal.z);
-      radarCtx.fillStyle = floorObj.elevatorTerminal.isUnlocked() ? "#22C55E" : "#FFD400";
-      radarCtx.fillRect(ex - 4, ey - 4, 8, 8);
     }
 
-    // Remaining confidential data nodes (pulsing gold diamonds)
-    floorObj.dataNodes.forEach((n) => {
-      if (n.collected) return;
-      const [nx, ny] = toPx(n.x, n.z);
-      radarCtx.fillStyle = "#F59E0B";
+    if (isEscape) {
+      const [ex, ey] = toPx(0, -OUTER_R + 1.2);
+      const pulse = 1 + Math.sin(tSec * 6) * 0.14;
+      radarCtx.fillStyle = "#22C55E";
       radarCtx.beginPath();
-      radarCtx.arc(nx, ny, 3.8, 0, Math.PI * 2);
+      radarCtx.moveTo(ex, ey + 5.5 * pulse);
+      radarCtx.lineTo(ex - 5 * pulse, ey - 3.5);
+      radarCtx.lineTo(ex + 5 * pulse, ey - 3.5);
+      radarCtx.closePath();
       radarCtx.fill();
-    });
+    } else if (floorObj.elevatorTerminal) {
+      const [ex, ey] = toPx(floorObj.elevatorTerminal.x, floorObj.elevatorTerminal.z);
+      const unlocked = Boolean(floorObj.elevatorTerminal.isUnlocked?.());
+      radarCtx.fillStyle = unlocked ? "#22C55E" : "#FFD400";
+      radarCtx.fillRect(ex - 4.5, ey - 4.5, 9, 9);
+      radarCtx.fillStyle = "#080808";
+      radarCtx.fillRect(ex - 0.6, ey - 3, 1.2, 6);
+    }
 
-    // Guard positions + vision wedges
-    guards.forEach((g) => {
+    const pulseAmt = 0.5 + 0.5 * Math.sin(tSec * 4.5);
+    const nodes = floorObj.dataNodes || [];
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (n.collected) continue;
+      const [nx, ny] = toPx(n.x, n.z);
+      radarCtx.strokeStyle = `rgba(255,212,0,${(0.22 + pulseAmt * 0.45).toFixed(2)})`;
+      radarCtx.lineWidth = 1;
+      radarCtx.beginPath();
+      radarCtx.arc(nx, ny, 4 + pulseAmt * 2.8, 0, Math.PI * 2);
+      radarCtx.stroke();
+
+      radarCtx.save();
+      radarCtx.translate(nx, ny);
+      radarCtx.rotate(Math.PI / 4);
+      radarCtx.fillStyle = "#FFD400";
+      radarCtx.fillRect(-3, -3, 6, 6);
+      radarCtx.fillStyle = "#080808";
+      radarCtx.fillRect(-1, -1, 2, 2);
+      radarCtx.restore();
+    }
+
+    for (let i = 0; i < guards.length; i++) {
+      const g = guards[i];
       const [gx, gy] = toPx(g.x, g.z);
       const coneLen = (g.range || 12) * scale;
       const half = g.halfFovRad || 0.5;
-      // Babylon yaw=0 faces +Z (canvas angle -PI/2); yaw increases clockwise
       const ang = -Math.PI / 2 + g.yaw;
-      radarCtx.fillStyle =
-        g.aiState === "ALERT" || g.aiState === "CHASE"
-          ? "rgba(239,68,68,0.42)"
-          : g.aiState === "SUSPICIOUS"
-          ? "rgba(249,115,22,0.34)"
-          : "rgba(245,158,11,0.22)";
+      const isAlert = g.aiState === "ALERT" || g.aiState === "CHASE";
+      const isSusp = g.aiState === "SUSPICIOUS" || (!isAlert && (g.suspicion || 0) > 0.15);
+
+      if (g.lastKnownPos && (isSusp || isAlert)) {
+        const [lx, ly] = toPx(g.lastKnownPos.x, g.lastKnownPos.z);
+        radarCtx.strokeStyle = isAlert ? "rgba(244,63,94,0.65)" : "rgba(255,212,0,0.6)";
+        radarCtx.lineWidth = 1;
+        radarCtx.setLineDash([2, 2]);
+        radarCtx.beginPath();
+        radarCtx.arc(lx, ly, 4 + pulseAmt * 2, 0, Math.PI * 2);
+        radarCtx.stroke();
+        radarCtx.setLineDash([]);
+      }
+
+      radarCtx.fillStyle = isAlert
+        ? "rgba(244,63,94,0.34)"
+        : isSusp
+        ? "rgba(255,212,0,0.28)"
+        : "rgba(56,189,248,0.16)";
+      radarCtx.strokeStyle = isAlert
+        ? "rgba(244,63,94,0.72)"
+        : isSusp
+        ? "rgba(255,212,0,0.6)"
+        : "rgba(56,189,248,0.34)";
+      radarCtx.lineWidth = 0.8;
       radarCtx.beginPath();
       radarCtx.moveTo(gx, gy);
       radarCtx.arc(gx, gy, coneLen, ang - half, ang + half);
       radarCtx.closePath();
       radarCtx.fill();
+      radarCtx.stroke();
 
-      radarCtx.fillStyle = g.aiState === "ALERT" || g.aiState === "CHASE" ? "#EF4444" : "#FBBF24";
+      radarCtx.fillStyle = isAlert ? "#F43F5E" : isSusp ? "#FFD400" : "#38BDF8";
       radarCtx.beginPath();
-      radarCtx.arc(gx, gy, 3.1, 0, Math.PI * 2);
+      radarCtx.arc(gx, gy, 3.2, 0, Math.PI * 2);
       radarCtx.fill();
-    });
+      radarCtx.strokeStyle = "#080808";
+      radarCtx.lineWidth = 1;
+      radarCtx.stroke();
 
-    // Draw cooperative AI teammates (Arjun = cyan dot, Priya = amber dot)
-    if (Array.isArray(window.__heistTeammates)) {
-      window.__heistTeammates.forEach((tm) => {
-        const [tx, ty] = toPx(tm.x, tm.z);
-        radarCtx.fillStyle = tm.color;
-        radarCtx.beginPath();
-        radarCtx.arc(tx, ty, 3.6, 0, Math.PI * 2);
-        radarCtx.fill();
-      });
+      if (isAlert || isSusp) {
+        radarCtx.font = "bold 9px 'JetBrains Mono', monospace";
+        radarCtx.textAlign = "center";
+        radarCtx.textBaseline = "bottom";
+        radarCtx.fillStyle = isAlert ? "#F43F5E" : "#FFD400";
+        radarCtx.fillText(isAlert ? "!" : "?", gx, gy - 4.5);
+      }
     }
 
-    // Player chevron (BlackVault Alert Yellow #FFD400)
+    for (let i = 0; i < matesList.length; i++) {
+      const tm = matesList[i];
+      const [tx, ty] = toPx(tm.x, tm.z);
+      radarCtx.fillStyle = "#080808";
+      radarCtx.beginPath();
+      radarCtx.arc(tx, ty, 4.4, 0, Math.PI * 2);
+      radarCtx.fill();
+      radarCtx.strokeStyle = tm.color || "#38BDF8";
+      radarCtx.lineWidth = 1.6;
+      radarCtx.stroke();
+      radarCtx.fillStyle = tm.color || "#38BDF8";
+      radarCtx.beginPath();
+      radarCtx.arc(tx, ty, 1.8, 0, Math.PI * 2);
+      radarCtx.fill();
+    }
+
     const [px, py] = toPx(playerPos.x, playerPos.z);
+    const explicitNoise = typeof state.noiseRadius === "number" ? state.noiseRadius : null;
+    const noiseM = explicitNoise !== null ? explicitNoise : state.isRunning ? 9.5 : 0;
+    if (noiseM > 0.5) {
+      const wave = (tSec * 1.9) % 1;
+      const rad = Math.max(6, noiseM * scale * (0.35 + wave * 0.65));
+      radarCtx.strokeStyle = `rgba(255,212,0,${((1 - wave) * 0.52).toFixed(2)})`;
+      radarCtx.lineWidth = 1.2;
+      radarCtx.beginPath();
+      radarCtx.arc(px, py, rad, 0, Math.PI * 2);
+      radarCtx.stroke();
+    } else if (state.isCrouching || state.isHidden) {
+      radarCtx.strokeStyle = state.isHidden ? "rgba(34,197,94,0.65)" : "rgba(242,237,228,0.45)";
+      radarCtx.lineWidth = 1;
+      radarCtx.setLineDash([2, 2]);
+      radarCtx.beginPath();
+      radarCtx.arc(px, py, 8.5, 0, Math.PI * 2);
+      radarCtx.stroke();
+      radarCtx.setLineDash([]);
+    }
+
+    radarCtx.save();
     radarCtx.translate(px, py);
     radarCtx.rotate(playerYaw);
+    radarCtx.fillStyle = "rgba(255,212,0,0.12)";
+    radarCtx.beginPath();
+    radarCtx.moveTo(0, 0);
+    radarCtx.arc(0, 0, 20, -Math.PI / 2 - 0.52, -Math.PI / 2 + 0.52);
+    radarCtx.closePath();
+    radarCtx.fill();
+
     radarCtx.fillStyle = "#FFD400";
     radarCtx.beginPath();
     radarCtx.moveTo(0, -6);
-    radarCtx.lineTo(4.5, 5);
-    radarCtx.lineTo(0, 2.5);
-    radarCtx.lineTo(-4.5, 5);
+    radarCtx.lineTo(4.4, 4.6);
+    radarCtx.lineTo(0, 2.0);
+    radarCtx.lineTo(-4.4, 4.6);
     radarCtx.closePath();
     radarCtx.fill();
+    radarCtx.restore();
 
     radarCtx.restore();
   }
 
   function showMenu() {
+    cancelSpeech();
     refreshContinueButton();
-    mainMenu.classList.remove("hidden");
-    hud.classList.add("hidden");
-    pauseMenu.classList.add("hidden");
-    failModal.classList.add("hidden");
-    victoryModal.classList.add("hidden");
-    settingsModal.classList.add("hidden");
+    document.body.dataset.bvMode = "menu";
+    mainMenu?.classList.remove("hidden");
+    hud?.classList.add("hidden");
+    pauseMenu?.classList.add("hidden");
+    failModal?.classList.add("hidden");
+    victoryModal?.classList.add("hidden");
+    settingsModal?.classList.add("hidden");
+    controlsModal?.classList.add("hidden");
+    settingsSnapshot = null;
   }
 
   function showHUD() {
-    mainMenu.classList.add("hidden");
-    pauseMenu.classList.add("hidden");
-    failModal.classList.add("hidden");
-    victoryModal.classList.add("hidden");
-    hud.classList.remove("hidden");
+    mainMenu?.classList.add("hidden");
+    pauseMenu?.classList.add("hidden");
+    failModal?.classList.add("hidden");
+    victoryModal?.classList.add("hidden");
+    hud?.classList.remove("hidden");
+    ensureRadarDPR();
   }
 
   function showPause(on) {
-    pauseMenu.classList.toggle("hidden", !on);
+    if (on) {
+      cancelSpeech();
+      document.body.dataset.bvMode = "paused";
+      pauseMenu?.classList.remove("hidden");
+      focusFirstIn(pauseMenu);
+    } else {
+      pauseMenu?.classList.add("hidden");
+      closeSettings(true);
+      closeControls();
+    }
   }
 
   function showFail(reason) {
-    hud.classList.add("hidden");
-    document.getElementById("fail-reason").textContent = reason || "SECURITY GUARDS CAUGHT YOU!";
-    failModal.classList.remove("hidden");
+    cancelSpeech();
+    document.body.dataset.bvMode = "failed";
+    hud?.classList.add("hidden");
+    if (failReasonEl) failReasonEl.textContent = reason || "SECURITY GUARDS CAUGHT YOU!";
+    failModal?.classList.remove("hidden");
+    focusFirstIn(failModal);
   }
 
-  function showVictory(state) {
-    hud.classList.add("hidden");
-    document.getElementById("vic-data").textContent = `${state.collectedIds.size} / ${state.totalDataTarget}`;
-    document.getElementById("vic-time").textContent = fmtDuration(state.elapsedMissionSec);
-    document.getElementById("vic-stars").textContent = `${state.authStats.reduce((s, a) => s + (a.stars || 0), 0)} / 15 ★`;
-    document.getElementById("vic-alerts").textContent = String(state.timesSpotted);
-    victoryModal.classList.remove("hidden");
+  function showVictory(state, bestRecord = null) {
+    cancelSpeech();
+    document.body.dataset.bvMode = "victory";
+    hud?.classList.add("hidden");
+    const info = computeMissionRank(state);
+    const files = typeof state.filesExtracted === "number" ? state.filesExtracted : (state.collectedIds?.size ?? 0);
+    const clearTime = typeof state.clearTimeSec === "number" ? state.clearTimeSec : info.timeSec;
+    const detections = typeof state.detections === "number" ? state.detections : info.detections;
+    const stars = info.stars;
+    const rank = state.missionRank || state.rank || info.rank;
+    const score = typeof state.score === "number" ? state.score : info.score;
+    const best = bestRecord || state.bestRecord || state.personalBest || null;
+
+    if (vicDataEl) vicDataEl.textContent = `${files} / ${state.totalDataTarget}`;
+    if (vicTimeEl) vicTimeEl.textContent = fmtDuration(clearTime);
+    if (vicStarsEl) vicStarsEl.textContent = `${stars} / 15`;
+    if (vicAlertsEl) vicAlertsEl.textContent = String(detections);
+    if (vicRankEl) vicRankEl.textContent = rank;
+    if (vicScoreEl) vicScoreEl.textContent = Number(score || 0).toLocaleString();
+    if (vicGhostPill) vicGhostPill.classList.toggle("hidden", !(state.ghostBonus ?? info.ghostBonus));
+    if (vicBestPill) {
+      if (best && (best.bestScore > 0 || best.bestRank)) {
+        vicBestPill.textContent = `BEST: ${Number(best.bestScore || 0).toLocaleString()} (${best.bestRank || rank})`;
+        vicBestPill.classList.remove("hidden");
+      } else {
+        vicBestPill.classList.add("hidden");
+      }
+    }
+
+    if (vicBreakdown && vicBreakdownRows) {
+      const fTimes = state.floorClearTimes || {};
+      const floorList = [4, 3, 2, 1].filter((f) => typeof fTimes[f] === "number");
+      if (floorList.length) {
+        vicBreakdownRows.innerHTML = floorList
+          .map((f) => {
+            const def = FLOOR_DEFS[f];
+            const stat = (state.authStats || []).find((a) => a.challengeId === def?.challengeId);
+            const starTxt = stat ? `${stat.stars || 0}/3` : "—";
+            return `<div class="vic-floor-row"><b>0${f}F</b><span>${def?.name || `Floor ${f}`}</span><span>${fmtDuration(fTimes[f])} · ${starTxt}</span></div>`;
+          })
+          .join("");
+        vicBreakdown.classList.remove("hidden");
+      } else {
+        vicBreakdown.classList.add("hidden");
+      }
+    }
+
+    victoryModal?.classList.remove("hidden");
+    focusFirstIn(victoryModal);
   }
 
   function openSettings(settings) {
-    volSlider.value = String(Math.round((settings.masterVolume ?? 0.85) * 100));
-    musicChk.checked = settings.musicEnabled !== false;
-    voiceChk.checked = settings.voiceEnabled !== false;
-    sensSlider.value = String(Math.round((settings.mouseSensitivity ?? 1.0) * 100));
-    qualSel.value = settings.quality || "high";
-    settingsModal.classList.remove("hidden");
+    settingsReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    settingsSnapshot = {
+      masterVolume: settings.masterVolume ?? 0.85,
+      sfxEnabled: settings.sfxEnabled !== false,
+      musicEnabled: settings.musicEnabled !== false,
+      voiceEnabled: settings.voiceEnabled !== false,
+      mouseSensitivity: settings.mouseSensitivity ?? 1.0,
+      pointerLockEnabled: Boolean(settings.pointerLockEnabled),
+      quality: settings.quality || "high",
+    };
+    currentMasterVolume = settingsSnapshot.masterVolume;
+
+    if (volSlider) volSlider.value = String(Math.round(settingsSnapshot.masterVolume * 100));
+    if (sfxChk) sfxChk.checked = settingsSnapshot.sfxEnabled;
+    if (musicChk) musicChk.checked = settingsSnapshot.musicEnabled;
+    if (voiceChk) voiceChk.checked = settingsSnapshot.voiceEnabled;
+    if (sensSlider) sensSlider.value = String(Math.round(settingsSnapshot.mouseSensitivity * 100));
+    if (ptrLockChk) ptrLockChk.checked = settingsSnapshot.pointerLockEnabled;
+    if (qualSel) qualSel.value = settingsSnapshot.quality;
+    syncSettingsReadouts();
+    setQualityUI(settingsSnapshot.quality);
+    settingsModal?.classList.remove("hidden");
+    focusFirstIn(settingsModal);
   }
 
-  // Bind buttons
-  document.getElementById("btn-start").addEventListener("click", () => callbacks.onStartNew?.());
+  function closeSettings(revert = true) {
+    if (!isSettingsOpen()) return;
+    if (revert && settingsSnapshot) {
+      currentMasterVolume = settingsSnapshot.masterVolume;
+      setQualityUI(settingsSnapshot.quality);
+      if (callbacks.onPreviewSettings) callbacks.onPreviewSettings(settingsSnapshot);
+    }
+    settingsSnapshot = null;
+    settingsModal?.classList.add("hidden");
+    settingsReturnFocus?.focus?.({ preventScroll: true });
+    settingsReturnFocus = null;
+  }
+
+  function openControls() {
+    controlsReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    controlsModal?.classList.remove("hidden");
+    focusFirstIn(controlsModal);
+  }
+
+  function closeControls() {
+    if (!isControlsOpen()) return;
+    controlsModal?.classList.add("hidden");
+    controlsReturnFocus?.focus?.({ preventScroll: true });
+    controlsReturnFocus = null;
+  }
+
+  function bindUiAudio(el) {
+    if (!el) return;
+    el.addEventListener("pointerenter", () => callbacks.onUiHover?.(), { passive: true });
+    el.addEventListener("click", () => callbacks.onUiClick?.());
+  }
+
+  [
+    "btn-start", "btn-continue", "btn-settings", "btn-controls", "btn-exit",
+    "pause-resume-btn", "pause-restart-btn", "pause-replay-btn", "pause-settings-btn", "pause-controls-btn", "pause-menu-btn",
+    "fail-retry-btn", "fail-replay-btn", "fail-menu-btn", "vic-replay-btn", "vic-menu-btn",
+    "settings-close-btn", "settings-cancel-btn", "settings-x-btn",
+    "controls-close-btn", "controls-x-btn",
+    "cutscene-skip-btn", "hud-mute-btn", "hud-quality-btn", "hud-help-btn", "hud-pause-btn",
+  ].forEach((id) => bindUiAudio(document.getElementById(id)));
+
+  document.getElementById("btn-start")?.addEventListener("click", () => callbacks.onStartNew?.());
   continueBtn?.addEventListener("click", () => callbacks.onContinue?.());
-  document.getElementById("btn-settings").addEventListener("click", () => callbacks.onOpenSettings?.());
-  document.getElementById("btn-exit").addEventListener("click", () => { window.location.href = "index.html"; });
+  document.getElementById("btn-settings")?.addEventListener("click", () => callbacks.onOpenSettings?.());
+  document.getElementById("btn-controls")?.addEventListener("click", openControls);
+  document.getElementById("btn-exit")?.addEventListener("click", () => { window.location.href = "index.html"; });
 
-  document.getElementById("pause-resume-btn").addEventListener("click", () => callbacks.onResume?.());
-  document.getElementById("pause-restart-btn").addEventListener("click", () => callbacks.onRestart?.());
-  document.getElementById("pause-replay-btn").addEventListener("click", () => callbacks.onReplayIntro?.());
-  document.getElementById("pause-settings-btn").addEventListener("click", () => callbacks.onOpenSettings?.());
-  document.getElementById("pause-menu-btn").addEventListener("click", () => callbacks.onReturnMenu?.());
+  document.getElementById("pause-resume-btn")?.addEventListener("click", () => callbacks.onResume?.());
+  document.getElementById("pause-restart-btn")?.addEventListener("click", () => callbacks.onRestart?.());
+  document.getElementById("pause-replay-btn")?.addEventListener("click", () => callbacks.onReplayIntro?.());
+  document.getElementById("pause-settings-btn")?.addEventListener("click", () => callbacks.onOpenSettings?.());
+  document.getElementById("pause-controls-btn")?.addEventListener("click", openControls);
+  document.getElementById("pause-menu-btn")?.addEventListener("click", () => callbacks.onReturnMenu?.());
 
-  document.getElementById("fail-retry-btn").addEventListener("click", () => callbacks.onRetryFloor?.());
-  document.getElementById("fail-menu-btn").addEventListener("click", () => callbacks.onReturnMenu?.());
-  document.getElementById("vic-replay-btn").addEventListener("click", () => callbacks.onStartNew?.());
-  document.getElementById("vic-menu-btn").addEventListener("click", () => callbacks.onReturnMenu?.());
+  document.getElementById("fail-retry-btn")?.addEventListener("click", () => callbacks.onRetryFloor?.());
+  document.getElementById("fail-replay-btn")?.addEventListener("click", () => callbacks.onReplayIntro?.());
+  document.getElementById("fail-menu-btn")?.addEventListener("click", () => callbacks.onReturnMenu?.());
+  document.getElementById("vic-replay-btn")?.addEventListener("click", () => callbacks.onStartNew?.());
+  document.getElementById("vic-menu-btn")?.addEventListener("click", () => callbacks.onReturnMenu?.());
 
-  document.getElementById("settings-close-btn").addEventListener("click", () => {
-    const updated = {
-      masterVolume: Number(volSlider.value) / 100,
-      musicEnabled: musicChk.checked,
-      voiceEnabled: voiceChk.checked,
-      mouseSensitivity: Number(sensSlider.value) / 100,
-      quality: qualSel.value,
-    };
+  volSlider?.addEventListener("input", previewCurrentSettings);
+  sfxChk?.addEventListener("change", previewCurrentSettings);
+  musicChk?.addEventListener("change", previewCurrentSettings);
+  voiceChk?.addEventListener("change", previewCurrentSettings);
+  sensSlider?.addEventListener("input", previewCurrentSettings);
+  ptrLockChk?.addEventListener("change", previewCurrentSettings);
+  qualSel?.addEventListener("change", previewCurrentSettings);
+
+  document.getElementById("settings-close-btn")?.addEventListener("click", () => {
+    const updated = readSettingsForm();
+    currentMasterVolume = updated.masterVolume;
+    setQualityUI(updated.quality);
     callbacks.onSaveSettings?.(updated);
-    settingsModal.classList.add("hidden");
+    closeSettings(false);
+  });
+  document.getElementById("settings-cancel-btn")?.addEventListener("click", () => closeSettings(true));
+  document.getElementById("settings-x-btn")?.addEventListener("click", () => closeSettings(true));
+
+  document.getElementById("controls-close-btn")?.addEventListener("click", closeControls);
+  document.getElementById("controls-x-btn")?.addEventListener("click", closeControls);
+
+  hudMuteBtn?.addEventListener("click", () => {
+    const res = callbacks.onToggleMute?.();
+    if (typeof res === "boolean") setMutedUI(res);
+    else setMutedUI(!isMutedLocal);
+  });
+  hudQualityBtn?.addEventListener("click", () => {
+    const nextIdx = (QUALITY_ORDER.indexOf(currentQuality) + 1) % QUALITY_ORDER.length;
+    const nextQ = QUALITY_ORDER[nextIdx];
+    setQualityUI(nextQ);
+    callbacks.onCycleQuality?.(nextQ);
+  });
+  hudHelpBtn?.addEventListener("click", openControls);
+  document.getElementById("hud-pause-btn")?.addEventListener("click", () => {
+    if (callbacks.onPause) callbacks.onPause();
+    else window.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", key: "Escape" }));
   });
 
   document.getElementById("cutscene-skip-btn")?.addEventListener("click", () => callbacks.onSkipCutscene?.());
@@ -393,6 +1174,15 @@ export function createUIController(callbacks) {
     showFail,
     showVictory,
     openSettings,
+    closeSettings,
+    isSettingsOpen,
+    openControls,
+    closeControls,
+    isControlsOpen,
+    setMutedUI,
+    setQualityUI,
+    setStamina,
+    showBootError,
     showRadio,
     updateHUD,
   };

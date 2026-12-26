@@ -4,63 +4,107 @@
     <div class="ide-topbar">
       <div class="ide-brand">
         <span class="ide-sq-logo">BV</span>
-        <span class="sq-breadcrumb">BlackVault / <b>Elevator Auth</b> / challenge.py</span>
+        <span class="sq-breadcrumb">BlackVault / <b>Elevator Auth</b> / <span id="ide-top-file">challenge.py</span></span>
       </div>
       <div class="ide-meta">
-        <div class="ide-timer-wrap">
-          <svg viewBox="0 0 44 44" width="24" height="24" aria-hidden="true">
+        <div class="ide-timer-wrap" title="Remaining authentication time">
+          <svg viewBox="0 0 44 44" width="22" height="22" aria-hidden="true">
             <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(242,237,228,0.16)" stroke-width="4" />
             <circle id="ide-timer-ring" cx="22" cy="22" r="18" fill="none" stroke="#FFD400" stroke-width="4" stroke-dasharray="113.1" stroke-dashoffset="0" transform="rotate(-90 22 22)" />
           </svg>
           <span id="ide-timer">02:30</span>
         </div>
-        <span id="ide-attempts">ATTEMPTS REMAINING: 3</span>
-        <span id="ide-status-badge" class="ide-status-badge status-pending">STATUS: AUTHENTICATION PENDING</span>
-        <button id="ide-close-btn" type="button" title="Cancel (returns to floor)">&times;</button>
+        <span id="ide-attempts">ATTEMPTS: 3</span>
+        <span id="ide-status-badge" class="ide-status-badge status-pending">AUTHENTICATION PENDING</span>
+        <button id="ide-close-btn" type="button" title="Close (Esc — progress & timer preserved)" aria-label="Close IDE">
+          <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>
+        </button>
       </div>
     </div>
 
     <div class="ide-grid">
-      <aside class="ide-tree">
+      <aside class="ide-tree" aria-label="Workspace files">
         <div class="tree-head">WORKSPACE</div>
-        <div class="tree-item active" id="ide-tree-py">challenge.py</div>
-        <div class="tree-item">dataset_preview.csv</div>
-        <div class="tree-item">expected_output.txt</div>
-        <div class="tree-head" style="margin-top: 20px;">RUNTIME</div>
-        <div class="tree-item">Python 3 · Safe AST</div>
-        <div class="tree-item">numpy · pandas · math</div>
+        <button type="button" class="tree-item active" data-tab="py" id="ide-tree-py">challenge.py</button>
+        <button type="button" class="tree-item" data-tab="csv" id="ide-tree-csv">dataset_preview.csv</button>
+        <button type="button" class="tree-item" data-tab="exp" id="ide-tree-exp">expected_output.txt</button>
+        <div class="tree-head tree-head-gap">RUNTIME</div>
+        <div class="tree-meta">Python 3 · Safe AST</div>
+        <div class="tree-meta">numpy · pandas · math</div>
       </aside>
 
-      <section class="ide-brief-pane">
+      <button type="button" id="ide-brief-toggle" class="ide-brief-toggle" aria-expanded="true" aria-controls="ide-brief-pane">
+        <span>CHALLENGE BRIEF</span>
+        <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+      </button>
+
+      <section class="ide-brief-pane" id="ide-brief-pane">
         <div class="pill-row">
           <span id="ide-category-pill" class="ide-pill">DATA PREPROCESSING</span>
           <span id="ide-diff-pill" class="ide-pill diff">LEVEL 1</span>
         </div>
         <h3 id="ide-challenge-title">Elevator Authentication</h3>
         <div id="ide-brief"></div>
-        <button id="ide-hint-btn" type="button">Request Arjun Hint</button>
+
+        <div id="ide-req-wrap" class="ide-req-wrap hidden">
+          <div class="ide-req-head">REQUIREMENTS CHECKLIST</div>
+          <ul id="ide-req-list" class="ide-req-list"></ul>
+        </div>
+
+        <button id="ide-hint-btn" type="button" aria-expanded="false" aria-controls="ide-hint-box">Show Arjun Hint</button>
         <div id="ide-hint-box" class="hidden"></div>
       </section>
 
       <section class="ide-work-pane">
-        <div class="ide-tabs">
-          <button id="ide-tab-py" class="ide-tab active" type="button">challenge.py</button>
-          <button id="ide-tab-csv" class="ide-tab" type="button">dataset_preview.csv</button>
-          <button id="ide-tab-exp" class="ide-tab" type="button">expected_output.txt</button>
+        <div class="ide-tabs" role="tablist" aria-label="Editor tabs">
+          <button id="ide-tab-py" class="ide-tab active" type="button" role="tab" aria-selected="true" aria-controls="ide-editor-host">challenge.py</button>
+          <button id="ide-tab-csv" class="ide-tab" type="button" role="tab" aria-selected="false" aria-controls="ide-preview-panel">dataset_preview.csv</button>
+          <button id="ide-tab-exp" class="ide-tab" type="button" role="tab" aria-selected="false" aria-controls="ide-preview-panel">expected_output.txt</button>
           <span class="ide-tab-spacer"></span>
-          <button id="ide-reset-btn" type="button">Reset Starter</button>
+          <button id="ide-reset-btn" type="button" title="Restore starter code">
+            <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8a4.5 4.5 0 1 0 1.4-3.3M3.5 3v2.8h2.8"/></svg>
+            <span>Reset Starter</span>
+          </button>
         </div>
-        <div id="ide-editor-host"></div>
-        <pre id="ide-preview-pre" class="hidden"></pre>
+
+        <div id="ide-editor-host" role="tabpanel" aria-labelledby="ide-tab-py">
+          <div id="ide-editor-loading" class="ide-editor-loading">
+            <div class="loading-line" aria-hidden="true"><i></i></div>
+            <span>Loading Python editor…</span>
+          </div>
+        </div>
+
+        <div id="ide-preview-panel" class="hidden" role="tabpanel" aria-labelledby="ide-tab-csv">
+          <div id="ide-csv-wrap" class="hidden">
+            <div id="ide-csv-stats" class="ide-csv-stats"></div>
+            <div class="ide-csv-scroll">
+              <table id="ide-csv-table" class="ide-csv-table"><thead></thead><tbody></tbody></table>
+            </div>
+          </div>
+          <pre id="ide-preview-pre" class="hidden"></pre>
+        </div>
 
         <div class="ide-console-wrap">
           <div class="ide-console-head">TERMINAL // AUTHENTICATION STREAM</div>
-          <div id="ide-console"></div>
+          <div id="ide-console" aria-live="polite"></div>
         </div>
 
         <div class="ide-actions">
-          <button id="ide-run-btn" type="button">Run Code (Ctrl+Enter)</button>
-          <button id="ide-submit-btn" type="button">Submit &amp; Unlock Elevator →</button>
+          <div class="ide-shortcuts" aria-hidden="true">
+            <span><kbd>Ctrl+Enter</kbd> Run</span>
+            <span><kbd>Ctrl+Shift+Enter</kbd> Submit</span>
+            <span><kbd>Esc</kbd> Close</span>
+          </div>
+          <div class="ide-action-btns">
+            <button id="ide-run-btn" type="button">
+              <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><polygon points="4.5,3 12.5,8 4.5,13" fill="currentColor" stroke="none"/></svg>
+              <span>Run Code</span>
+            </button>
+            <button id="ide-submit-btn" type="button">
+              <span id="ide-submit-label">Submit &amp; Unlock Elevator</span>
+              <svg class="bv-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8h9M8.5 4.5L12.5 8l-4 3.5"/></svg>
+            </button>
+          </div>
         </div>
       </section>
     </div>

@@ -1,32 +1,32 @@
-// 5 Real Machine Learning Elevator Authentication Challenges
-// Floor 1: Data Preprocessing
-// Floor 2: NumPy Numerical Operations
-// Floor 3: Pandas Dataset Filtering & Aggregation
-// Floor 4 (Gate 1): Machine Learning Classification
-// Floor 4 (Vault Lock Override): Model Evaluation & Confusion Matrix
+// 5 Real Machine Learning Elevator Authentication Challenges (Top-Down Progression: F04 -> F01)
+// Floor 4 (Entry Vault): Data Preprocessing (Easy)
+// Floor 3 (AI Research): NumPy Numerical Operations (Intermediate)
+// Floor 2 (R&D Labs): Pandas Dataset Filtering & Aggregation (Intermediate+)
+// Floor 1 (Exec Gate 1): Machine Learning Classification (Advanced)
+// Floor 1 (Final Lock Override): Model Evaluation & Confusion Matrix (Master)
 
 export const CHALLENGES = {
   preprocessing: {
     id: "preprocessing",
-    floorCode: "01",
-    tabName: "floor01_preprocess.py",
+    floorCode: "04",
+    tabName: "floor04_preprocess.py",
     category: "DATA PREPROCESSING",
     title: "Sanitize Corrupted Personnel Ledger",
-    difficulty: "LEVEL 1 · EASY",
+    difficulty: "FLOOR 04 · LEVEL 1 (EASY)",
     timeLimitSec: 150,
     maxAttempts: 3,
     fnName: "clean_records",
-    brief: `The Floor 01 elevator firewall checks your ability to sanitize a corrupted employee ledger.
+    brief: `The Floor 04 Security Vault elevator firewall checks your ability to sanitize a corrupted employee ledger before descending to Floor 03.
 
 Implement \`clean_records(rows)\`:
 • Trim whitespace on every record's \`"name"\` string.
-• Replace missing (\`None\`) or negative \`"salary"\` values with the **average of valid (> 0) salaries**, rounded to 2 decimal places.
+• Replace missing (\`None\`), zero, or negative (\`<= 0\`) \`"salary"\` values with the **average of valid (> 0) salaries**, rounded to 2 decimal places.
 • Return the cleaned list of dicts preserving order.`,
-    datasetPreview: `id,name,salary
-101,"  Ananya Sharma  ",92000
-102,"Arjun Mehta",None
-103,"  Rohan Verma",-4500
-104,"Priya Nair ",108000`,
+    datasetPreview: `name,salary
+"  Ananya Sharma  ",92000
+"Arjun Mehta",None
+"  Rohan Verma",-4500
+"Priya Nair ",108000`,
     expectedOutput: `[
   {'name': 'Ananya Sharma', 'salary': 92000},
   {'name': 'Arjun Mehta', 'salary': 100000.0},
@@ -93,15 +93,15 @@ print(clean_records(sample))
 
   numpy_ops: {
     id: "numpy_ops",
-    floorCode: "02",
-    tabName: "floor02_numpy.py",
+    floorCode: "03",
+    tabName: "floor03_numpy.py",
     category: "NUMPY OPERATIONS",
-    title: "Normalize R&D Telemetry Signal",
-    difficulty: "LEVEL 2 · INTERMEDIATE",
+    title: "Normalize AI Telemetry Signal",
+    difficulty: "FLOOR 03 · LEVEL 2 (INTERMEDIATE)",
     timeLimitSec: 150,
     maxAttempts: 3,
     fnName: "normalize_and_stats",
-    brief: `R&D biometric gates expect normalized sensor readings before opening the shaft to Floor 03.
+    brief: `Floor 03 AI Research biometric gates expect normalized sensor readings before opening the shaft to Floor 02.
 
 Implement \`normalize_and_stats(values)\`:
 • Use NumPy-style scaling: \`(x - min_v) / (max_v - min_v)\` rounded to **3 decimal places** for each element (if \`max_v == min_v\`, return all \`0.0\`).
@@ -159,15 +159,15 @@ print(normalize_and_stats([10, 20, 30, 50]))
 
   pandas_filter: {
     id: "pandas_filter",
-    floorCode: "03",
-    tabName: "floor03_pandas.py",
+    floorCode: "02",
+    tabName: "floor02_pandas.py",
     category: "PANDAS FILTERING",
     title: "Isolate High-Risk Access Logs",
-    difficulty: "LEVEL 3 · INTERMEDIATE+",
+    difficulty: "FLOOR 02 · LEVEL 3 (INTERMEDIATE+)",
     timeLimitSec: 150,
     maxAttempts: 3,
     fnName: "filter_high_risk",
-    brief: `AI Security logs incoming neural cluster queries as a \`pd.DataFrame\` with columns \`"user"\`, \`"dept"\`, and \`"risk"\`.
+    brief: `Floor 02 R&D Labs log incoming prototype queries as a \`pd.DataFrame\` with columns \`"user"\`, \`"dept"\`, and \`"risk"\`. Clear the gate to descend to Floor 01.
 
 Implement \`filter_high_risk(df, min_risk)\`:
 • Keep only rows where \`df["risk"] >= min_risk\`.
@@ -176,12 +176,12 @@ Implement \`filter_high_risk(df, min_risk)\`:
   - \`"avg_risk"\`: mean \`"risk"\` of matching rows rounded to 2 decimals (\`0.0\` if empty)
   - \`"users"\`: list of matching \`"user"\` names`,
     datasetPreview: `user,dept,risk
-a_chen,OPS,0.82
+a_chen,OPS,0.83
 m_cole,ENG,0.41
 e_vance,SEC,0.91
 d_brooks,LOG,0.65`,
     expectedOutput: `{'count': 2, 'avg_risk': 0.87, 'users': ['a_chen', 'e_vance']}`,
-    hint: `ARJUN: Filter using masked = df[df["risk"] >= min_risk]. Check len(masked) == 0 before calling masked["risk"].mean(), and use .tolist() for users.`,
+    hint: `ARJUN: Filter using masked = df[df["risk"] >= min_risk]. Check len(masked) == 0 (or masked.empty) before calling masked["risk"].mean(), and use .tolist() for users.`,
     starterCode: `import pandas as pd
 
 def filter_high_risk(df, min_risk):
@@ -199,7 +199,7 @@ def filter_high_risk(df, min_risk):
 
 
 demo = pd.DataFrame([
-    {"user": "a_chen", "dept": "OPS", "risk": 0.82},
+    {"user": "a_chen", "dept": "OPS", "risk": 0.83},
     {"user": "m_cole", "dept": "ENG", "risk": 0.41},
     {"user": "e_vance", "dept": "SEC", "risk": 0.91},
     {"user": "d_brooks", "dept": "LOG", "risk": 0.65},
@@ -211,7 +211,7 @@ print(filter_high_risk(demo, 0.70))
         name: "Public Security Log Filter (min=0.70)",
         makeArgs: ({ DataFrame }) => [
           DataFrame([
-            { user: "a_chen", dept: "OPS", risk: 0.82 },
+            { user: "a_chen", dept: "OPS", risk: 0.83 },
             { user: "m_cole", dept: "ENG", risk: 0.41 },
             { user: "e_vance", dept: "SEC", risk: 0.91 },
             { user: "d_brooks", dept: "LOG", risk: 0.65 },
@@ -219,6 +219,19 @@ print(filter_high_risk(demo, 0.70))
           0.70,
         ],
         expected: { count: 2, avg_risk: 0.87, users: ["a_chen", "e_vance"] },
+      },
+      {
+        name: "Hidden Boundary Threshold (risk == min_risk)",
+        hidden: true,
+        makeArgs: ({ DataFrame }) => [
+          DataFrame([
+            { user: "k_patel", dept: "AI", risk: 0.75 },
+            { user: "m_ray", dept: "ENG", risk: 0.50 },
+            { user: "r_das", dept: "SEC", risk: 0.95 },
+          ]),
+          0.75,
+        ],
+        expected: { count: 2, avg_risk: 0.85, users: ["k_patel", "r_das"] },
       },
       {
         name: "Hidden Threshold Sweep (min=0.95 -> empty)",
@@ -237,15 +250,15 @@ print(filter_high_risk(demo, 0.70))
 
   ml_classification: {
     id: "ml_classification",
-    floorCode: "04",
-    tabName: "floor04_classifier.py",
+    floorCode: "01",
+    tabName: "floor01_classifier.py",
     category: "MACHINE LEARNING",
     title: "Sigmoid Threat Classifier Gate",
-    difficulty: "LEVEL 4 · ADVANCED",
+    difficulty: "FLOOR 01 · LEVEL 4 (ADVANCED)",
     timeLimitSec: 150,
     maxAttempts: 3,
     fnName: "classify_threat",
-    brief: `Floor 04's firewall passes raw logit scores through a logistic regression classifier before releasing vault locks.
+    brief: `Floor 01 Executive Suite's firewall passes raw logit scores through a logistic regression classifier before unlocking the final vault override.
 
 Implement \`classify_threat(logits, threshold=0.5)\`:
 • For each raw logit \`z\`, compute probability \`p = 1 / (1 + math.exp(-z))\`.
@@ -290,7 +303,7 @@ print(classify_threat([-2.2, 0.0, 2.0, -1.1], 0.5))
 
   model_evaluation: {
     id: "model_evaluation",
-    floorCode: "04-VAULT",
+    floorCode: "01-VAULT",
     tabName: "vault_eval_override.py",
     category: "MODEL EVALUATION",
     title: "Final Vault Override — Confusion Matrix",
@@ -298,7 +311,7 @@ print(classify_threat([-2.2, 0.0, 2.0, -1.1], 0.5))
     timeLimitSec: 120,
     maxAttempts: 3,
     fnName: "evaluate_model",
-    brief: `**FINAL LOCKDOWN OVERRIDE** — Before the express elevator drops to Ground Extraction, verify the intrusion detector's evaluation metrics!
+    brief: `**FINAL LOCKDOWN OVERRIDE** — Before the express elevator drops from Floor 01 to Ground Extraction, verify the intrusion detector's evaluation metrics!
 
 Implement \`evaluate_model(y_true, y_pred)\`:
 • Count \`tp\`, \`tn\`, \`fp\`, \`fn\` across matching indices (values are \`0\` or \`1\`).
@@ -349,6 +362,12 @@ print(evaluate_model([1, 0, 1, 0, 1], [1, 0, 0, 1, 1]))
         hidden: true,
         args: [[0, 0, 1, 0], [0, 0, 0, 0]],
         expected: { tp: 0, tn: 3, fp: 0, fn: 1, accuracy: 0.75, precision: 0 },
+      },
+      {
+        name: "Hidden Asymmetric FP vs FN Check",
+        hidden: true,
+        args: [[1, 0, 0, 0, 1, 1], [1, 1, 1, 0, 1, 0]],
+        expected: { tp: 2, tn: 1, fp: 2, fn: 1, accuracy: 0.5, precision: 0.5 },
       },
       {
         name: "Hidden Perfect Classifier",
