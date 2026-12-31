@@ -1,31 +1,36 @@
-<!-- Rooftop Breach Cutscene Overlay (INTRO -> LAND -> SQUAD -> JALI -> RASSI -> DROP) -->
+<!-- Minimal 4-Scene Cinematic Story Introduction Overlay -->
 <div id="cutscene-overlay" class="hidden">
   <div class="cine-bar cine-top">
-    <span class="cine-brand">BLACK<strong>VAULT</strong> // ROOFTOP BREACH</span>
+    <span class="cine-brand">BLACK<strong>VAULT</strong></span>
     <div class="hud-breach-strip" id="cine-breach-strip">
-      <span class="hb-step active" id="cb-intro"><i>1</i><span class="hb-label"> INTRO</span></span>
+      <span class="hb-step active" id="cb-s1"><i>1</i><span class="hb-label"> ESTABLISH</span></span>
       <svg class="hb-sep bv-icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5"/></svg>
-      <span class="hb-step" id="cb-land"><i>2</i><span class="hb-label"> LAND</span></span>
+      <span class="hb-step" id="cb-s2"><i>2</i><span class="hb-label"> TOWER</span></span>
       <svg class="hb-sep bv-icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5"/></svg>
-      <span class="hb-step" id="cb-squad"><i>3</i><span class="hb-label"> SQUAD</span></span>
+      <span class="hb-step" id="cb-s3"><i>3</i><span class="hb-label"> OPERATIVE</span></span>
       <svg class="hb-sep bv-icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5"/></svg>
-      <span class="hb-step" id="cb-jali"><i>4</i><span class="hb-label"> JALI</span></span>
-      <svg class="hb-sep bv-icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5"/></svg>
-      <span class="hb-step" id="cb-rope"><i>5</i><span class="hb-label"> RASSI</span></span>
-      <svg class="hb-sep bv-icon" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5"/></svg>
-      <span class="hb-step" id="cb-drop"><i>6</i><span class="hb-label"> DROP</span></span>
+      <span class="hb-step" id="cb-s4"><i>4</i><span class="hb-label"> INFILTRATE</span></span>
     </div>
   </div>
-  <div id="char-intro-card" class="megapolis-panel hidden">
-    <div id="cic-callsign">[ SPECTRE-1 ]</div>
-    <div id="cic-name">Ananya Sharma</div>
-    <div id="cic-role">Field Infiltrator</div>
-    <div id="cic-bio">Lead stealth operative.</div>
+
+  <!-- Minimal Scene 1 centered brand reveal -->
+  <div id="cine-title-card" class="hidden" aria-hidden="true">
+    <div class="cine-title-eyebrow">HEADQUARTERS · SECTOR 04 · 06:48 HRS</div>
+    <div class="cine-title-main">BLACK<span>VAULT</span></div>
   </div>
+
+  <!-- Minimal Scene 3 operative lower-third -->
+  <div id="char-intro-card" class="hidden">
+    <div id="cic-callsign">SPECTRE-1</div>
+    <div id="cic-name">Ananya Sharma</div>
+    <div id="cic-role">Field Operative</div>
+    <div id="cic-bio"></div>
+  </div>
+
   <div class="cine-bar cine-bottom">
     <div class="cine-sub-stack">
-      <span id="cutscene-timecode">00:00 / 00:31</span>
-      <span id="cutscene-subtitle">BLACKVAULT ROUND HQ · AERIAL APPROACH</span>
+      <span id="cutscene-timecode">00:00 / 00:20</span>
+      <span id="cutscene-subtitle"></span>
     </div>
     <button id="cutscene-skip-btn" type="button">Skip <kbd>Space</kbd></button>
   </div>
@@ -34,7 +39,7 @@
   </div>
 </div>
 
-<div id="mission-title-flash" class="hidden">FLOOR 04 · SECURITY VAULT BREACH</div>
+<div id="mission-title-flash" class="hidden">FLOOR 04 · SECURITY VAULT</div>
 
 <div id="elevator-transition" class="hidden">
   <div class="loading-line"><i></i></div>

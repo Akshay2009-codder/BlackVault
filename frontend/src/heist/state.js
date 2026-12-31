@@ -6,9 +6,12 @@ export const BEST_KEY = "bv_heist_best_v1";
 
 const DEFAULT_SETTINGS = {
   masterVolume: 0.85,
+  musicVolume: 0.55,
+  sfxVolume: 0.85,
+  voiceVolume: 0.70,
   musicEnabled: true,
   sfxEnabled: true,
-  voiceEnabled: true,
+  voiceEnabled: false,
   mouseSensitivity: 1.0,
   pointerLockEnabled: false,
   quality: "balanced", // high | balanced | performance

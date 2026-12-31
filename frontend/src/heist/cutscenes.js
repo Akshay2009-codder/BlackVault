@@ -13,7 +13,7 @@ import { setHelicopterSound, playVehicleEscape, playElevatorChime, playMetalJali
 import { updateLightingRigForAct } from "../lightingEngine.js";
 
 const B = window.BABYLON;
-const INTRO_DURATION = 31.5;
+const INTRO_DURATION = 19.6;
 
 const clamp01 = (t) => (t < 0 ? 0 : t > 1 ? 1 : t);
 const smooth = (t) => { const c = clamp01(t); return c * c * (3 - 2 * c); };
@@ -58,6 +58,7 @@ export function createCutsceneController(scene, camera, heli, suv, teamRigs, uiH
   let lastSub = "";
 
   const overlay = document.getElementById("cutscene-overlay");
+  const titleCard = document.getElementById("cine-title-card");
   const card = document.getElementById("char-intro-card");
   const cardCallsign = document.getElementById("cic-callsign");
   const cardName = document.getElementById("cic-name");
@@ -71,8 +72,19 @@ export function createCutsceneController(scene, camera, heli, suv, teamRigs, uiH
   const elevText = document.getElementById("elevator-trans-label");
   const breachBadge = document.getElementById("cine-breach-strip");
 
-  const ACT_ORDER = ["intro", "land", "squad", "jali", "rope", "drop"];
-  const ACT_IDS = { intro: "cb-intro", land: "cb-land", squad: "cb-squad", jali: "cb-jali", rope: "cb-rope", drop: "cb-drop" };
+  const ACT_ORDER = ["s1", "s2", "s3", "s4"];
+  const ACT_IDS = { s1: "cb-s1", s2: "cb-s2", s3: "cb-s3", s4: "cb-s4" };
+
+  function setTitleCardVisible(on) {
+    if (!titleCard) return;
+    if (on) {
+      titleCard.classList.remove("hidden");
+      requestAnimationFrame(() => titleCard.classList.add("title-visible"));
+    } else {
+      titleCard.classList.remove("title-visible");
+      titleCard.classList.add("hidden");
+    }
+  }
 
   function setActBadge(step) {
     if (!breachBadge) return;
@@ -230,13 +242,14 @@ export function createCutsceneController(scene, camera, heli, suv, teamRigs, uiH
     lastBoltIdx = -1;
     breachPack?.reset?.();
     overlay.classList.remove("hidden");
-    setActBadge("intro");
+    setTitleCardVisible(false);
+    setActBadge("s1");
     setStage("exterior-wide");
     if (fxRig?.lightRig) updateLightingRigForAct(scene, fxRig.lightRig, "exterior-golden", 1);
 
     heli.root.setEnabled(true);
-    heli.root.position.set(-76, ROOF_Y + 34, 62);
-    heli.root.rotation.set(0.18, 2.38, -0.06);
+    heli.root.position.set(0, ROOF_Y + 1.56, 0);
+    heli.root.rotation.set(0, 0.5, 0);
     Object.values(teamRigs).forEach((r) => {
       r.root.setEnabled(false);
       r.root.position.set(0, ROOF_Y + 1.56, 0);
@@ -246,8 +259,8 @@ export function createCutsceneController(scene, camera, heli, suv, teamRigs, uiH
     if (suv?.marker) suv.marker.setEnabled(false);
     if (progFill) progFill.style.transform = "scaleX(0)";
     if (timeCode) timeCode.textContent = `00:00 / ${fmtSec(INTRO_DURATION)}`;
-    setHelicopterSound(true, 0.24);
-    setSub("BLACKVAULT ROUND HQ · 06:48 HRS · SECTOR 04");
+    setHelicopterSound(false);
+    setSub("Four floors of encrypted archives lie beneath BlackVault HQ.");
   }
 
   function startEscapeOutro(onComplete) {
@@ -290,10 +303,12 @@ export function createCutsceneController(scene, camera, heli, suv, teamRigs, uiH
     if (!active) return;
     const cb = active.onComplete;
     const t = active.type;
+    const completedNaturally = elapsed >= INTRO_DURATION - 0.5;
     active = null;
     lastStage = null;
     setHelicopterSound(false);
     setActBadge(null);
+    setTitleCardVisible(false);
     cleanupFX();
     hideCharCard(true);
     overlay.classList.add("hidden");
@@ -302,10 +317,10 @@ export function createCutsceneController(scene, camera, heli, suv, teamRigs, uiH
       heli.root.rotation.set(0, 0.5, 0);
       const bText = typeof bannerOverride === "string"
         ? bannerOverride
-        : (uiHooks?.getIntroBannerText?.() || "FLOOR 04 · SECURITY VAULT BREACH");
-      showMissionBanner(bText, 1900);
+        : (uiHooks?.getIntroBannerText?.() || "FLOOR 04 · SECURITY VAULT");
+      showMissionBanner(bText, 1800);
     }
-    cb?.();
+    cb?.(completedNaturally);
   }
 
   function cancel() {
@@ -316,6 +331,7 @@ export function createCutsceneController(scene, camera, heli, suv, teamRigs, uiH
     clearMissionBanner();
     setHelicopterSound(false);
     setActBadge(null);
+    setTitleCardVisible(false);
     cleanupFX();
     hideCharCard(true);
     overlay?.classList.add("hidden");
@@ -377,231 +393,110 @@ export function createCutsceneController(scene, camera, heli, suv, teamRigs, uiH
         timeCode.textContent = `${fmtSec(curSec)} / ${fmtSec(INTRO_DURATION)}`;
       }
 
-      // Smooth rotor spool-up / cool-down profile
-      const rotorPower = elapsed < 10.6 ? 1.0 : Math.max(0.24, 1.0 - (elapsed - 10.6) * 0.14);
-      heli.spin(dt, rotorPower);
+      // ── 4-Scene Cinematic Story Introduction (19.6s, minimal text storytelling, ZERO robotic voice!) ──
+      heli.spin(dt, 0.24);
+      const fy4 = 4 * FLOOR_H + 0.10;
+      const pX = 0;
+      const pZ = 10.6;
 
-      // ── Act 1 (0.0–5.2s): Wide Golden-Hour Establishing Sweep & Entrance Canopy Reveal
+      // Scene 1 (0.0–5.2s): Wide Golden-Hour Establishing Shot + minimal BLACKVAULT title card
       if (elapsed < 5.2) {
-        if (lastAct !== "intro") { lastAct = "intro"; setActBadge("intro"); setStage("exterior-wide"); uiHooks?.onRadio?.("marcus", "Visual on BlackVault Round HQ. Clean air — moving to rooftop drop."); }
+        if (lastAct !== "s1") {
+          lastAct = "s1";
+          setActBadge("s1");
+          setStage("exterior-wide");
+          hideCharCard(true);
+          setTitleCardVisible(true);
+        }
+        if (elapsed > 4.2 && titleCard?.classList.contains("title-visible")) {
+          titleCard.classList.remove("title-visible");
+        }
         tickLighting("exterior-golden", dt);
         const k = smoother(elapsed / 5.2);
-        const hx = -76 + 22 * k;
-        const hy = ROOF_Y + 34 - 11 * k + Math.sin(elapsed * 1.4) * 0.25;
-        const hz = 62 - 20 * k;
-        heli.root.position.set(hx, hy, hz);
-        heli.root.rotation.set(0.16, 2.38 - 0.35 * k, -0.05 * (1 - k));
-        updateHeliFX(true, hx, hy, hz, hatchZ);
-        setHelicopterSound(true, 0.22 + k * 0.20);
-
-        const ang = -Math.PI * 0.72 + k * 0.58;
-        const rad = 64 - k * 10;
-        setCameraGoal(
-          Math.cos(ang) * rad, 10 + k * 21, Math.sin(ang) * rad,
-          0, 11.5 + k * 12.5, -6,
-          0.90 - k * 0.08, dt, 3.8,
-          Math.sin(k * Math.PI) * 0.032
-        );
-        setSub(elapsed < 2.6 ? "BLACKVAULT ROUND HQ · 06:48 HRS · SECTOR 04" : "GOLDEN-HOUR APPROACH · AIRSPACE CLEAR");
-      }
-      // ── Act 2 (5.2–10.6s): Helicopter Swoop, Searchlight Lock & Helipad Touchdown
-      else if (elapsed < 10.6) {
-        if (lastAct !== "land") { lastAct = "land"; setActBadge("land"); setStage("exterior-wide"); }
-        tickLighting("exterior-land", dt);
-        const k = smoother((elapsed - 5.2) / 5.4);
-        const flare = Math.sin(k * Math.PI) * 0.14;
-        const hx = -54 * (1 - k);
-        const hy = (ROOF_Y + 23) * (1 - k) + (ROOF_Y + 1.56) * k + Math.sin(elapsed * 2.0) * 0.18 * (1 - k);
-        const hz = 42 * (1 - k);
-        heli.root.position.set(hx, hy, hz);
-        heli.root.rotation.set(0.14 * (1 - k) - flare, 2.03 - 1.53 * k, Math.sin(elapsed * 1.5) * 0.05 * (1 - k));
-        updateHeliFX(true, hx, hy, hz, hatchZ);
-        setHelicopterSound(true, 0.42 + (1 - k) * 0.34);
-        if (k > 0.86 && k < 0.94) shakeMag = Math.max(shakeMag, 0.24);
-
-        setCameraGoal(
-          22 - k * 9.5, ROOF_Y + 14.5 - k * 7.2, -37 + k * 13.5,
-          hx * 0.45, Math.max(ROOF_Y + 2.4, hy * 0.9 + 1.2), hz * 0.45,
-          0.84 - k * 0.06, dt, 4.4,
-          -Math.sin(k * Math.PI) * 0.028
-        );
-        setSub(k < 0.72 ? "H145 ON FINAL · SEARCHLIGHT LOCKED ON PAD" : "TOUCHDOWN CONFIRMED · STANDING BY");
-      }
-      // ── Act 3 (10.6–17.2s): 4 Friends Exit & Smooth Character Intro Cards (facing camera!)
-      else if (elapsed < 17.2) {
-        if (lastAct !== "squad") { lastAct = "squad"; setActBadge("squad"); setStage("exterior-wide"); }
-        tickLighting("exterior-squad", dt);
         heli.root.position.set(0, ROOF_Y + 1.56, 0);
         heli.root.rotation.set(0, 0.5, 0);
-        updateHeliFX(true, 0, ROOF_Y + 1.56, 0, hatchZ);
-        setHelicopterSound(true, 0.22);
-
-        const subT = elapsed - 10.6;
-        const memberIdx = Math.min(3, Math.floor(subT / 1.65));
-        const gatherOffsets = [[0.0, 2.2], [-1.75, 2.65], [1.75, 2.65], [-3.25, 3.25]];
-        TEAM_MEMBERS.forEach((m, i) => {
-          const rig = teamRigs[m.id];
-          const appear = subT - i * 0.45;
-          if (appear > 0) {
-            rig.root.setEnabled(true);
-            const walkK = smooth(appear / 1.35);
-            const tx = gatherOffsets[i][0];
-            const tz = -1.5 + (hatchZ + gatherOffsets[i][1] + 1.5) * walkK;
-            rig.root.position.set(tx * walkK, ROOF_Y + 1.56, tz);
-            rig.root.rotation.y = 0; // PRESERVED: faces camera in Act 3!
-            rig.animate(dt, walkK < 0.99 ? "walk" : "idle", walkK < 0.99 ? 3.8 : 0);
-          }
-        });
-
-        const activeM = TEAM_MEMBERS[memberIdx];
-        if (!shownCards.has(activeM.id)) {
-          shownCards.add(activeM.id);
-          showCharCard(activeM);
-        }
-        const focus = teamRigs[activeM.id].root.position;
-        const orbitSide = (memberIdx % 2 === 0 ? 1 : -1) * 3.6;
-        const pan = Math.sin(subT * 0.65) * 0.65;
-        const cGoalX = focus.x + orbitSide + pan;
-        const cGoalZ = focus.z - 5.2;
-        // Turn every visible squad member cleanly so their VISOR faces straight toward the camera!
-        TEAM_MEMBERS.forEach((m, i) => {
-          if (subT - i * 0.45 > 0) {
-            const rig = teamRigs[m.id];
-            rig.root.rotation.y = Math.atan2(cGoalX - rig.root.position.x, cGoalZ - rig.root.position.z);
-          }
-        });
+        updateHeliFX(false, 0, ROOF_Y + 1.56, 0, hatchZ);
+        const ang = -Math.PI * 0.72 + k * 0.34;
+        const rad = 78 - k * 16;
         setCameraGoal(
-          cGoalX, ROOF_Y + 3.65, cGoalZ,
-          focus.x, ROOF_Y + 2.35, focus.z,
-          0.73, dt, 4.0,
-          orbitSide > 0 ? 0.016 : -0.016
+          Math.cos(ang) * rad, 20 + k * 8, Math.sin(ang) * rad,
+          0, 14.0 + k * 2.5, -2,
+          0.82 - k * 0.03, dt, 3.0
         );
-        setSub(`SQUAD DEPLOYED · ${activeM.callsign} (${activeM.name.toUpperCase()})`);
+        setSub("Four floors of encrypted archives lie beneath BlackVault HQ.");
       }
-      // ── Act 4 (17.2–21.4s): Unobstructed Rooftop Jali Unbolt + Area Softbox Fill
-      else if (elapsed < 21.4) {
-        if (lastAct !== "jali") {
-          lastAct = "jali";
-          hideCharCard();
-          setHelicopterSound(false);
-          setActBadge("jali");
-          setStage("rooftop-breach");
-          if (fxRig?.hatchArea) fxRig.hatchArea.intensity = 0.85;
+      // Scene 2 (5.2–10.2s): Building Introduction — plaza, portico canopy, glass facade & rooftop helipad
+      else if (elapsed < 10.2) {
+        if (lastAct !== "s2") {
+          lastAct = "s2";
+          setActBadge("s2");
+          setStage("exterior-wide");
+          setTitleCardVisible(false);
         }
-        tickLighting("rooftop-breach", dt);
-        if (!jaliSfxPlayed) { jaliSfxPlayed = true; playMetalJaliSFX(); }
-
-        const u = clamp01((elapsed - 17.2) / 3.9);
-        if (breachPack) {
-          _tmpRestPos.set(3.15, hatchY + 0.36, hatchZ + 0.62);
-          if (u < 0.36) {
-            const bk = smooth(u / 0.36);
-            breachPack.jaliBolts.forEach((b, idx) => {
-              const lag = clamp01((bk - idx * 0.14) / 0.56);
-              b.rotation.y = lag * Math.PI * 6;
-              b.position.y = (b._baseY ?? 0.06) + lag * 0.30;
-              b.isVisible = lag < 0.94;
-              if (lag >= 0.94 && idx > lastBoltIdx) { lastBoltIdx = idx; shakeMag = Math.max(shakeMag, 0.12); audioMod.playBoltClink?.(); }
-            });
-          } else if (u < 0.70) {
-            const hk = easeOutCubic((u - 0.36) / 0.34);
-            breachPack.jaliBolts.forEach((b) => { b.isVisible = false; });
-            breachPack.jaliPivot.rotation.z = -hk * (Math.PI * 0.54);
-          } else {
-            const lk = smooth((u - 0.70) / 0.30);
-            B.Vector3.LerpToRef(breachPack.jaliHome, _tmpRestPos, lk, breachPack.jaliPivot.position);
-            breachPack.jaliPivot.rotation.z = -Math.PI * 0.54 + lk * 0.26;
-          }
-        }
-        teamRigs.aria.root.position.set(0, ROOF_Y + 1.56, hatchZ + 1.9);
-        const jCamX = -5.0 + u * 2.1, jCamZ = hatchZ - 4.7;
-        teamRigs.aria.root.rotation.y = Math.atan2(jCamX - 0, jCamZ - (hatchZ + 1.9));
-        teamRigs.aria.animate(dt, "interact", 0);
+        tickLighting("exterior-squad", dt);
+        updateHeliFX(false, 0, ROOF_Y + 1.56, 0, hatchZ);
+        const k = smoother((elapsed - 5.2) / 5.0);
+        const ang = -Math.PI * 0.38 + k * 0.56;
+        const rad = 52 - k * 10;
         setCameraGoal(
-          jCamX, hatchY + 3.05, jCamZ,
-          0.65, hatchY + 0.42, hatchZ + 0.15,
-          0.76 - u * 0.03, dt, 4.6,
-          0.012
+          Math.cos(ang) * rad, 11 + k * 19, Math.sin(ang) * rad,
+          0, 7 + k * 16, -8 + k * 8,
+          0.80, dt, 2.8
         );
-        setSub("STEP 1 / 3 · UNBOLTING & REMOVING ROOF JALI...");
+        setSub("Security patrols every wing. One central elevator connects the entire tower.");
       }
-      // ── Act 5 (21.4–25.4s): Single Braided Rope ("Rassi") Unspools Down Curved Facade
-      else if (elapsed < 25.4) {
-        if (lastAct !== "rope") { lastAct = "rope"; setActBadge("rope"); setStage("rooftop-breach"); }
-        tickLighting("rooftop-breach", dt);
-        if (!ropeSfxPlayed) { ropeSfxPlayed = true; playRopeInstallSFX(); }
-
-        const u = smoother((elapsed - 21.4) / 3.7);
-        if (breachPack) {
-          breachPack.ropeRoot.setEnabled(true);
-          const count = breachPack.ropeSegments.length;
-          const revealed = u * count;
-          breachPack.ropeSegments.forEach((s, i) => {
-            const local = clamp01(revealed - i);
-            const vis = local > 0.02;
-            s.mesh.isVisible = vis;
-            if (s.extraMeshes) s.extraMeshes.forEach((em) => { em.isVisible = vis; });
-            s.node.scaling.y = Math.max(0.01, local);
-            s.node.rotation.z = Math.sin(elapsed * 2.4 - i * 0.22) * 0.026 * u;
-          });
-        }
-        teamRigs.aria.root.rotation.y = Math.atan2(5.8 - teamRigs.aria.root.position.x, (hatchZ - 8.4) - teamRigs.aria.root.position.z);
-        teamRigs.aria.animate(dt, "interact", 0);
-        setCameraGoal(
-          5.8, hatchY + 1.9 - u * 4.4, hatchZ - 8.4,
-          0, hatchY - u * 4.8, hatchZ - 0.5,
-          0.83, dt, 4.0
-        );
-        setSub("STEP 2 / 3 · SECURING BRAIDED ROPE (RASSI) TO ANCHOR BAR...");
-      }
-      // ── Act 6 (25.4–31.5s): Sequential Single-Rope Rappel Straight Into Pre-Staged Floor 04!
-      else if (elapsed < INTRO_DURATION) {
-        if (lastAct !== "drop") {
-          lastAct = "drop";
-          setActBadge("drop");
+      // Scene 3 (10.2–15.2s): Player Introduction — Ananya Sharma in natural idle stance inside Floor 04
+      else if (elapsed < 15.2) {
+        if (lastAct !== "s3") {
+          lastAct = "s3";
+          setActBadge("s3");
           setStage("rope-drop");
-          if (fxRig?.hatchArea) fxRig.hatchArea.intensity = 0;
-          uiHooks?.onRadio?.("devon", "Taking the service lift down to the south SUV — ping when you clear Floor 01!");
+          setTitleCardVisible(false);
+          camSnapNext = true; // Clean cinematic cut from exterior tower to interior vault
+          const ariaMem = TEAM_MEMBERS.find((m) => m.id === "aria");
+          showCharCard({ ...ariaMem, role: "Field Operative · Floor 04 Infiltration", bio: "" });
         }
-        tickLighting("rope-drop", dt);
-        climbSfxTimer += dt;
-        if (climbSfxTimer > 0.65) { climbSfxTimer = 0; playRopeClimbSFX(); audioMod.playRopeSlide?.(0.55); }
-        const k = smoother((elapsed - 25.4) / 5.7);
-        const targetFloorY = 4 * FLOOR_H + 0.15;
-        const dropIds = ["aria", "marcus", "elena"];
-
-        if (breachPack) {
-          breachPack.ropeRoot.setEnabled(true);
-          breachPack.ropeSegments.forEach((s, i) => {
-            s.mesh.isVisible = true;
-            if (s.extraMeshes) s.extraMeshes.forEach((em) => { em.isVisible = true; });
-            s.node.scaling.y = 1;
-            s.node.rotation.z = Math.sin(elapsed * 2.8 - i * 0.25) * 0.04;
-          });
-        }
-        dropIds.forEach((id, i) => {
-          const rig = teamRigs[id];
-          rig.root.setEnabled(true);
-          const stagger = clamp01((k - i * 0.16) / 0.68);
-          const dropY = (ROOF_Y + 1.45) * (1 - stagger) + targetFloorY * stagger;
-          rig.root.position.set(0, dropY, hatchZ - 0.85);
-          rig.root.rotation.y = Math.PI;
-          rig.animate(dt, "rappel", 0);
-        });
-        teamRigs.devon.animate(dt, "idle", 0);
-
-        const leadY = (ROOF_Y + 1.45) * (1 - k) + targetFloorY * k;
-        const dCamX = 8.8 - k * 2.2, dCamZ = hatchZ - 11.4;
-        dropIds.forEach((id) => {
-          teamRigs[id].root.rotation.y = Math.atan2(dCamX - teamRigs[id].root.position.x, dCamZ - teamRigs[id].root.position.z);
-        });
+        tickLighting("interior-4", dt);
+        const k = smoother((elapsed - 10.2) / 5.0);
+        teamRigs.aria.root.setEnabled(true);
+        teamRigs.aria.root.position.set(pX, fy4, pZ);
+        teamRigs.aria.root.rotation.y = Math.PI;
+        teamRigs.aria.animate(dt, "idle", 0, 0);
+        // Smooth three-quarter arc framing Ananya cleanly at eye/waist height
+        const a = -0.65 + k * 0.78;
+        const dist = 3.4 + k * 0.55;
         setCameraGoal(
-          dCamX, leadY + 2.6, dCamZ,
-          0, leadY + 0.50, hatchZ - 0.4,
-          0.88 + Math.sin(k * Math.PI) * 0.08, dt, 4.2,
-          -0.025 * (1 - k * 0.5)
+          pX + Math.sin(a) * dist, fy4 + 1.56 + k * 0.16, pZ - Math.cos(a) * dist,
+          pX, fy4 + 1.38, pZ,
+          0.74, dt, 3.6
         );
-        setSub("STEP 3 / 3 · RAPPELLING INTO FLOOR 04 (SECURITY VAULT)...");
+        setSub("You are Ananya. Recover one vault shard while your squad sweeps the rest.");
+      }
+      // Scene 4 (15.2–19.6s): Seamless Gameplay Transition behind Ananya's shoulder (0.00m jump!)
+      else if (elapsed < INTRO_DURATION) {
+        if (lastAct !== "s4") {
+          lastAct = "s4";
+          setActBadge("s4");
+          hideCharCard(false);
+        }
+        tickLighting("interior-4", dt);
+        const k = smoother((elapsed - 15.2) / 4.4);
+        teamRigs.aria.root.setEnabled(true);
+        teamRigs.aria.root.position.set(pX, fy4, pZ);
+        teamRigs.aria.root.rotation.y = Math.PI;
+        teamRigs.aria.animate(dt, "idle", 0, 0);
+        // Exact match to controller.js NORMAL profile behind yaw=PI (facing South toward elevator)
+        const goalX = -0.34;
+        const goalY = fy4 + 1.38 + Math.sin(0.19) * 5.5;
+        const goalZ = pZ + Math.cos(0.19) * 5.5;
+        setCameraGoal(
+          goalX * k + Math.sin((1 - k) * 0.65) * 2.2 * (1 - k),
+          fy4 + 1.72 + (goalY - (fy4 + 1.72)) * k,
+          pZ - 3.9 + (goalZ - (pZ - 3.9)) * k,
+          goalX * k, fy4 + 1.38 + 0.06 * k, pZ,
+          0.74 + (0.84 - 0.74) * k, dt, 4.0
+        );
+        setSub("Unlock the north elevator and descend to extraction.");
       } else {
         skip();
         return false;

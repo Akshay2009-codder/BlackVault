@@ -32,6 +32,9 @@ let musicMuted = false; // Music & drone only (Settings checkbox)
 let sfxMuted = false;   // SFX bus only (Settings checkbox)
 let audioPaused = false;
 let volume = 0.85;
+let musicVolume = 0.55;
+let sfxVolume = 0.85;
+let voiceVolume = 0.70;
 let beatStep = 0;
 let unlockBound = false;
 
@@ -323,10 +326,10 @@ function syncMusicGains() {
   if (!ctx || !musicBus || !ambientGain) return;
   const t = ctx.currentTime;
   const profile = MUSIC_PROFILES[musicMode];
-  const off = !profile || muted || musicMuted;
+  const off = !profile || muted || musicMuted || musicVolume <= 0.001;
   const duck = audioPaused ? 0.22 : 1.0;
-  musicBus.gain.setTargetAtTime(off ? 0 : profile.busLevel * duck, t, 0.14);
-  ambientGain.gain.setTargetAtTime(off ? 0 : profile.ambientLevel * duck, t, 0.25);
+  musicBus.gain.setTargetAtTime(off ? 0 : profile.busLevel * musicVolume * duck, t, 0.14);
+  ambientGain.gain.setTargetAtTime(off ? 0 : profile.ambientLevel * Math.max(0.25, musicVolume) * duck, t, 0.25);
   if (musicFilter) {
     musicFilter.frequency.setTargetAtTime(audioPaused ? 480 : 18000, t, 0.16);
   }
@@ -337,13 +340,16 @@ function syncMusicGains() {
 
 export function initAudio(settings) {
   volume = Math.max(0, Math.min(1, settings?.masterVolume ?? 0.85));
-  musicMuted = settings?.musicEnabled === false;
-  sfxMuted = settings?.sfxEnabled === false;
+  musicVolume = Math.max(0, Math.min(1, settings?.musicVolume ?? (settings?.musicEnabled === false ? 0 : 0.55)));
+  sfxVolume = Math.max(0, Math.min(1, settings?.sfxVolume ?? (settings?.sfxEnabled === false ? 0 : 0.85)));
+  voiceVolume = Math.max(0, Math.min(1, settings?.voiceVolume ?? 0.70));
+  musicMuted = musicVolume <= 0.001 || settings?.musicEnabled === false;
+  sfxMuted = sfxVolume <= 0.001 || settings?.sfxEnabled === false;
   muted = false;
   bindUnlockListeners();
   ensureCtx(false);
   setVolume(volume);
-  if (sfxBus && ctx) sfxBus.gain.setTargetAtTime(sfxMuted ? 0 : 0.95, ctx.currentTime, 0.04);
+  if (sfxBus && ctx) sfxBus.gain.setTargetAtTime(sfxMuted ? 0 : 0.95 * sfxVolume, ctx.currentTime, 0.04);
   syncMusicGains();
 }
 
@@ -352,6 +358,30 @@ export function setVolume(v) {
   if (masterGain && ctx) {
     masterGain.gain.setTargetAtTime(muted ? 0 : volume, ctx.currentTime, 0.07);
   }
+}
+
+export function setMusicVolume(v) {
+  musicVolume = Math.max(0, Math.min(1, Number(v) || 0));
+  musicMuted = musicVolume <= 0.001;
+  syncMusicGains();
+  if (musicMuted) stopMusicTimer();
+  else if (!muted && musicMode !== "off") startSequencer(musicMode);
+}
+
+export function setSfxVolume(v) {
+  sfxVolume = Math.max(0, Math.min(1, Number(v) || 0));
+  sfxMuted = sfxVolume <= 0.001;
+  if (sfxBus && ctx) {
+    sfxBus.gain.setTargetAtTime(sfxMuted ? 0 : 0.95 * sfxVolume, ctx.currentTime, 0.05);
+  }
+}
+
+export function setVoiceVolume(v) {
+  voiceVolume = Math.max(0, Math.min(1, Number(v) || 0));
+}
+
+export function getVoiceVolume() {
+  return voiceVolume;
 }
 
 export function setMuted(m) {
@@ -374,7 +404,7 @@ export function setMusicMuted(m) {
 export function setSfxMuted(m) {
   sfxMuted = Boolean(m);
   if (sfxBus && ctx) {
-    sfxBus.gain.setTargetAtTime(sfxMuted ? 0 : 0.95, ctx.currentTime, 0.05);
+    sfxBus.gain.setTargetAtTime(sfxMuted ? 0 : 0.95 * sfxVolume, ctx.currentTime, 0.05);
   }
 }
 
@@ -1163,4 +1193,66 @@ export function playConfrontation() {
       gain: 0.065,
     });
   });
+}
+
+// ── Elevator Motion Hum, Door Slide, Brake Stop & Indoor/Outdoor Ambience ──
+let _elvOsc = null;
+let _elvGain = null;
+export function setElevatorMotorSound(active, speedNorm = 0.0) {
+  const ac = ensureCtx(false);
+  if (!ac || !sfxBus || muted || sfxMuted || ac.state !== "running") return;
+  if (!_elvOsc) {
+    _elvOsc = ac.createOscillator();
+    _elvOsc.type = "triangle";
+    _elvOsc.frequency.value = 54;
+    const flt = ac.createBiquadFilter();
+    flt.type = "lowpass";
+    flt.frequency.value = 170;
+    _elvGain = ac.createGain();
+    _elvGain.gain.value = 0.0;
+    _elvOsc.connect(flt);
+    flt.connect(_elvGain);
+    _elvGain.connect(sfxBus);
+    _elvOsc.start();
+  }
+  const t = ac.currentTime;
+  const spd = Math.max(0, Math.min(1, speedNorm));
+  _elvOsc.frequency.setTargetAtTime(50 + spd * 36, t, 0.08);
+  _elvGain.gain.setTargetAtTime(active ? 0.028 + spd * 0.042 : 0.0, t, 0.12);
+}
+
+export function playElevatorBrakeStop() {
+  const ac = canPlay(true);
+  if (!ac) return;
+  scheduleNoise(ac, sfxBus, { dur: 0.20, filterType: "bandpass", freq: 260, endFreq: 88, q: 1.4, gain: 0.13 });
+  scheduleTone(ac, sfxBus, { type: "sine", freq: 108, endFreq: 48, dur: 0.24, gain: 0.13 });
+}
+
+let _windGain = null;
+let _windFilter = null;
+export function setEnvironmentAmbience(zone = "indoor") {
+  const ac = ensureCtx(false);
+  if (!ac || !masterGain || ac.state !== "running") return;
+  if (!_windGain && sharedPinkBuf) {
+    const src = ac.createBufferSource();
+    src.buffer = sharedPinkBuf;
+    src.loop = true;
+    _windFilter = ac.createBiquadFilter();
+    _windFilter.type = "bandpass";
+    _windFilter.frequency.value = 380;
+    _windFilter.Q.value = 0.55;
+    _windGain = ac.createGain();
+    _windGain.gain.value = 0.0;
+    src.connect(_windFilter);
+    _windFilter.connect(_windGain);
+    _windGain.connect(masterGain);
+    src.start();
+  }
+  if (_windGain) {
+    const t = ac.currentTime;
+    const outdoor = zone === "rooftop" || zone === "exterior";
+    const tgt = (muted || musicMuted) ? 0.0 : outdoor ? 0.048 : 0.0;
+    _windGain.gain.setTargetAtTime(tgt, t, 0.65);
+    if (_windFilter) _windFilter.frequency.setTargetAtTime(zone === "rooftop" ? 480 : 300, t, 0.8);
+  }
 }

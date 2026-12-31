@@ -153,9 +153,12 @@ export function createUIController(callbacks = {}) {
   // Settings inputs + live readouts
   const volSlider = document.getElementById("set-volume");
   const volVal = document.getElementById("set-volume-val");
-  const sfxChk = document.getElementById("set-sfx");
-  const musicChk = document.getElementById("set-music");
-  const voiceChk = document.getElementById("set-voice");
+  const musicVolSlider = document.getElementById("set-music-vol");
+  const musicVolVal = document.getElementById("set-music-vol-val");
+  const sfxVolSlider = document.getElementById("set-sfx-vol");
+  const sfxVolVal = document.getElementById("set-sfx-vol-val");
+  const voiceVolSlider = document.getElementById("set-voice-vol");
+  const voiceVolVal = document.getElementById("set-voice-vol-val");
   const sensSlider = document.getElementById("set-sens");
   const sensVal = document.getElementById("set-sens-val");
   const ptrLockChk = document.getElementById("set-pointer-lock");
@@ -271,11 +274,17 @@ export function createUIController(callbacks = {}) {
   }
 
   function readSettingsForm() {
+    const musicVolume = Number(musicVolSlider?.value ?? 55) / 100;
+    const sfxVolume = Number(sfxVolSlider?.value ?? 85) / 100;
+    const voiceVolume = Number(voiceVolSlider?.value ?? 70) / 100;
     return {
       masterVolume: Number(volSlider?.value ?? 85) / 100,
-      sfxEnabled: sfxChk ? sfxChk.checked : true,
-      musicEnabled: musicChk ? musicChk.checked : true,
-      voiceEnabled: voiceChk ? voiceChk.checked : true,
+      musicVolume,
+      sfxVolume,
+      voiceVolume,
+      sfxEnabled: sfxVolume > 0.001,
+      musicEnabled: musicVolume > 0.001,
+      voiceEnabled: false, // Robotic browser TTS permanently disabled
       mouseSensitivity: Number(sensSlider?.value ?? 100) / 100,
       pointerLockEnabled: ptrLockChk ? ptrLockChk.checked : false,
       quality: qualSel?.value || "high",
@@ -284,6 +293,9 @@ export function createUIController(callbacks = {}) {
 
   function syncSettingsReadouts() {
     if (volVal && volSlider) volVal.textContent = `${volSlider.value}%`;
+    if (musicVolVal && musicVolSlider) musicVolVal.textContent = `${musicVolSlider.value}%`;
+    if (sfxVolVal && sfxVolSlider) sfxVolVal.textContent = `${sfxVolSlider.value}%`;
+    if (voiceVolVal && voiceVolSlider) voiceVolVal.textContent = `${voiceVolSlider.value}%`;
     if (sensVal && sensSlider) sensVal.textContent = `${(Number(sensSlider.value) / 100).toFixed(2)}x`;
     if (qualHint && qualSel) qualHint.textContent = QUALITY_HINTS[qualSel.value] || QUALITY_HINTS.high;
   }
@@ -356,15 +368,16 @@ export function createUIController(callbacks = {}) {
       );
       if (hasProgress) {
         continueBtn.classList.remove("hidden");
-        const label = save.currentFloor === 0 ? "Ground Exfil" : `Floor ${String(save.currentFloor).padStart(2, "0")}`;
-        continueBtn.textContent = `Continue · ${label}`;
+        const labelEl = continueBtn.querySelector(".menu-item-label");
+        if (labelEl) labelEl.textContent = "Continue";
+        else continueBtn.textContent = "Continue";
       } else {
         continueBtn.classList.add("hidden");
       }
     }
   }
 
-  function showRadio(memberId, message, voiceEnabled = true) {
+  function showRadio(memberId, message) {
     if (!radioToast) return;
     const m = TEAM_MEMBERS.find((t) => t.id === memberId) || TEAM_MEMBERS[1];
     radioToast.style.setProperty("--radio-accent", m.accent);
@@ -380,17 +393,7 @@ export function createUIController(callbacks = {}) {
       radioToast.classList.remove("radio-visible");
       radioHideTimer = setTimeout(() => radioToast.classList.add("hidden"), 280);
     }, 4800);
-
-    if (voiceEnabled && !isMutedLocal && "speechSynthesis" in window) {
-      try {
-        window.speechSynthesis.cancel();
-        const u = new SpeechSynthesisUtterance(message);
-        u.rate = 1.04;
-        u.pitch = m.id === "elena" ? 1.15 : m.id === "aria" ? 1.18 : 0.92;
-        u.volume = Math.max(0, Math.min(1, currentMasterVolume * 0.72));
-        window.speechSynthesis.speak(u);
-      } catch {}
-    }
+    // Robotic SpeechSynthesis narration intentionally removed — clean text storytelling only.
   }
 
   function updateHUD(state, floorObj, playerPos, playerYaw, guards = [], roomLabel = "", fps = 0, teammates = null) {
@@ -411,7 +414,7 @@ export function createUIController(callbacks = {}) {
       cache.floorName = nextFloorName;
       hudFloorName.textContent = nextFloorName;
     }
-    const nextRadarFloor = state.currentFloor === 0 ? "G" : `${state.currentFloor}F`;
+    const nextRadarFloor = state.currentFloor === 0 ? "G" : state.currentFloor === 5 ? "R" : `${state.currentFloor}F`;
     if (radarFloorEl && cache.radarFloor !== nextRadarFloor) {
       cache.radarFloor = nextRadarFloor;
       radarFloorEl.textContent = nextRadarFloor;
@@ -948,7 +951,7 @@ export function createUIController(callbacks = {}) {
     cancelSpeech();
     refreshContinueButton();
     document.body.dataset.bvMode = "menu";
-    mainMenu?.classList.remove("hidden");
+    mainMenu?.classList.remove("hidden", "menu-fading");
     hud?.classList.add("hidden");
     pauseMenu?.classList.add("hidden");
     failModal?.classList.add("hidden");
@@ -1044,9 +1047,12 @@ export function createUIController(callbacks = {}) {
     settingsReturnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     settingsSnapshot = {
       masterVolume: settings.masterVolume ?? 0.85,
+      musicVolume: settings.musicVolume ?? (settings.musicEnabled === false ? 0 : 0.55),
+      sfxVolume: settings.sfxVolume ?? (settings.sfxEnabled === false ? 0 : 0.85),
+      voiceVolume: settings.voiceVolume ?? 0.70,
       sfxEnabled: settings.sfxEnabled !== false,
       musicEnabled: settings.musicEnabled !== false,
-      voiceEnabled: settings.voiceEnabled !== false,
+      voiceEnabled: false,
       mouseSensitivity: settings.mouseSensitivity ?? 1.0,
       pointerLockEnabled: Boolean(settings.pointerLockEnabled),
       quality: settings.quality || "high",
@@ -1054,9 +1060,9 @@ export function createUIController(callbacks = {}) {
     currentMasterVolume = settingsSnapshot.masterVolume;
 
     if (volSlider) volSlider.value = String(Math.round(settingsSnapshot.masterVolume * 100));
-    if (sfxChk) sfxChk.checked = settingsSnapshot.sfxEnabled;
-    if (musicChk) musicChk.checked = settingsSnapshot.musicEnabled;
-    if (voiceChk) voiceChk.checked = settingsSnapshot.voiceEnabled;
+    if (musicVolSlider) musicVolSlider.value = String(Math.round(settingsSnapshot.musicVolume * 100));
+    if (sfxVolSlider) sfxVolSlider.value = String(Math.round(settingsSnapshot.sfxVolume * 100));
+    if (voiceVolSlider) voiceVolSlider.value = String(Math.round(settingsSnapshot.voiceVolume * 100));
     if (sensSlider) sensSlider.value = String(Math.round(settingsSnapshot.mouseSensitivity * 100));
     if (ptrLockChk) ptrLockChk.checked = settingsSnapshot.pointerLockEnabled;
     if (qualSel) qualSel.value = settingsSnapshot.quality;
@@ -1127,9 +1133,9 @@ export function createUIController(callbacks = {}) {
   document.getElementById("vic-menu-btn")?.addEventListener("click", () => callbacks.onReturnMenu?.());
 
   volSlider?.addEventListener("input", previewCurrentSettings);
-  sfxChk?.addEventListener("change", previewCurrentSettings);
-  musicChk?.addEventListener("change", previewCurrentSettings);
-  voiceChk?.addEventListener("change", previewCurrentSettings);
+  musicVolSlider?.addEventListener("input", previewCurrentSettings);
+  sfxVolSlider?.addEventListener("input", previewCurrentSettings);
+  voiceVolSlider?.addEventListener("input", previewCurrentSettings);
   sensSlider?.addEventListener("input", previewCurrentSettings);
   ptrLockChk?.addEventListener("change", previewCurrentSettings);
   qualSel?.addEventListener("change", previewCurrentSettings);

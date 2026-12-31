@@ -6,26 +6,19 @@
   pointer-events: none;
 }
 
-/* Center subtle tactical corner reticle */
+/* Subtle center dot reticle */
 .reticle {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 26px;
-  height: 26px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(242, 237, 228, 0.32);
   transform: translate(-50%, -50%);
-  opacity: 0.34;
+  opacity: 0.65;
 }
-.reticle i {
-  position: absolute;
-  width: 6px;
-  height: 6px;
-  border: 0 solid var(--accent);
-}
-.reticle i:nth-child(1) { top: 0; left: 0; border-width: 1.5px 0 0 1.5px; }
-.reticle i:nth-child(2) { top: 0; right: 0; border-width: 1.5px 1.5px 0 0; }
-.reticle i:nth-child(3) { bottom: 0; left: 0; border-width: 0 0 1.5px 1.5px; }
-.reticle i:nth-child(4) { bottom: 0; right: 0; border-width: 0 1.5px 1.5px 0; }
+.reticle i { display: none; }
 
 /* Directional Threat Arc (rotates toward highest-threat guard) */
 .threat-arc {
@@ -68,8 +61,13 @@
 .hud-tl {
   grid-area: tl;
   width: 100%;
-  max-width: 380px;
-  padding: 10px 12px;
+  max-width: 320px;
+  padding: 9px 12px;
+  background: rgba(12, 13, 16, 0.72) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.34) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .hud-top-row {
@@ -284,38 +282,43 @@
 }
 
 .hud-radar {
-  padding: 9px 10px 8px;
+  padding: 7px 8px 6px;
+  background: rgba(12, 13, 16, 0.68) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32) !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 .radar-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font: 600 10.5px/1 var(--font-mono);
+  font: 600 9.5px/1 var(--font-mono);
   letter-spacing: 0.08em;
   color: var(--muted);
-  margin-bottom: 7px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 5px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 .radar-head b { color: var(--accent); }
 #hud-fps {
-  color: var(--ink-2);
+  color: rgba(242, 237, 228, 0.56);
   font-variant-numeric: tabular-nums;
 }
 
 .radar-dial {
   position: relative;
-  width: 168px;
-  height: 168px;
+  width: 132px;
+  height: 132px;
 }
 #radar-canvas {
   display: block;
-  width: 168px;
-  height: 168px;
+  width: 132px;
+  height: 132px;
   border-radius: 50%;
-  border: 1px solid var(--border-strong);
-  background: var(--bg);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(8, 9, 12, 0.85);
 }
 .rc-tick {
   position: absolute;
@@ -402,15 +405,18 @@
   position: absolute;
   bottom: 16px;
   left: 16px;
-  padding: 7px 11px;
-  display: flex;
+  padding: 5px 9px;
+  display: inline-flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: nowrap;
-  font: 500 10.5px/1 var(--font-mono);
-  color: var(--ink-2);
+  gap: 6px;
+  background: rgba(12, 13, 16, 0.65) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow: none !important;
+  font: 500 9.5px/1 var(--font-mono);
+  color: var(--muted);
   pointer-events: none;
 }
+.hud-bl .kb-item { display: none; }
 .hud-stance {
   display: inline-flex;
   align-items: center;
@@ -455,7 +461,7 @@ kbd {
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
-/* World-projected / Bottom-center contextual prompt */
+/* World-projected / Bottom-center minimal contextual prompt */
 .prompt-pill {
   position: fixed;
   left: 0;
@@ -464,14 +470,16 @@ kbd {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  padding: 8px 14px 8px 9px;
-  border: 1px solid var(--accent);
-  background: var(--bg-card-solid);
-  border-radius: var(--r-sm);
-  font: 700 11.5px/1 var(--font-mono);
-  letter-spacing: 0.05em;
-  color: var(--ink);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.62);
+  padding: 6px 13px 6px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(12, 13, 16, 0.86);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-radius: 4px;
+  font: 600 11px/1 var(--font-mono);
+  letter-spacing: 0.04em;
+  color: #EDE8DF;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
@@ -481,11 +489,11 @@ kbd {
 }
 .prompt-pill.prompt-visible { opacity: 1; }
 .prompt-pill kbd {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--bg);
-  padding: 4px 7px;
-  font-size: 11px;
+  background: rgba(214, 188, 124, 0.92);
+  border-color: rgba(214, 188, 124, 0.92);
+  color: #0B0C0E;
+  padding: 3px 6px;
+  font-size: 10.5px;
 }
 
 /* Live Radio Callout Card (Bottom-Right; lifted cleanly above .cine-bar.cine-bottom during cutscenes!) */
