@@ -1,0 +1,22 @@
+<!-- Compact Brushed-Glass Manual Elevator Control Panel -->
+<div id="elevator-panel" class="elv-panel hidden" role="dialog" aria-label="Elevator control panel">
+  <div class="elv-readout">
+    <span id="elv-dir" class="elv-dir" aria-hidden="true">—</span>
+    <span id="elv-floor-display" class="elv-num">04</span>
+    <span id="elv-state-label" class="elv-state">IDLE</span>
+  </div>
+  <div class="elv-floors" role="group" aria-label="Select floor">
+    <button type="button" class="elv-btn" data-elv-floor="5"><span>R</span><small>ROOF</small></button>
+    <button type="button" class="elv-btn" data-elv-floor="4"><span>04</span><small>SEC</small></button>
+    <button type="button" class="elv-btn" data-elv-floor="3"><span>03</span><small>AI</small></button>
+    <button type="button" class="elv-btn" data-elv-floor="2"><span>02</span><small>R&amp;D</small></button>
+    <button type="button" class="elv-btn" data-elv-floor="1"><span>01</span><small>EXEC</small></button>
+    <button type="button" class="elv-btn" data-elv-floor="0"><span>G</span><small>EXIT</small></button>
+  </div>
+  <div class="elv-actions">
+    <button type="button" id="elv-open-btn" class="elv-act" title="Open Doors">◄►</button>
+    <button type="button" id="elv-close-btn" class="elv-act" title="Close Doors">►◄</button>
+    <button type="button" id="elv-stop-btn" class="elv-act elv-stop" title="Emergency Stop (Simulation)">STOP</button>
+  </div>
+  <div id="elv-msg" class="elv-msg" aria-live="polite"></div>
+</div>
