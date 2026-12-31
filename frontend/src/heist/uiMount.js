@@ -10,8 +10,9 @@ import hudHtml from "./partials/hud.html?raw";
 import cutsceneHtml from "./partials/cutscene.html?raw";
 import modalsHtml from "./partials/modals.html?raw";
 import ideHtml from "./partials/ide.html?raw";
+import elevatorPanelHtml from "./partials/elevator-panel.html?raw";
 
-const PARTIALS = [mainMenuHtml, hudHtml, cutsceneHtml, modalsHtml, ideHtml];
+const PARTIALS = [mainMenuHtml, hudHtml, elevatorPanelHtml, cutsceneHtml, modalsHtml, ideHtml];
 
 function resolveBrandAssets(html) {
   return html

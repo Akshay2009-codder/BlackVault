@@ -21,6 +21,9 @@ import * as audioMod from "./audio.js";
 import {
   initAudio,
   setVolume,
+  setMusicVolume,
+  setSfxVolume,
+  setVoiceVolume,
   setMuted,
   setMusicMuted,
   setSfxMuted,
@@ -43,9 +46,11 @@ import { buildHumanCharacter, loadAmongUsGLBTemplate, waitForCharacterRecolors }
 import { buildCircularHQAndCity, buildHelicopter, buildExtractionSUV } from "./building.js";
 import { buildAllFloors, getRoomNameAt } from "./floors.js";
 import { loadAndMountGLBDecor } from "./hqDecor.js";
-import { mountBlenderBreachGLBs, mountBlenderFurnitureGLBs } from "./blenderAssets.js";
+import { mountBlenderBreachGLBs, mountBlenderExteriorGLBs, mountBlenderFurnitureGLBs, mountBlenderHQAndCampus, mountBlenderVehicles } from "./blenderAssets.js";
 import { createFloorGuards, createEscapeChaseGuards } from "./guardAI.js";
 import { createPlayerController } from "./controller.js";
+import { createInteractionSystem } from "./interactions.js";
+import { createElevatorSystem, FLOOR_LABELS } from "./elevator.js";
 import { createIDEController } from "./ideUI.js";
 import { createCutsceneController } from "./cutscenes.js";
 import { createUIController } from "./ui.js";
@@ -442,38 +447,66 @@ async function boot() {
     bootCtrl.set(assetPct, msg, 3);
   };
 
+  const hdriTask = withTimeout(
+    window.BABYLON.loadHDRIEnvironment?.(scene, "/assets/hdri/qwantani_sunset_puresky_1k.hdr", {
+      envIntensity: 0.90,
+      bgIntensity: 0.88,
+      bgBlur: 0.0,
+      rotationY: 0.45,
+    })?.then(() => bumpAsset(6, "Golden-hour HDRI skylight active")),
+    15000,
+    null
+  );
+  const hqShellTask = withTimeout(
+    mountBlenderHQAndCampus(scene, world, shadowGen)
+      .then(() => bumpAsset(8, "HQ architectural shell & granite campus plaza mounted")),
+    25000,
+    null
+  );
   const auTask = withTimeout(
     loadAmongUsGLBTemplate(scene, shadowGen)
       .then(async () => {
         await waitForCharacterRecolors();
-        bumpAsset(9, "Crewmates & guard uniforms textured");
+        bumpAsset(7, "Realistic human operatives & security guards ready");
       }),
-    18000,
+    35000,
+    null
+  );
+  const vehTask = withTimeout(
+    mountBlenderVehicles(scene, heli, suv, shadowGen)
+      .then(() => bumpAsset(7, "H145 helicopter & armored SUV mounted")),
+    20000,
+    null
+  );
+  const extTask = withTimeout(
+    mountBlenderExteriorGLBs(scene, world, shadowGen)
+      .then(() => bumpAsset(8, "Campus trees, skyline & rooftop equipment mounted")),
+    25000,
     null
   );
   const breachTask = withTimeout(
     mountBlenderBreachGLBs(scene, world.breachPack, shadowGen)
-      .then(() => bumpAsset(9, "Rooftop hatch, jali & braided rope mounted")),
-    18000,
+      .then(() => bumpAsset(6, "Rooftop hatch, jali & braided rope mounted")),
+    20000,
     null
   );
   const furnitureTask = withTimeout(
     mountBlenderFurnitureGLBs(scene, floors, shadowGen)
-      .then(() => bumpAsset(9, "42U server racks & 16 data consoles mounted")),
-    18000,
+      .then(() => bumpAsset(8, "Portals, racks, consoles & interior props mounted")),
+    25000,
     null
   );
   const decorTask = withTimeout(
     loadAndMountGLBDecor(scene, mats, floors, pcPlacements, plantPlacements, shadowGen)
       .then((res) => {
         plantAnimEntries = res?.plantAnimEntries || [];
-        bumpAsset(9, "Workstations & animated foliage mounted");
+        bumpAsset(5, "Workstations & animated foliage mounted");
       }),
-    18000,
+    20000,
     null
   );
 
-  await Promise.allSettled([auTask, breachTask, furnitureTask, decorTask]);
+  await Promise.allSettled([hdriTask, hqShellTask, auTask, vehTask, extTask, breachTask, furnitureTask, decorTask]);
 
   // State & Controllers
   const state = createInitialState();
@@ -489,6 +522,160 @@ async function boot() {
     },
   });
   playerCtrl.setSensitivity(state.settings.mouseSensitivity);
+
+  // ── Unified Interaction System + Real Manually Controlled Elevator State Machine ──
+  const interactions = createInteractionSystem();
+  const elvPanel = document.getElementById("elevator-panel");
+  const elvDirEl = document.getElementById("elv-dir");
+  const elvFloorEl = document.getElementById("elv-floor-display");
+  const elvStateEl = document.getElementById("elv-state-label");
+  const elvMsgEl = document.getElementById("elv-msg");
+  const elvStopBtn = document.getElementById("elv-stop-btn");
+  const elvBtns = Array.from(document.querySelectorAll("[data-elv-floor]"));
+  let elvPanelPinned = false;
+
+  function canAccessFloorFromElevator(destFloor) {
+    if (destFloor === 5 || destFloor === 4) return { allowed: true };
+    if (destFloor >= state.highestUnlockedFloor && destFloor > 0) return { allowed: true };
+    const reqFloor = destFloor + 1;
+    const reqDef = FLOOR_DEFS[reqFloor];
+    if (reqDef?.challengeId && state.completedChallenges.has(reqDef.challengeId)) return { allowed: true };
+    if (destFloor === 0 && state.completedChallenges.has(FLOOR_DEFS[1].challengeId)) return { allowed: true };
+    // Allow launching Python/ML override directly if all 4 files on current floor are collected!
+    if (destFloor === state.currentFloor - 1 && state.currentFloor >= 1 && state.currentFloor <= 4) {
+      const fNodes = floors[state.currentFloor]?.dataNodes || [];
+      const allDone = fNodes.every((n) => n.collected);
+      const youDone = fNodes.some((n) => state.playerCollectedIds.has(n.id));
+      if (allDone && youDone) return { allowed: false, triggerOverride: true, reason: `Override required for ${FLOOR_LABELS[destFloor]}` };
+      if (!youDone) return { allowed: false, reason: "Collect 1 key file first" };
+      return { allowed: false, reason: `Await remaining ${fNodes.filter((n) => !n.collected).length} files` };
+    }
+    return { allowed: false, reason: `${FLOOR_LABELS[destFloor]} locked · clear prior floor` };
+  }
+
+  function renderElevatorPanel(snap) {
+    if (!elvPanel) return;
+    const show = (state.mode === "playing" || state.mode === "escape") && (snap.playerInside || elvPanelPinned) && state.currentFloor !== 5;
+    elvPanel.classList.toggle("hidden", !show);
+    if (!show) return;
+    if (elvFloorEl) elvFloorEl.textContent = snap.displayLabel;
+    if (elvDirEl) elvDirEl.textContent = snap.direction > 0 ? "▲" : snap.direction < 0 ? "▼" : "—";
+    if (elvStateEl) elvStateEl.textContent = snap.state === "EMERGENCY_STOP" ? "HALTED" : snap.state.replace("_", " ");
+    if (elvMsgEl) elvMsgEl.textContent = snap.statusMessage || "";
+    if (elvStopBtn) elvStopBtn.classList.toggle("is-engaged", snap.state === "EMERGENCY_STOP");
+    elvBtns.forEach((btn) => {
+      const f = Number(btn.dataset.elvFloor);
+      const access = canAccessFloorFromElevator(f);
+      btn.classList.toggle("is-current", f === snap.displayFloor && snap.state !== "MOVING");
+      btn.classList.toggle("is-target", f === snap.targetFloor && snap.state === "MOVING");
+      btn.classList.toggle("is-locked", !access.allowed);
+    });
+  }
+
+  const elevator = createElevatorSystem(scene, floors, {
+    checkFloorAccess: (dest) => canAccessFloorFromElevator(dest),
+    onLockedFloorClick: () => {
+      const def = FLOOR_DEFS[state.currentFloor];
+      if (!def?.challengeId) return;
+      elvPanelPinned = false;
+      renderElevatorPanel(elevator.getSnapshot());
+      setMode("ide");
+      playerCtrl.setEnabled(false);
+      playerCtrl.releasePointerLock();
+      const submitLabel = def.challengeId === "ml_classification" ? "Submit & Next Lock" : "Submit & Unlock Elevator";
+      ide.open(def.challengeId, state.currentFloor, def.doorType, { submitLabel });
+    },
+    onDoorOpen: () => callOptionalSfx("playDoorSlideSFX"),
+    onDoorClose: () => callOptionalSfx("playDoorSlideSFX"),
+    onMoveStart: (_from, _to, dir) => {
+      callOptionalSfx("playDoorSlideSFX");
+      callOptionalSfx("setElevatorMotorSound", true, dir !== 0 ? 0.5 : 0.2);
+    },
+    onFloorVisibilitySwap: (_from, to) => {
+      if (to >= 0 && to <= 4 && floors[to]) {
+        floors[to].setVisible(true);
+      }
+    },
+    onFloorArrived: (arrivedFloor) => {
+      callOptionalSfx("setElevatorMotorSound", false, 0);
+      if (!elevator.isPlayerInside()) return;
+      if (arrivedFloor === 5) {
+        // Walk cleanly out of the North Rooftop Stairwell Pavilion onto the sunlit deck!
+        elvPanelPinned = false;
+        enterFloor(5, { fromElevator: true });
+      } else {
+        // Seamlessly swap active mission floor while doors slide open!
+        const prev = state.currentFloor;
+        state.currentFloor = arrivedFloor;
+        for (const id of [0, 1, 2, 3, 4]) {
+          floors[id].setVisible(id === arrivedFloor);
+          if (floorGuards[id]) floorGuards[id].setVisible(id === arrivedFloor && arrivedFloor !== 0);
+        }
+        tintFloorLights(arrivedFloor);
+        syncPlantAnims(arrivedFloor);
+        callOptionalSfx("setEnvironmentAmbience", arrivedFloor === 0 ? "exterior" : "indoor");
+        if (arrivedFloor === 0 && prev > 0) {
+          setMode("escape");
+          state.escapePhase = "running";
+          if (suv?.marker) suv.marker.setEnabled(true);
+          escapeGuards.reset(); escapeGuards.setVisible(true);
+          setMusicMode("chase");
+          playAlertKlaxon();
+        } else if (arrivedFloor >= 1 && arrivedFloor <= 4) {
+          resetTeammatesForFloor(arrivedFloor, { x: 0, z: 7.4, yaw: 0 });
+          if (floorGuards[arrivedFloor]) floorGuards[arrivedFloor].reset();
+          state.floorStartSnapshot = captureFloorSnapshot(state);
+        }
+        persistProgress(state);
+      }
+    },
+    onChime: () => callOptionalSfx("playElevatorChime"),
+    onEmergencyStop: () => {
+      callOptionalSfx("setElevatorMotorSound", false, 0);
+      callOptionalSfx("playElevatorBrakeStop");
+      playerCtrl.triggerShake(0.14);
+    },
+    onPlayerCabinChange: (inside) => {
+      if (!inside) elvPanelPinned = false;
+      renderElevatorPanel(elevator.getSnapshot());
+    },
+    onStateChange: (snap) => renderElevatorPanel(snap),
+  });
+
+  // Wire Elevator Panel DOM Buttons
+  elvBtns.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      callOptionalSfx("playUiClick");
+      elevator.requestFloor(Number(btn.dataset.elvFloor));
+    });
+  });
+  document.getElementById("elv-open-btn")?.addEventListener("click", () => {
+    callOptionalSfx("playUiClick");
+    elevator.requestOpenDoors();
+  });
+  document.getElementById("elv-close-btn")?.addEventListener("click", () => {
+    callOptionalSfx("playUiClick");
+    elevator.requestCloseDoors();
+  });
+  elvStopBtn?.addEventListener("click", () => {
+    callOptionalSfx("playUiClick");
+    elevator.toggleEmergencyStop();
+  });
+
+  // Register reusable floor-independent rooftop stairwell return trigger
+  interactions.register("rooftop_return_stairs", {
+    floorId: 5,
+    x: 0,
+    z: 13.6,
+    radius: 3.6,
+    key: "E",
+    label: "Descend to Floor 04",
+    priority: 2,
+    onInteract() {
+      callOptionalSfx("playDoorSlideSFX");
+      enterFloor(4, { fromRooftop: true });
+    },
+  });
 
   // Non-graphic cartoon confrontation state (when a guard catches Aria)
   let confrontation = null;
@@ -522,7 +709,7 @@ async function boot() {
     playerCtrl.releasePointerLock();
     setMusicMode("off");
     playConfrontation();
-    const baseY = state.currentFloor * FLOOR_H + 0.08;
+    const baseY = state.currentFloor * FLOOR_H + 0.10;
     const gObj = catcherGuard || { rig: null, x: playerCtrl.pos.x + 1.2, z: playerCtrl.pos.z };
     const dx = playerCtrl.pos.x - gObj.x;
     const dz = playerCtrl.pos.z - gObj.z;
@@ -740,7 +927,7 @@ async function boot() {
   ];
 
   function resetTeammatesForFloor(floorId, spawn) {
-    const y = floorId * FLOOR_H + 0.08;
+    const y = floorId * FLOOR_H + 0.10;
     for (let i = 0; i < aiMates.length; i++) {
       const m = aiMates[i];
       m.x = spawn.x + (i === 0 ? -1.85 : 1.85);
@@ -791,7 +978,7 @@ async function boot() {
 
   function updateTeammates(dt, floorId, fObj) {
     if (floorId < 1 || floorId > 4) return _emptyTeammates;
-    const baseY = floorId * FLOOR_H + 0.08;
+    const baseY = floorId * FLOOR_H + 0.10;
     const nodes = fObj.dataNodes;
     const guards = floorGuards[floorId]?.guards || [];
     let youCount = 0;
@@ -976,6 +1163,21 @@ async function boot() {
       _teammateHudBuf[mi].color = m.color;
     }
 
+    // Teammate-to-teammate separation so Arjun & Priya never overlap!
+    if (aiMates.length >= 2) {
+      const a = aiMates[0], b = aiMates[1];
+      const sdx = b.x - a.x, sdz = b.z - a.z;
+      const sd = Math.hypot(sdx, sdz);
+      if (sd > 0.001 && sd < 1.15) {
+        const push = (1.15 - sd) * 0.5;
+        const nx = sdx / sd, nz = sdz / sd;
+        [a.x, a.z] = slideTeammate(a.x - nx * push, a.z - nz * push, fObj.colliders);
+        [b.x, b.z] = slideTeammate(b.x + nx * push, b.z + nz * push, fObj.colliders);
+        teamRigs[a.id].root.position.set(a.x, baseY, a.z);
+        teamRigs[b.id].root.position.set(b.x, baseY, b.z);
+      }
+    }
+
     return _teammateHudBuf;
   }
 
@@ -1001,7 +1203,7 @@ async function boot() {
     teamRigs.elena.root.setEnabled(true);
     teamRigs.devon.root.setEnabled(floorId === 0);
     if (floorId === 0) {
-      teamRigs.devon.root.position.set(1.9, 0.08, EXTRACTION_SUV_POS.z + 0.5);
+      teamRigs.devon.root.position.set(1.9, 0.10, EXTRACTION_SUV_POS.z + 0.5);
       teamRigs.devon.root.rotation.y = 0;
     }
   }
@@ -1052,8 +1254,9 @@ async function boot() {
     ui.showRadio(memberId, msg, state.settings.voiceEnabled);
   }
 
-  function enterFloor(floorId) {
+  function enterFloor(floorId, opts = {}) {
     cancelBonusChallengeTimer();
+    const isRoof = floorId === 5;
     state.currentFloor = floorId;
     state.detectionMeter = 0;
     state.securityStatus = "NORMAL";
@@ -1073,35 +1276,71 @@ async function boot() {
     floorSpawnGrace = 1.8;
     lastHudKey = "";
     hudAccum = 1;
-    const def = FLOOR_DEFS[floorId];
-    const fObj = floors[floorId];
+    elvPanelPinned = false;
+    const def = FLOOR_DEFS[floorId] || FLOOR_DEFS[4];
+    const fObj = isRoof ? { dataNodes: [], colliders: [], coverBoxes: [], elevatorTerminal: { x: 0, z: 13.6, setUnlocked() {}, setDoorOpen() {} } } : floors[floorId];
 
-    // Re-apply collected data nodes state cleanly
-    fObj.dataNodes.forEach((n) => {
-      if (state.collectedIds.has(n.id)) { n.collect(); dimConsoleMesh(fObj, n.id); }
-      else n.reset();
-    });
-    if (floorGuards[floorId]) floorGuards[floorId].reset();
-    fObj.elevatorTerminal.setUnlocked(
-      floorId === 0 || state.completedChallenges.has(def.challengeId)
-    );
+    // Sync real elevator cabin position cleanly
+    if (!opts.fromElevator) {
+      elevator.syncToFloor(isRoof ? 4 : floorId);
+    }
+
+    if (!isRoof) {
+      // Re-apply collected data nodes state cleanly
+      fObj.dataNodes.forEach((n) => {
+        if (state.collectedIds.has(n.id)) { n.collect(); dimConsoleMesh(fObj, n.id); }
+        else n.reset();
+      });
+      if (floorGuards[floorId]) floorGuards[floorId].reset();
+      fObj.elevatorTerminal.setUnlocked(
+        floorId === 0 || state.completedChallenges.has(def.challengeId)
+      );
+      fObj.elevatorTerminal.setDoorOpen?.(0);
+    }
 
     const isEscape = floorId === 0;
     hideScuffleFx();
     confrontation = null;
-    showOnlyFloorAndContext(floorId, isEscape);
-    playerCtrl.placeOnFloor(floorId, def.spawn);
-    resetTeammatesForFloor(floorId, def.spawn);
+    if (isRoof) {
+      for (const id of [0, 1, 2, 3, 4]) {
+        floors[id].setVisible(id === 0);
+        if (floorGuards[id]) floorGuards[id].setVisible(false);
+      }
+      setRooftopRaysVisible(true);
+      syncPlantAnims(-99);
+      shadowGen?.setShadowFrustum?.(45);
+      tintFloorLights(0);
+      escapeGuards.setVisible(false);
+      contactShadow.setEnabled(true);
+      teamRigs.aria.root.setEnabled(true);
+      teamRigs.marcus.root.setEnabled(false);
+      teamRigs.elena.root.setEnabled(false);
+      teamRigs.devon.root.setEnabled(false);
+      heli.root.position.set(0, world.ROOF_Y + 1.56, 0);
+      heli.root.rotation.set(0, 0.5, 0);
+    } else {
+      showOnlyFloorAndContext(floorId, isEscape);
+    }
+    const spawn = opts.fromRooftop ? { x: 0, z: 6.8, yaw: 0 } : def.spawn;
+    playerCtrl.placeOnFloor(floorId, spawn, !opts.smoothCamFromIntro);
+    if (!isRoof) resetTeammatesForFloor(floorId, spawn);
     playerCtrl.setEnabled(true);
     playerCtrl.requestPointerLock();
+    callOptionalSfx("setEnvironmentAmbience", isRoof ? "rooftop" : isEscape ? "exterior" : "indoor");
+    callOptionalSfx("setElevatorMotorSound", false, 0);
+    renderElevatorPanel(elevator.getSnapshot());
 
-    if (isEscape) {
+    if (isRoof) {
+      setMode("playing");
+      setMusicMode("off");
+      radio("aria", "Clear view up here. Head back to the north stairwell to return to Floor 04.");
+    } else if (isEscape) {
       setMode("escape");
       state.escapePhase = "running";
       if (suv?.marker) suv.marker.setEnabled(true);
       escapeGuards.reset();
-      teamRigs.marcus.root.position.set(-1.3, 0.08, def.spawn.z + 1.6);
-      teamRigs.elena.root.position.set(1.3, 0.08, def.spawn.z + 1.8);
+      teamRigs.marcus.root.position.set(-1.3, 0.10, def.spawn.z + 1.6);
+      teamRigs.elena.root.position.set(1.3, 0.10, def.spawn.z + 1.8);
       setMusicMode("chase");
       playAlertKlaxon();
       radio("elena", "ALERTS TRIPPED! Sprint south with us — Rohan's waiting in the white SUV!");
@@ -1185,17 +1424,18 @@ async function boot() {
     // Record floor clear time & award ghost floor bonus if undetected!
     recordFloorClear(state, state.currentFloor, state.elapsedMissionSec - (state.floorStartSec || 0));
 
-    // Unlock elevator doors and DESCEND: 4 -> 3 -> 2 -> 1 -> Ground Escape (0)!
+    // Unlock elevator, move player cleanly into cabin & ride smoothly DOWN (ZERO opaque overlay teleport!)
     floors[state.currentFloor].elevatorTerminal.setUnlocked(true);
-    callOptionalSfx("playDoorSlideSFX");
     const nextFloor = state.currentFloor > 1 ? state.currentFloor - 1 : 0;
     state.highestUnlockedFloor = Math.min(state.highestUnlockedFloor, nextFloor || 1);
     persistProgress(state);
 
-    const label = nextFloor === 0 ? "FINAL DESCENT · GROUND EXTRACTION" : `DESCENDING TO FLOOR 0${nextFloor}`;
-    setMode("elevator");
-    callOptionalSfx("playElevatorWhoosh");
-    cutscenes.playElevatorTransition(label, () => enterFloor(nextFloor));
+    setMode("playing");
+    playerCtrl.setEnabled(true);
+    elevator.syncToFloor(state.currentFloor);
+    elevator.requestOpenDoors();
+    elvPanelPinned = false;
+    radio("marcus", `Access granted for ${FLOOR_LABELS[nextFloor]}! Step into the elevator and select ${FLOOR_LABELS[nextFloor]}.`);
   }
 
   const ide = createIDEController({
@@ -1231,8 +1471,9 @@ async function boot() {
   function applySettingsToRuntime(next) {
     state.settings = { ...state.settings, ...next };
     setVolume(state.settings.masterVolume);
-    setMusicMuted(state.settings.musicEnabled === false);
-    setSfxMuted(state.settings.sfxEnabled === false);
+    setMusicVolume(state.settings.musicVolume ?? (state.settings.musicEnabled === false ? 0 : 0.55));
+    setSfxVolume(state.settings.sfxVolume ?? (state.settings.sfxEnabled === false ? 0 : 0.85));
+    setVoiceVolume(state.settings.voiceVolume ?? 0.70);
     playerCtrl.setSensitivity(state.settings.mouseSensitivity);
     playerCtrl.setPointerLockEnabled(Boolean(state.settings.pointerLockEnabled));
     applyQuality(state.settings.quality);
@@ -1281,16 +1522,23 @@ async function boot() {
       }
       hideScuffleFx();
       confrontation = null;
-      document.getElementById("main-menu")?.classList.add("hidden");
+      const menuEl = document.getElementById("main-menu");
+      if (menuEl) {
+        menuEl.classList.add("menu-fading");
+        setTimeout(() => { menuEl.classList.add("hidden"); menuEl.classList.remove("menu-fading"); }, 540);
+      }
       document.getElementById("mission-complete-modal")?.classList.add("hidden");
       document.getElementById("mission-failed-modal")?.classList.add("hidden");
       showAllFloorsForExterior();
       setMode("cutscene");
       setPostFxForMode("cutscene");
-      setMusicMode("off");
+      setMusicMode("stealth");
       floorLightA.intensity = 0; floorLightB.intensity = 0;
       playerCtrl.setEnabled(false);
-      cutscenes.startIntro(() => { setPostFxForMode("playing"); enterFloor(4); });
+      cutscenes.startIntro((completedNaturally) => {
+        setPostFxForMode("playing");
+        enterFloor(4, { smoothCamFromIntro: Boolean(completedNaturally) });
+      });
     },
     onContinue() {
       const save = loadSaveData();
@@ -1365,6 +1613,13 @@ async function boot() {
     onSkipCutscene: () => cutscenes.skip(),
   });
 
+  // Also let player close pinned elevator panel with Esc cleanly
+  window.addEventListener("keydown", (e) => {
+    if (e.code === "Escape" && elvPanelPinned) {
+      elvPanelPinned = false;
+      renderElevatorPanel(elevator.getSnapshot());
+    }
+  });
   // Global keyboard shortcuts (E Interact, Esc modal stack/Pause/Skip, Space Skip Cutscene)
   window.addEventListener("keydown", (e) => {
     if (bootCtrl.isRunning()) return;
@@ -1409,8 +1664,10 @@ async function boot() {
   showAllFloorsForExterior();
   if (suv?.marker) suv.marker.setEnabled(false);
   heli.root.position.set(0, world.ROOF_Y + 1.56, 0);
-  camera.position.set(Math.cos(menuOrbitAngle) * 58, 22, Math.sin(menuOrbitAngle) * 58);
-  _tmpCamTarget.set(0, 12.5, 0);
+  // Hero establishing angle framing the ENTIRE round HQ, plaza, canopy & rooftop H145!
+  camera.fov = 0.80;
+  camera.position.set(Math.cos(menuOrbitAngle) * 76, 36, Math.sin(menuOrbitAngle) * 76);
+  _tmpCamTarget.set(0, 14.0, -2);
   camera.setTarget(_tmpCamTarget);
   engine.resize();
   await withTimeout(document.fonts?.ready || Promise.resolve(), 1200, null);
@@ -1442,18 +1699,20 @@ async function boot() {
       fpsReadout = engine.getFps() || 60;
     }
 
-    // Live slow-orbiting golden-hour HQ behind transparent Main Menu scrim (~30 Hz capped for lean GPU)
+    // Live slow-orbiting golden-hour HQ behind transparent Main Menu scrim (~20 Hz capped for lean GPU)
     if (state.mode === "menu") {
       clock += rawDt;
       menuOrbitAngle += rawDt * 0.11;
       menuRenderAccum += rawDt;
-      if (menuRenderAccum >= 0.032) {
+      if (menuRenderAccum >= 0.05) {
         menuRenderAccum = 0;
+        if (sm) sm.refreshRate = 0;
         world.skyMat.setFloat("uTime", clock);
-        heli.spin(0.032, 0.28);
-        world.updateExterior?.(clock, 0.032);
-        camera.position.set(Math.cos(menuOrbitAngle) * 58, 22 + Math.sin(clock * 0.35) * 1.4, Math.sin(menuOrbitAngle) * 58);
-        _tmpCamTarget.set(0, 12.8, 0);
+        heli.spin(0.05, 0.28);
+        world.updateExterior?.(clock, 0.05);
+        camera.fov = 0.80;
+        camera.position.set(Math.cos(menuOrbitAngle) * 76, 36 + Math.sin(clock * 0.35) * 1.4, Math.sin(menuOrbitAngle) * 76);
+        _tmpCamTarget.set(0, 14.0, -2);
         camera.setTarget(_tmpCamTarget);
         scene.render();
       }
@@ -1544,20 +1803,33 @@ async function boot() {
       }
     } else if (state.mode === "playing" || state.mode === "escape") {
       state.elapsedMissionSec += dt;
-      const fObj = floors[state.currentFloor];
-      const def = FLOOR_DEFS[state.currentFloor];
+      const isRoof = state.currentFloor === 5;
+      const fObj = isRoof
+        ? { dataNodes: [], colliders: [], coverBoxes: [], elevatorTerminal: { x: 0, z: 13.6, setDoorOpen() {} } }
+        : floors[state.currentFloor];
+      const def = FLOOR_DEFS[state.currentFloor] || FLOOR_DEFS[4];
       const isEscape = state.mode === "escape";
 
-      const fNodes = fObj.dataNodes;
-      for (let i = 0; i < fNodes.length; i++) fNodes[i].tick(clock, dt);
-      fObj.updateInteriors?.(clock, dt);
-      fObj.update?.(clock, dt);
-      if (fObj.heroAnims) {
-        for (let i = 0; i < fObj.heroAnims.length; i++) {
-          const ha = fObj.heroAnims[i];
-          ha.pivot.rotation.y += dt * 1.1;
-          ha.pivot.position.y = ha.baseY + Math.sin(clock * 2.0 + i) * 0.12;
+      if (isRoof) {
+        heli.spin(dt, 0.22);
+        world.skyMat.setFloat("uTime", clock);
+        world.updateExterior?.(clock, dt);
+      } else {
+        const fNodes = fObj.dataNodes;
+        for (let i = 0; i < fNodes.length; i++) fNodes[i].tick(clock, dt);
+        fObj.updateInteriors?.(clock, dt);
+        fObj.update?.(clock, dt);
+        if (fObj.heroAnims) {
+          for (let i = 0; i < fObj.heroAnims.length; i++) {
+            const ha = fObj.heroAnims[i];
+            ha.pivot.rotation.y += dt * 1.1;
+            ha.pivot.position.y = ha.baseY + Math.sin(clock * 2.0 + i) * 0.12;
+          }
         }
+        // Step real elevator state machine & speed-modulated motor hum
+        elevator.update(dt, playerCtrl.pos);
+        const eSnapLive = elevator.getSnapshot();
+        callOptionalSfx("setElevatorMotorSound", eSnapLive.state === "MOVING", Math.min(1, Math.abs(eSnapLive.moveSpeed) / 3.8));
       }
 
       // Fixed-timestep accumulator (up to 3 substeps/frame) prevents tunneling at low FPS!
@@ -1567,7 +1839,7 @@ async function boot() {
       let lastChase = null;
       let lastGRes = null;
       let liveTeammates = _emptyTeammates;
-      const surface = getSurfaceAt(state.currentFloor, playerCtrl.pos.x, playerCtrl.pos.z);
+      const surface = isRoof ? "stone" : getSurfaceAt(state.currentFloor, playerCtrl.pos.x, playerCtrl.pos.z);
 
       while (simAccum >= FIXED_DT && steps < 3) {
         simAccum -= FIXED_DT;
@@ -1575,8 +1847,11 @@ async function boot() {
         pRes = playerCtrl.update(FIXED_DT, state.currentFloor, fObj.colliders, fObj.coverBoxes, {
           allowSouthExit: isEscape,
           surface,
+          elevator: isRoof ? null : elevator.getSnapshot(),
         });
-        if (isEscape) {
+        if (isRoof) {
+          // Rooftop free exploration — no guards!
+        } else if (isEscape) {
           // Collision-aware teammate escape sprint (no clipping through pillars/turnstiles!)
           for (let i = 0; i < 2; i++) {
             const id = i === 0 ? "marcus" : "elena";
@@ -1591,7 +1866,7 @@ async function boot() {
             const [nx, nz] = sz < -24.5
               ? [Math.max(-7.2, Math.min(7.2, sx)), Math.max(-47.0, sz)]
               : slideTeammate(sx, sz, fObj.colliders);
-            rig.root.position.set(nx, 0.08, nz);
+            rig.root.position.set(nx, 0.10, nz);
             rig.root.rotation.y = Math.PI;
             rig.animate(FIXED_DT, "run", 7.8);
           }
@@ -1614,18 +1889,20 @@ async function boot() {
         pRes = playerCtrl.update(dt, state.currentFloor, fObj.colliders, fObj.coverBoxes, {
           allowSouthExit: isEscape,
           surface,
+          elevator: isRoof ? null : elevator.getSnapshot(),
         });
         simAccum = 0;
       }
 
-      const hRel = Math.max(0, playerCtrl.pos.y - (state.currentFloor * FLOOR_H + 0.08));
-      contactShadow.position.set(playerCtrl.pos.x, state.currentFloor * FLOOR_H + 0.11, playerCtrl.pos.z);
+      const groundRefY = isRoof ? (Math.hypot(playerCtrl.pos.x, playerCtrl.pos.z) < 9.2 ? world.ROOF_Y + 1.55 : world.ROOF_Y + 1.40) : (pRes.insideCabin ? elevator.getSnapshot().floorTopY : state.currentFloor * FLOOR_H + 0.10);
+      const hRel = Math.max(0, playerCtrl.pos.y - groundRefY);
+      contactShadow.position.set(playerCtrl.pos.x, groundRefY + 0.006, playerCtrl.pos.z);
       const sFac = Math.max(0.45, 1.0 - hRel * 0.25);
       contactShadow.scaling.set(sFac, sFac, 1);
       if (typeof shadowGen?.followTarget === "function") {
-        shadowGen.followTarget(playerCtrl.pos.x, state.currentFloor * FLOOR_H, playerCtrl.pos.z);
+        shadowGen.followTarget(playerCtrl.pos.x, isRoof ? world.ROOF_Y : state.currentFloor * FLOOR_H, playerCtrl.pos.z);
       } else {
-        moon.position.set(playerCtrl.pos.x - 24, state.currentFloor * FLOOR_H + 46, playerCtrl.pos.z + 24);
+        moon.position.set(playerCtrl.pos.x - 24, (isRoof ? world.ROOF_Y : state.currentFloor * FLOOR_H) + 46, playerCtrl.pos.z + 24);
       }
       if (state.currentFloor !== lastShF || Math.hypot(playerCtrl.pos.x - lastShX, playerCtrl.pos.z - lastShZ) > 1.2) {
         lastShF = state.currentFloor;
@@ -1687,7 +1964,23 @@ async function boot() {
           hudAccum = 0;
           ui.updateHUD(state, fObj, playerCtrl.pos, playerCtrl.getYaw(), escapeGuards.guards, "Ground Extraction Lobby", fpsReadout, _emptyTeammates);
         }
+      } else if (isRoof) {
+        // Walkable Golden-Hour Rooftop Exploration + unified stairwell return prompt!
+        state.securityStatus = "NORMAL";
+        state.detectionMeter = 0;
+        state.threatAngleRad = null;
+        const hit = interactions.update(playerCtrl.pos.x, playerCtrl.pos.z, 5);
+        if (hit) {
+          state.activePrompt = hit.label;
+          activePromptAction = () => interactions.trigger();
+        }
+        hudAccum += dt;
+        if (hudAccum >= 0.05) {
+          hudAccum = 0;
+          ui.updateHUD(state, fObj, playerCtrl.pos, playerCtrl.getYaw(), [], "Helipad & Sky-Deck", fpsReadout, _emptyTeammates);
+        }
       } else {
+        const fNodes = fObj.dataNodes || [];
         const gRes = lastGRes || { maxSusp: 0, securityStatus: "NORMAL", threatAngleRad: null, threatPan: 0, threatGain: 1, newlySuspicious: false, newlyAlert: false, newlyLostSight: false, caught: false, catcherGuard: null };
         if (floorSpawnGrace > 0 || empGraceTimer > 0) {
           state.securityStatus = "NORMAL";
@@ -1766,26 +2059,23 @@ async function boot() {
         }
 
         if (!state.activePrompt) {
+          const eSnap = elevator.getSnapshot();
           const elv = fObj.elevatorTerminal;
           const dElv = Math.hypot(playerCtrl.pos.x - elv.x, playerCtrl.pos.z - elv.z);
-          if (dElv < 3.2) {
+          if (eSnap.playerInside) {
+            state.activePrompt = eSnap.isMoving ? `Riding to ${FLOOR_LABELS[eSnap.targetFloor]}…` : "Select floor on Elevator Panel";
+            activePromptAction = () => { elvPanelPinned = true; renderElevatorPanel(elevator.getSnapshot()); };
+          } else if (dElv < 4.35) {
             _promptWorldScratch.x = elv.x;
-            _promptWorldScratch.y = state.currentFloor * FLOOR_H + 2.8;
+            _promptWorldScratch.y = state.currentFloor * FLOOR_H + 2.6;
             _promptWorldScratch.z = elv.z;
             activePromptHasWorldPos = true;
-            if (youDone < 1) {
-              state.activePrompt = `Collect 1 data file yourself first (${floorLeft} left)`;
-            } else if (floorLeft > 0) {
-              state.activePrompt = `Wait for Arjun & Priya (${floorLeft} left) or collect it`;
+            if (!eSnap.isDoorsPassable) {
+              state.activePrompt = "Call Elevator";
+              activePromptAction = () => { elevator.requestOpenDoors(); };
             } else {
-              state.activePrompt = `E – ELEVATOR AUTHENTICATION (${def.code})`;
-              activePromptAction = () => {
-                setMode("ide");
-                playerCtrl.setEnabled(false);
-                playerCtrl.releasePointerLock();
-                const submitLabel = def.challengeId === "ml_classification" ? "Submit & Next Lock" : "Submit & Unlock Elevator";
-                ide.open(def.challengeId, state.currentFloor, def.doorType, { submitLabel });
-              };
+              state.activePrompt = "Step inside elevator";
+              activePromptAction = () => { elvPanelPinned = !elvPanelPinned; renderElevatorPanel(elevator.getSnapshot()); };
             }
           }
         }
