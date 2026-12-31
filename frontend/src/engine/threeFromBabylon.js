@@ -9,6 +9,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { RGBELoader } from "three/addons/loaders/RGBELoader.js";
 import { RectAreaLightUniformsLib } from "three/addons/lights/RectAreaLightUniformsLib.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -2538,6 +2539,8 @@ class Scene {
   get environmentTexture() { return this._envTex; }
   set environmentTexture(t) {
     this._envTex = t;
+    // Preserve loaded real Poly Haven HDRI IBL when locked; only allow biome intensity updates!
+    if (this._hdriEnvLocked) return;
     const conv = t
       ? (this._engine?._convolveEnvCube?.(t) || t._tex || null)
       : (this._engine?._getDefaultEnv?.() || null);
@@ -2927,6 +2930,43 @@ export function installThreeAsBabylon() {
         return { meshes: [r.rootNode, ...r.meshes], animationGroups: r.animationGroups };
       }),
     bvMergeMeshesByMaterial,
+    loadHDRIEnvironment: (scene, url, opts = {}) => new Promise((resolve, reject) => {
+      if (!scene?._three || !scene?._engine?._renderer) { resolve(null); return; }
+      const loader = new RGBELoader();
+      loader.load(url, (hdrTex) => {
+        try {
+          hdrTex.mapping = THREE.EquirectangularReflectionMapping;
+          const pmrem = new THREE.PMREMGenerator(scene._engine._renderer);
+          pmrem.compileEquirectangularShader();
+          const envRT = pmrem.fromEquirectangular(hdrTex);
+          pmrem.dispose();
+          scene._three.environment = envRT.texture;
+          scene._three.environmentIntensity = opts.envIntensity ?? 0.92;
+          if (opts.setBackground !== false) {
+            scene._three.background = hdrTex;
+            scene._three.backgroundIntensity = opts.bgIntensity ?? 0.88;
+            scene._three.backgroundBlurriness = opts.bgBlur ?? 0.0;
+            if (Number.isFinite(opts.rotationY)) {
+              scene._three.backgroundRotation = new THREE.Euler(0, opts.rotationY, 0);
+              scene._three.environmentRotation = new THREE.Euler(0, opts.rotationY, 0);
+            }
+          }
+          scene._hdriEnvLocked = true;
+          scene._hdriRT = envRT;
+          // Hide synthetic procedural sky dome so real Poly Haven HDRI shines cleanly!
+          const sky = scene._three.getObjectByName("daySkyDome");
+          if (sky) sky.visible = false;
+          console.info(`[BlackVault HDRI] Loaded real golden-hour HDRI: ${url}`);
+          resolve(envRT.texture);
+        } catch (err) {
+          console.warn("[BlackVault HDRI] PMREM setup failed:", err);
+          resolve(null);
+        }
+      }, undefined, (err) => {
+        console.warn("[BlackVault HDRI] Failed to fetch HDRI:", url, err);
+        reject(err);
+      });
+    }),
     __isThreeR188: true,
     THREE,
   };

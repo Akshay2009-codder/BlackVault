@@ -509,10 +509,11 @@ export function createHeistMaterials(scene) {
     }
   }, 6, 1, true);
 
-  const extGlass = mk("extLowEGlass", "#0B1522", 0.04, 0.55, "#162436", 0.20, 0.70, true);
+  // Smoked obsidian-bronze architectural low-E curtain wall glazing w/ warm-lit inhabited office bays!
+  const extGlass = mk("extLowEGlass", "#0E1A2A", 0.05, 0.62, "#1E3044", 0.28, 0.84, true);
   extGlass.albedoTexture = curtainTex;
   extGlass.emissiveTexture = curtainTex;
-  attachFresnelRim(extGlass, "#FFE8C8", 3.6, 0.42);
+  attachFresnelRim(extGlass, "#FFE8C8", 3.4, 0.46);
 
   const intGlass = mk("intGlassTeal", "#A8C8DC", 0.04, 0.28, "#8BB8D8", 0.06, 0.20, false);
   attachFresnelRim(intGlass, "#DCEEFF", 3.2, 0.28);
@@ -521,6 +522,54 @@ export function createHeistMaterials(scene) {
   attachFresnelRim(water, "#FFE8C6", 3.2, 0.26);
   const ropeMat = mk("rappelRope", "#C89B54", 0.88, 0.02, "#A67C3A", 0.06);
   attachFresnelRim(ropeMat, "#FDE68A", 3.2, 0.14);
+
+  // ── Real Scanned CC0 Poly Haven PBR Maps (1.15 MB total — Forza-grade surface micro-detail!) ──
+  const bindPH = (mat, texId, rx, ry, opts = {}) => {
+    if (!window.THREE || !mat) return;
+    const loader = new window.THREE.TextureLoader();
+    const prep = (t, isSRGB) => {
+      t.wrapS = window.THREE.RepeatWrapping;
+      t.wrapT = window.THREE.RepeatWrapping;
+      t.repeat.set(rx, ry);
+      t.anisotropy = 8;
+      t.colorSpace = isSRGB ? window.THREE.SRGBColorSpace : window.THREE.NoColorSpace;
+      t.needsUpdate = true;
+      return t;
+    };
+    const base = `/assets/textures/${texId}/${texId}`;
+    if (!opts.keepAlbedo) {
+      loader.load(`${base}_Diffuse.jpg`, (t) => {
+        mat.albedoTexture = { _tex: prep(t, true), hasAlpha: false };
+        if (opts.tint) mat.albedoColor = B.Color3.FromHexString(opts.tint);
+        else mat.albedoColor = B.Color3.White();
+        mat.markDirty?.();
+      });
+    }
+    loader.load(`${base}_nor_gl.jpg`, (t) => {
+      mat.bumpTexture = { _tex: prep(t, false), level: opts.normalLevel ?? 0.65 };
+      mat.markDirty?.();
+    });
+    loader.load(`${base}_arm.jpg`, (t) => {
+      mat.metallicTexture = { _tex: prep(t, false) };
+      mat.useRoughnessFromMetallicTextureGreen = true;
+      mat.useMetallnessFromMetallicTextureBlue = true;
+      mat.useAmbientOcclusionFromMetallicTextureRed = true;
+      mat.ambientTextureStrength = opts.aoStrength ?? 0.72;
+      if (opts.roughness !== undefined) mat.roughness = opts.roughness;
+      if (opts.metallic !== undefined) mat.metallic = opts.metallic;
+      mat.markDirty?.();
+    });
+  };
+  bindPH(asphalt,    "asphalt_02",             10, 26, { tint: "#6A7078", normalLevel: 0.78, roughness: 0.90, metallic: 0.02 });
+  bindPH(charcoal,   "precast_stone_paving",   14, 14, { tint: "#9CA2AA", normalLevel: 0.56, roughness: 0.76, metallic: 0.02 });
+  bindPH(concrete,   "concrete_floor_02",       6,  6, { tint: "#DDD8D0", normalLevel: 0.42, roughness: 0.88, metallic: 0.0 });
+  bindPH(lawn,       "leafy_grass",            30, 30, { tint: "#7C966E", normalLevel: 0.72, roughness: 0.96, metallic: 0.0 });
+  bindPH(execFloor,  "american_walnut_veneer",  8,  8, { tint: "#C29C7A", normalLevel: 0.28, roughness: 0.34, metallic: 0.02 });
+  bindPH(lobbyFloor, "marble_01",               8,  8, { tint: "#E6DFD4", normalLevel: 0.14, roughness: 0.16, metallic: 0.04 });
+  bindPH(secFloor,   "slate_floor_02",          8,  8, { tint: "#58606E", normalLevel: 0.30, roughness: 0.38, metallic: 0.06 });
+  bindPH(rdFloor,    "slate_floor_02",          9,  9, { tint: "#707884", normalLevel: 0.32, roughness: 0.48, metallic: 0.04 });
+  bindPH(aiFloor,    "slate_floor_02",          9,  9, { tint: "#46586C", normalLevel: 0.28, roughness: 0.34, metallic: 0.10 });
+  bindPH(helipadMat, "asphalt_02",              3,  3, { keepAlbedo: true, normalLevel: 0.36, roughness: 0.82, metallic: 0.04 });
 
   return {
     execFloor,
@@ -548,12 +597,12 @@ export function createHeistMaterials(scene) {
     copper,
     chrome,
     gold,
-    amberGlow:  mk("yellowGlow", "#FFD400", 0.20, 0.14, "#FFD400", 1.15),
-    tealGlow:   mk("amberGlow", "#E59824", 0.22, 0.18, "#F59E0B", 1.08),
-    skyGlow:    mk("skyGlow", "#2BA9E8", 0.22, 0.18, "#38BDF8", 1.08),
-    redGlow:    mk("coralGlow", "#C8324B", 0.22, 0.18, "#E11D48", 1.12),
-    greenGlow:  mk("emeraldGlow", "#1DB96C", 0.22, 0.16, "#22C55E", 1.10),
-    whiteGlow:  mk("whiteGlow", "#F4EFE6", 0.16, 0.0, "#FFF5E0", 1.02),
+    amberGlow:  mk("yellowGlow", "#D8B85C", 0.32, 0.18, "#D4AE4A", 0.44),
+    tealGlow:   mk("amberGlow", "#C89248", 0.34, 0.18, "#C48A3A", 0.42),
+    skyGlow:    mk("skyGlow", "#5B95B8", 0.32, 0.22, "#4F8CB0", 0.46),
+    redGlow:    mk("coralGlow", "#A44858", 0.34, 0.20, "#9E4050", 0.42),
+    greenGlow:  mk("emeraldGlow", "#4B9470", 0.32, 0.18, "#428A68", 0.44),
+    whiteGlow:  mk("whiteGlow", "#ECE7DC", 0.24, 0.0, "#EAE2D2", 0.62),
     extGlass,
     intGlass,
     frostedGlass,

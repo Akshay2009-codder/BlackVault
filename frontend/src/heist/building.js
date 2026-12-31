@@ -133,7 +133,7 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
   addThinInstances(scene, "pzBollardInst", B.MeshBuilder.CreateCylinder("pzBolTpl", { diameter: 0.28, height: 1.05, tessellation: 10 }, scene), mats.obsidian, bolPostItems, null, false);
   addThinInstances(scene, "pzBollardCapInst", B.MeshBuilder.CreateCylinder("pzBolCTpl", { diameter: 0.30, height: 0.12, tessellation: 10 }, scene), mats.amberGlow, bolCapItems, null, false);
 
-  // Entrance gate pylons + guardhouse + animated boom barrier arm
+  // Keep entrance gate pylons + hide primitive booth (replaced by guard_booth.glb!)
   const gateStatic = [];
   [-9.2, 9.2].forEach((gx) => {
     const pyl = B.MeshBuilder.CreateBox("gatePyl", { width: 1.35, height: 4.8, depth: 1.35 }, scene);
@@ -141,12 +141,6 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
     const strip = B.MeshBuilder.CreateBox("gateStr", { width: 0.16, height: 4.2, depth: 1.42 }, scene);
     strip.position.set(gx, 2.4, -36.5); strip.material = mats.gold; gateStatic.push(strip);
   });
-  const guardBooth = B.MeshBuilder.CreateBox("gBooth", { width: 3.2, height: 2.8, depth: 3.4 }, scene);
-  guardBooth.position.set(11.6, 1.4, -39.5); guardBooth.material = mats.obsidian; gateStatic.push(guardBooth);
-  const guardGlass = B.MeshBuilder.CreateBox("gBoothG", { width: 3.35, height: 1.1, depth: 2.2 }, scene);
-  guardGlass.position.set(11.6, 1.85, -39.5); guardGlass.material = mats.extGlass;
-  const guardCap = B.MeshBuilder.CreateBox("gBoothCap", { width: 3.9, height: 0.22, depth: 4.0 }, scene);
-  guardCap.position.set(11.6, 2.9, -39.5); guardCap.material = mats.gold; gateStatic.push(guardCap);
   mergeBucketByMaterial(gateStatic);
 
   const boomPivot = new B.TransformNode("boomPivot", scene);
@@ -154,62 +148,50 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
   const boomArm = B.MeshBuilder.CreateBox("boomArm", { width: 7.4, height: 0.14, depth: 0.12 }, scene);
   boomArm.position.x = -3.7; boomArm.material = mats.amberGlow; boomArm.parent = boomPivot;
 
-  // Flanking reflecting pools w/ brass jet obelisks
+  // Subtle architectural ground-level stone pad & low shimmering mist ring inside flanking reflecting pools (ZERO floating white bar!)
   const fountainJets = [];
   const poolStatic = [];
   [-18.0, 18.0].forEach((px) => {
     const rim = B.MeshBuilder.CreateBox("poolRim", { width: 12.2, height: 0.34, depth: 6.8 }, scene);
     rim.position.set(px, 0.08, -32.2); rim.material = mats.obsidian; poolStatic.push(rim);
     const w = B.MeshBuilder.CreateBox("poolW", { width: 11.4, height: 0.22, depth: 6.0 }, scene);
-    w.position.set(px, 0.14, -32.2); w.material = mats.water;
-    const ob = B.MeshBuilder.CreateCylinder("poolJetBase", { diameterTop: 0.26, diameterBottom: 0.56, height: 1.15, tessellation: 12 }, scene);
-    ob.position.set(px, 0.68, -32.2); ob.material = mats.gold; poolStatic.push(ob);
-    const ringJet = B.MeshBuilder.CreateTorus("poolRipple", { diameter: 2.4, thickness: 0.06, tessellation: 24 }, scene);
-    ringJet.position.set(px, 0.28, -32.2); ringJet.material = mats.intGlass; ringJet.isPickable = false;
-    const plumeMat = new B.StandardMaterial("poolPlumeMat", scene);
-    plumeMat.diffuseColor = B.Color3.FromHexString("#E8F4FA");
-    plumeMat.emissiveColor = B.Color3.FromHexString("#CBE8F6");
-    plumeMat.alpha = 0.42;
-    plumeMat.disableLighting = true;
-    plumeMat.disableDepthWrite = true;
-    const plume = B.MeshBuilder.CreateCylinder("poolPlume", { diameterTop: 0.04, diameterBottom: 0.14, height: 1.15, tessellation: 10 }, scene);
-    plume.position.set(px, 1.72, -32.2); plume.material = plumeMat; plume.isPickable = false;
-    fountainJets.push(plume);
+    w.position.set(px, 0.15, -32.2); w.material = mats.water;
+    const ob = B.MeshBuilder.CreateCylinder("poolJetBase", { diameterTop: 0.28, diameterBottom: 0.62, height: 0.62, tessellation: 18 }, scene);
+    ob.position.set(px, 0.38, -32.2); ob.material = mats.gold; poolStatic.push(ob);
+    const cap = B.MeshBuilder.CreateSphere("poolJetCap", { diameter: 0.30, segments: 12 }, scene);
+    cap.position.set(px, 0.72, -32.2); cap.material = mats.chrome; poolStatic.push(cap);
+    const ringJet = B.MeshBuilder.CreateTorus("poolRipple", { diameter: 2.6, thickness: 0.032, tessellation: 32 }, scene);
+    ringJet.position.set(px, 0.275, -32.2); ringJet.material = mats.intGlass; ringJet.isPickable = false;
+    fountainJets.push(ringJet);
   });
   mergeBucketByMaterial(poolStatic);
 
-  // Plaza benches & sculpted stone planters
-  const benchSeatItems = [];
-  const benchLegItems = [];
+  // Exterior Blender 5.3 placement manifests (mounted by mountBlenderExteriorGLBs — zero primitive mushroom trees/benches/lamps!)
+  const exteriorPlacements = {
+    trees: [],
+    benches: [],
+    planters: [],
+    lamps: [],
+    guardBooth: { x: 11.8, y: 0.0, z: -39.5, ry: 0, s: 1.0 },
+    hvac: [],
+    solar: [],
+    commsSpire: { x: -14.6, y: ROOF_Y + 1.39, z: 13.8, ry: 0, s: 1.0 },
+    skyline: [],
+  };
+
   [
     [-11.8, -28.0, 0.35], [11.8, -28.0, -0.35],
     [-25.6, -24.5, 0.80], [25.6, -24.5, -0.80],
     [-27.8, -12.0, 1.32], [27.8, -12.0, -1.32],
-    [-24.2,  21.0, 2.30], [24.2,  21.0, -2.30],
-  ].forEach(([bx, bz, ry]) => {
-    benchSeatItems.push({ x: bx, y: 0.48, z: bz, ry, sx: 2.25, sy: 0.14, sz: 0.62 });
-    const dx = Math.cos(ry) * 0.78, dz = -Math.sin(ry) * 0.78;
-    benchLegItems.push({ x: bx - dx, y: 0.24, z: bz - dz, ry, sx: 0.18, sy: 0.42, sz: 0.52 });
-    benchLegItems.push({ x: bx + dx, y: 0.24, z: bz + dz, ry, sx: 0.18, sy: 0.42, sz: 0.52 });
-  });
-  addThinInstances(scene, "plazaBenchSeats", B.MeshBuilder.CreateBox("bsTpl", { size: 1 }, scene), mats.walnut, benchSeatItems, null, true);
-  addThinInstances(scene, "plazaBenchLegs", B.MeshBuilder.CreateBox("blTpl", { size: 1 }, scene), mats.obsidian, benchLegItems, null, false);
+  ].forEach(([bx, bz, ry]) => exteriorPlacements.benches.push({ x: bx, y: 0.07, z: bz, ry, s: 1.0 }));
 
-  const planterPotItems = [];
-  const planterTopItems = [];
-  const planterLowItems = [];
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + 0.14;
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.25;
     const px = Math.cos(a) * 32.8;
     const pz = Math.sin(a) * 32.8;
     if (pz < -24 && Math.abs(px) < 12.5) continue;
-    planterPotItems.push({ x: px, y: 0.44, z: pz });
-    planterTopItems.push({ x: px, y: 0.96, z: pz, sx: 1.05, sy: 0.56, sz: 1.05, ry: a });
-    planterLowItems.push({ x: px + Math.cos(a) * 0.35, y: 1.15, z: pz + Math.sin(a) * 0.35, sx: 0.72, sy: 0.48, sz: 0.72, ry: -a });
+    exteriorPlacements.planters.push({ x: px, y: 0.07, z: pz, ry: a, s: 1.0 });
   }
-  addThinInstances(scene, "plazaPlanters", B.MeshBuilder.CreateCylinder("plPotTpl", { diameterTop: 1.95, diameterBottom: 1.55, height: 0.88, tessellation: 16 }, scene), mats.concrete, planterPotItems, null, true);
-  addThinInstances(scene, "plazaPlanterShrubs", B.MeshBuilder.CreateIcoSphere("plShTpl", { radius: 0.85, subdivisions: 1 }, scene), mats.hedgeMat, planterTopItems, null, false);
-  addThinInstances(scene, "plazaPlanterShrubs2", B.MeshBuilder.CreateIcoSphere("plSh2Tpl", { radius: 0.78, subdivisions: 1 }, scene), mats.leafLight, planterLowItems, null, false);
 
   // Perimeter architectural clipped hedges
   const hedgeItems = [];
@@ -222,162 +204,44 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
   }
   addThinInstances(scene, "campusHedges", B.MeshBuilder.CreateBox("hgTpl", { size: 1 }, scene), mats.hedgeMat, hedgeItems, null, true);
 
-  // Sleek cantilever streetlamps
-  const lampPoleItems = [];
-  const lampArmItems = [];
-  const lampHeadItems = [];
-  for (let z = -46; z >= -166; z -= 20) {
+  for (let z = -46; z >= -120; z -= 36) {
     if (z < -53 && z > -70) continue;
-    [-9.8, 9.8].forEach((lx) => {
-      const inward = lx < 0 ? 1 : -1;
-      lampPoleItems.push({ x: lx, y: 3.1, z, sx: 0.16, sy: 6.2, sz: 0.16 });
-      lampArmItems.push({ x: lx + inward * 1.15, y: 6.1, z, sx: 2.35, sy: 0.10, sz: 0.16 });
-      lampHeadItems.push({ x: lx + inward * 1.95, y: 5.96, z, sx: 0.92, sy: 0.08, sz: 0.24 });
-    });
+    exteriorPlacements.lamps.push({ x: -9.8, y: -0.05, z, ry: 0, s: 1.0 });
+    exteriorPlacements.lamps.push({ x:  9.8, y: -0.05, z, ry: Math.PI, s: 1.0 });
   }
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + 0.39;
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.65;
     const lx = Math.cos(a) * 38.4;
     const lz = Math.sin(a) * 38.4;
     if (lz < -28 && Math.abs(lx) < 13.5) continue;
-    lampPoleItems.push({ x: lx, y: 2.8, z: lz, sx: 0.15, sy: 5.6, sz: 0.15 });
-    lampHeadItems.push({ x: lx, y: 5.65, z: lz, sx: 0.42, sy: 0.14, sz: 0.42 });
+    exteriorPlacements.lamps.push({ x: lx, y: -0.05, z: lz, ry: -a + Math.PI, s: 0.94 });
   }
-  addThinInstances(scene, "streetLampPoles", B.MeshBuilder.CreateCylinder("slPTpl", { diameter: 1, height: 1, tessellation: 8 }, scene), mats.obsidian, lampPoleItems, null, false);
-  addThinInstances(scene, "streetLampArms", B.MeshBuilder.CreateBox("slATpl", { size: 1 }, scene), mats.obsidian, lampArmItems, null, false);
-  addThinInstances(scene, "streetLampHeads", B.MeshBuilder.CreateBox("slHTpl", { size: 1 }, scene), mats.whiteGlow, lampHeadItems, null, false);
 
-  // Organic multi-layered architectural canopy trees (5 irregular lobes + tapered trunk + ground curb + uplight!)
-  const trunkItems = [];
-  const treeCurbItems = [];
-  const crown1Items = [];
-  const crown2Items = [];
-  const crown3Items = [];
-  const crown4Items = [];
-  const crownColors = [];
-  const pushTree = (tx, tz, sc, seed, hasCurb = false) => {
-    const ry = _det(seed, 3) * Math.PI * 2;
-    const c = Math.cos(ry), s = Math.sin(ry);
-    const tilt = (_det(seed, 5) - 0.5) * 0.08;
-    trunkItems.push({ x: tx, y: 1.75 * sc, z: tz, sx: sc * 0.85, sy: sc * 1.15, sz: sc * 0.85, ry, rx: tilt });
-    if (hasCurb) treeCurbItems.push({ x: tx, y: 0.12, z: tz, sx: sc * 1.25, sy: 0.24, sz: sc * 1.25 });
-    // Asymmetric irregular organic canopy clusters (ZERO lollipop spheres!)
-    crown1Items.push({ x: tx + c * 0.35 * sc, y: 3.65 * sc, z: tz + s * 0.35 * sc, sx: sc * (1.28 + _det(seed, 7) * 0.24), sy: sc * 0.56, sz: sc * (1.05 + _det(seed, 11) * 0.22), ry });
-    crown2Items.push({ x: tx - c * 1.05 * sc, y: 3.92 * sc, z: tz + s * 0.72 * sc, sx: sc * 0.96, sy: sc * 0.52, sz: sc * 0.88, ry: ry + 0.8 });
-    crown3Items.push({ x: tx + c * 0.98 * sc, y: 4.38 * sc, z: tz - s * 0.65 * sc, sx: sc * 0.88, sy: sc * 0.48, sz: sc * 0.82, ry: ry - 0.6 });
-    crown4Items.push({ x: tx - s * 0.30 * sc, y: 4.92 * sc, z: tz + c * 0.22 * sc, sx: sc * 0.74, sy: sc * 0.46, sz: sc * 0.70, ry: ry + 1.4 });
-    const gShift = 0.82 + _det(seed, 17) * 0.30;
-    crownColors.push(0.92 * gShift, gShift, 0.82 * gShift);
-  };
+  // Realistic multi-branch Blender campus_tree.glb placements (lean count for crisp 60+ FPS!)
   [
-    [-29, -24, 1.15], [-34, -8, 1.05], [-30, 14, 1.2], [-24, 28, 1.05],
-    [29, -24, 1.15],  [34, -8, 1.10],  [30, 14, 1.15], [24, 28, 1.15],
-    [-19, -46, 1.1],  [19, -46, 1.1],  [-36, -34, 1.28], [36, -34, 1.28],
-  ].forEach(([tx, tz, sc], i) => pushTree(tx, tz, sc, i + 1, true));
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2 + 0.08;
-    const rad = 50 + _det(i, 41) * 10;
+    [-29, -24, 1.12], [-34, -8, 1.04], [-30, 14, 1.18], [-24, 28, 1.06],
+    [29, -24, 1.12],  [34, -8, 1.08],  [30, 14, 1.14],  [24, 28, 1.12],
+    [-19, -46, 1.12], [19, -46, 1.12], [-38, -32, 1.24], [38, -32, 1.24],
+  ].forEach(([tx, tz, s], i) => exteriorPlacements.trees.push({ x: tx, y: -0.14, z: tz, ry: _det(i, 3) * Math.PI * 2, s }));
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.35;
+    const rad = 56;
     const tx = Math.cos(a) * rad, tz = Math.sin(a) * rad;
-    if (tz < -28 && Math.abs(tx) < 14) continue;
-    if (tz > -70 && tz < -53) continue;
-    pushTree(tx, tz, 1.08 + _det(i, 43) * 0.56, i + 20, false);
+    if (tz < -28 && Math.abs(tx) < 16) continue;
+    exteriorPlacements.trees.push({ x: tx, y: -0.14, z: tz, ry: _det(i, 7) * Math.PI * 2, s: 1.32 });
   }
-  for (let i = 0; i < 36; i++) {
-    const a = (i / 36) * Math.PI * 2;
-    const rad = 74 + _det(i, 53) * 14;
-    const tx = Math.cos(a) * rad, tz = Math.sin(a) * rad;
-    if (tz < -30 && Math.abs(tx) < 16) continue;
-    if (tz > -71 && tz < -52) continue;
-    pushTree(tx, tz, 1.40 + _det(i, 59) * 0.68, i + 60, false);
-  }
-  addThinInstances(scene, "campusTreeTrunks", B.MeshBuilder.CreateCylinder("trTpl", { diameterTop: 0.24, diameterBottom: 0.44, height: 3.6, tessellation: 8 }, scene), mats.walnut, trunkItems, null, false);
-  addThinInstances(scene, "campusTreeCurbs", B.MeshBuilder.CreateCylinder("tcTpl", { diameter: 2.2, height: 0.9, tessellation: 14 }, scene), mats.concrete, treeCurbItems, null, false);
-  const c1Inst = addThinInstances(scene, "campusTreeCrowns1", B.MeshBuilder.CreateIcoSphere("c1Tpl", { radius: 1.85, subdivisions: 1 }, scene), mats.leafDark, crown1Items, null, false);
-  const c2Inst = addThinInstances(scene, "campusTreeCrowns2", B.MeshBuilder.CreateIcoSphere("c2Tpl", { radius: 1.45, subdivisions: 1 }, scene), mats.leafLight, crown2Items, null, false);
-  const c3Inst = addThinInstances(scene, "campusTreeCrowns3", B.MeshBuilder.CreateIcoSphere("c3Tpl", { radius: 1.28, subdivisions: 1 }, scene), mats.leafDark, crown3Items, null, false);
-  const c4Inst = addThinInstances(scene, "campusTreeCrowns4", B.MeshBuilder.CreateIcoSphere("c4Tpl", { radius: 1.12, subdivisions: 1 }, scene), mats.leafLight, crown4Items, null, false);
-  const cRGB = new Float32Array(crownColors);
-  [c1Inst, c2Inst, c3Inst, c4Inst].forEach((inst) => trySetInstanceColors(inst, cRGB));
 
-  // Stepped-Setback Glass Metropolis Skyline (architectural podiums + twin setbacks + mechanical crowns + spires!)
-  const annexMeshes = [];
-  const podiumMeshes = [];
-  const skyTowerMeshes = [];
-  const skyCapMeshes = [];
-  const skyBeaconItems = [];
-  const spireItems = [];
-  for (let i = 0; i < 20; i++) {
-    const a = (i / 20) * Math.PI * 2 + 0.12;
+  // Realistic setback skyscraper Blender towers around horizon (skyline_tower_a/b.glb)
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2 + 0.08;
     const cx = Math.cos(a), cz = Math.sin(a);
-    if (cz < -0.72 && Math.abs(cx) < 0.32) continue;
-    if (Math.abs(cz + 0.65) < 0.14 && Math.abs(cx) > 0.68) continue;
-    const dist = 94 + (i % 3) * 8;
-    const h = 11 + ((i * 7) % 15);
-    const w = 15 + ((i * 5) % 10);
-    const d = 12 + ((i * 3) % 8);
-    const blk = B.MeshBuilder.CreateBox(`annex_${i}`, { width: w, height: h, depth: d }, scene);
-    blk.position.set(cx * dist, h * 0.5 - 0.3, cz * dist);
-    blk.rotation.y = -a;
-    blk.material = mats.cityPodium;
-    annexMeshes.push(blk);
-    const glaze = B.MeshBuilder.CreateBox(`annexG_${i}`, { width: w + 0.12, height: h * 0.62, depth: d + 0.12 }, scene);
-    glaze.position.set(cx * dist, h * 0.52, cz * dist);
-    glaze.rotation.y = -a;
-    glaze.material = mats.cityWin;
-    skyTowerMeshes.push(glaze);
-    const cap = B.MeshBuilder.CreateBox(`annexCap_${i}`, { width: w + 0.9, height: 0.72, depth: d + 0.9 }, scene);
-    cap.position.set(cx * dist, h - 0.08, cz * dist);
-    cap.rotation.y = -a;
-    cap.material = mats.cityTrim;
-    podiumMeshes.push(cap);
+    if (cz < -0.78 && Math.abs(cx) < 0.28) continue;
+    const dist = 114 + (i % 3) * 18;
+    const h = 42 + ((i * 19) % 56);
+    const w = 18 + ((i * 7) % 14);
+    const d = 17 + ((i * 5) % 11);
+    exteriorPlacements.skyline.push({ x: cx * dist, y: -0.35, z: cz * dist, ry: -a, w, h, d, variant: i % 2 === 0 ? "a" : "b" });
   }
-  for (let i = 0; i < 36; i++) {
-    const a = (i / 36) * Math.PI * 2;
-    const cx = Math.cos(a), cz = Math.sin(a);
-    if (cz < -0.82 && Math.abs(cx) < 0.28) continue;
-    const dist = 124 + (i % 4) * 15;
-    const h = 30 + ((i * 19) % 62);
-    const w = 14 + ((i * 7) % 13);
-    const d = 13 + ((i * 11) % 12);
-    const st = B.MeshBuilder.CreateBox(`skyT_${i}`, { width: w, height: h, depth: d }, scene);
-    st.position.set(cx * dist, h * 0.5 - 0.4, cz * dist);
-    st.rotation.y = -a;
-    st.material = mats.cityWin;
-    skyTowerMeshes.push(st);
-    // Double stepped setbacks for realistic downtown skyscraper silhouettes!
-    const topH1 = 7 + (i % 5) * 3;
-    const crown1 = B.MeshBuilder.CreateBox(`skyCap1_${i}`, { width: w * 0.72, height: topH1, depth: d * 0.72 }, scene);
-    crown1.position.set(cx * dist, h + topH1 * 0.5 - 0.4, cz * dist);
-    crown1.rotation.y = -a;
-    crown1.material = mats.cityWin;
-    skyTowerMeshes.push(crown1);
-    const rim = B.MeshBuilder.CreateBox(`skyTrim_${i}`, { width: w + 0.5, height: 0.65, depth: d + 0.5 }, scene);
-    rim.position.set(cx * dist, h - 0.3, cz * dist);
-    rim.rotation.y = -a;
-    rim.material = mats.cityTrim;
-    skyCapMeshes.push(rim);
-    if (i % 3 === 0) {
-      const topH2 = 6 + (i % 4) * 2.5;
-      const crown2 = B.MeshBuilder.CreateBox(`skyCap2_${i}`, { width: w * 0.42, height: topH2, depth: d * 0.42 }, scene);
-      crown2.position.set(cx * dist, h + topH1 + topH2 * 0.5 - 0.4, cz * dist);
-      crown2.rotation.y = -a;
-      crown2.material = mats.cityPodium;
-      annexMeshes.push(crown2);
-      if (h > 50) {
-        const spH = 11 + (i % 6) * 2;
-        spireItems.push({ x: cx * dist, y: h + topH1 + topH2 + spH * 0.5 - 0.4, z: cz * dist, sx: 0.42, sy: spH, sz: 0.42 });
-        skyBeaconItems.push({ x: cx * dist, y: h + topH1 + topH2 + spH - 0.2, z: cz * dist });
-      }
-    }
-  }
-  const mergedAnnex = B.Mesh.MergeMeshes(annexMeshes, true, true, undefined, false, false);
-  if (mergedAnnex) { mergedAnnex.name = "cityAnnexMerged"; mergedAnnex.material = mats.cityPodium; mergedAnnex.isPickable = false; mergedAnnex.freezeWorldMatrix(); }
-  const mergedTrim = B.Mesh.MergeMeshes([...podiumMeshes, ...skyCapMeshes], true, true, undefined, false, false);
-  if (mergedTrim) { mergedTrim.name = "cityTrimMerged"; mergedTrim.material = mats.cityTrim; mergedTrim.isPickable = false; mergedTrim.freezeWorldMatrix(); }
-  const mergedSkyline = B.Mesh.MergeMeshes(skyTowerMeshes, true, true, undefined, false, false);
-  if (mergedSkyline) { mergedSkyline.name = "distantSkylineMerged"; mergedSkyline.material = mats.cityWin; mergedSkyline.isPickable = false; mergedSkyline.freezeWorldMatrix(); }
-  addThinInstances(scene, "skylineSpires", B.MeshBuilder.CreateCylinder("spTpl", { diameterTop: 0.2, diameterBottom: 1.0, height: 1, tessellation: 6 }, scene), mats.cityTrim, spireItems, null, false);
-  addThinInstances(scene, "skylineAvBeacons", B.MeshBuilder.CreateSphere("sbTpl", { diameter: 0.85, segments: 6 }, scene), mats.redGlow, skyBeaconItems, null, false);
 
   // Soft golden-hour haze-matched horizon skirt (ELIMINATES dark grey #4E5661 ring seam!)
   const horizonMat = new B.StandardMaterial("horizonFadeMat", scene);
@@ -448,13 +312,14 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
   const baseGlowRing = B.MeshBuilder.CreateTorus("hqBaseGlowRing", { diameter: (SHELL_R + 0.56) * 2, thickness: 0.12, tessellation: 48 }, scene);
   baseGlowRing.position.y = 0.12; baseGlowRing.material = mats.gold; baseGlowRing.parent = hqRoot;
 
-  // Cantilevered rooftop sky-deck rim + concrete parapet cap + panoramic external express lift
-  const skyDeck = B.MeshBuilder.CreateTorus("hqSkyDeck", { diameter: (SHELL_R + 1.65) * 2, thickness: 0.58, tessellation: 64 }, scene);
+  // Cantilevered rooftop sky-deck rim + concrete parapet cap (with clean South breach gap so rope & crew never clip!)
+  const skyDeck = B.MeshBuilder.CreateTorus("hqSkyDeck", { diameter: (SHELL_R + 1.65) * 2, thickness: 0.54, tessellation: 64 }, scene);
   skyDeck.position.y = ROOF_Y - 0.12; skyDeck.material = mats.obsidian; skyDeck.parent = hqRoot;
-  const parapetCap = B.MeshBuilder.CreateTorus("hqParapetCap", { diameter: (SHELL_R + 0.80) * 2, thickness: 0.22, tessellation: 64 }, scene);
-  parapetCap.position.y = ROOF_Y + 1.50; parapetCap.material = mats.concrete; parapetCap.parent = hqRoot;
-  const skyRail = B.MeshBuilder.CreateTorus("hqSkyRail", { diameter: (SHELL_R + 1.92) * 2, thickness: 0.10, tessellation: 64 }, scene);
-  skyRail.position.y = ROOF_Y + 1.15; skyRail.material = mats.gold; skyRail.parent = hqRoot;
+  const pArc = 0.94;
+  const parapetCap = B.MeshBuilder.CreateCylinder("hqParapetCap", { diameter: (SHELL_R + 0.80) * 2, height: 0.26, tessellation: 64, arc: pArc, openEnded: true, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
+  parapetCap.position.y = ROOF_Y + 1.50; parapetCap.rotation.y = Math.PI + (1 - pArc) * Math.PI; parapetCap.material = mats.concrete; parapetCap.parent = hqRoot;
+  const skyRail = B.MeshBuilder.CreateCylinder("hqSkyRail", { diameter: (SHELL_R + 1.92) * 2, height: 0.08, tessellation: 64, arc: pArc, openEnded: true, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
+  skyRail.position.y = ROOF_Y + 1.15; skyRail.rotation.y = Math.PI + (1 - pArc) * Math.PI; skyRail.material = mats.gold; skyRail.parent = hqRoot;
 
   const extLiftShaft = B.MeshBuilder.CreateBox("extLiftRail", { width: 0.34, height: ROOF_Y + 1.2, depth: 2.2 }, scene);
   extLiftShaft.position.set(SHELL_R + 0.95, ROOF_Y / 2, 0); extLiftShaft.material = mats.steel; extLiftShaft.parent = hqRoot;
@@ -547,44 +412,22 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
   });
   addThinInstances(scene, "helipadApproachChevrons", B.MeshBuilder.CreateBox("hcTpl", { size: 1 }, scene), mats.amberGlow, padChevItems, hqRoot, false);
 
-  // Rooftop Solar Arrays (grounded flush on hqRing_5 top!)
-  const solarFrameItems = [];
-  const solarCellItems = [];
+  // Rooftop Solar Arrays & HVAC Chiller placement descriptors (scaled lean for crisp silhouette & fast FPS!)
   [-1, 1].forEach((side) => {
-    for (let row = 0; row < 3; row++) {
-      const sx = side * (13.6 + row * 2.15);
-      for (let col = -1; col <= 1; col++) {
-        const sz = col * 3.1;
-        solarFrameItems.push({ x: sx, y: roofDeckTop + 0.28, z: sz, sx: 0.16, sy: 0.62, sz: 2.3 });
-        solarCellItems.push({ x: sx, y: roofDeckTop + 0.60, z: sz, rx: 0.34, sx: 1.55, sy: 0.06, sz: 2.55 });
-      }
+    for (let col = -1; col <= 1; col += 2) {
+      exteriorPlacements.solar.push({ x: side * 15.8, y: roofDeckTop, z: col * 3.0, ry: 0, s: 1.45 });
     }
   });
-  addThinInstances(scene, "rooftopSolarFrames", B.MeshBuilder.CreateBox("sfTpl", { size: 1 }, scene), mats.steel, solarFrameItems, hqRoot, false);
-  addThinInstances(scene, "rooftopSolarCells", B.MeshBuilder.CreateBox("scTpl", { size: 1 }, scene), mats.solarMat, solarCellItems, hqRoot, false);
-
-  // Rooftop HVAC Chiller Banks (flush grounded!)
-  const hvacBodyItems = [];
-  const hvacFanItems = [];
   [
-    [-15.8, 8.2, 2.8, 1.55, 2.2], [-12.2, 8.2, 2.2, 1.35, 2.0],
-    [ 15.8, 8.2, 2.8, 1.55, 2.2], [ 12.2, 8.2, 2.2, 1.35, 2.0],
-    [-6.6, 20.6, 2.6, 1.30, 1.8], [ 6.6, 20.6, 2.6, 1.30, 1.8],
-  ].forEach(([vx, vz, w, h, d]) => {
-    hvacBodyItems.push({ x: vx, y: roofDeckTop + h * 0.5 - 0.02, z: vz, sx: w, sy: h, sz: d });
-    hvacFanItems.push({ x: vx - w * 0.22, y: roofDeckTop + h + 0.04, z: vz, sx: 0.92, sy: 0.14, sz: 0.92 });
-    hvacFanItems.push({ x: vx + w * 0.22, y: roofDeckTop + h + 0.04, z: vz, sx: 0.92, sy: 0.14, sz: 0.92 });
-  });
-  addThinInstances(scene, "rooftopHVACUnits", B.MeshBuilder.CreateBox("hvTpl", { size: 1 }, scene), mats.hvacMat, hvacBodyItems, hqRoot, true);
-  addThinInstances(scene, "rooftopHVACFans", B.MeshBuilder.CreateCylinder("hvfTpl", { diameter: 1, height: 1, tessellation: 12 }, scene), mats.obsidian, hvacFanItems, hqRoot, false);
+    [-14.2, 8.2, 0],
+    [ 14.2, 8.2, Math.PI],
+    [-6.6, 20.6, Math.PI / 2],
+    [ 6.6, 20.6, -Math.PI / 2],
+  ].forEach(([vx, vz, ry]) => exteriorPlacements.hvac.push({ x: vx, y: roofDeckTop, z: vz, ry, s: 1.0 }));
 
-  // North-West Comms Spire, Radar, Sky-Lobby Pavilion & Stairwell Access Bulkhead
-  const spireBase = B.MeshBuilder.CreateCylinder("spireBase", { diameterTop: 0.65, diameterBottom: 2.0, height: 3.2, tessellation: 8 }, scene);
-  spireBase.position.set(-14.6, ROOF_Y + 2.9, 13.8); spireBase.material = mats.obsidian; spireBase.parent = hqRoot;
-  const spireMast = B.MeshBuilder.CreateCylinder("spireMast", { diameterTop: 0.12, diameterBottom: 0.44, height: 15.0, tessellation: 8 }, scene);
-  spireMast.position.set(-14.6, ROOF_Y + 11.8, 13.8); spireMast.material = mats.chrome; spireMast.parent = hqRoot;
-  const spireLight = B.MeshBuilder.CreateSphere("spireTip", { diameter: 0.62, segments: 8 }, scene);
-  spireLight.position.set(-14.6, ROOF_Y + 19.5, 13.8); spireLight.material = mats.redGlow; spireLight.parent = hqRoot;
+  // Radar dish pivot + North Sky-Lobby Pavilion (comms spire comes from roof_comms_spire.glb!)
+  const spireLight = B.MeshBuilder.CreateSphere("spireTip", { diameter: 0.50, segments: 8 }, scene);
+  spireLight.position.set(-14.6, ROOF_Y + 18.72, 13.8); spireLight.material = mats.redGlow; spireLight.parent = hqRoot;
   const radarPivot = new B.TransformNode("hqRadar", scene);
   radarPivot.position.set(14.0, ROOF_Y + 2.8, 13.6); radarPivot.parent = hqRoot;
   const radarMast = B.MeshBuilder.CreateCylinder("radM", { diameter: 0.34, height: 2.2, tessellation: 8 }, scene);
@@ -655,11 +498,18 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
   heliShadow.setEnabled(false);
   heliShadow.parent = hqRoot;
 
-  // 5. Rooftop Breach Hatch: Removable Bolted Steel ROOF JALI + Braided Rope ALIGNED TO ANCHOR BAR!
-  const hatchZ = -SHELL_R + 0.15;
-  const hatchY = ROOF_Y + 1.42;
+  // 5. Rooftop Breach Hatch: flush on roofDeckTop w/ cantilevered exterior pulley bar so rope drops CLEAR outside parapet!
+  const hatchZ = -SHELL_R + 0.55;
+  const hatchY = roofDeckTop;
   const hatchRig = new B.TransformNode("rooftopBreachRig", scene);
   hatchRig.parent = hqRoot;
+
+  // Steel cantilever outrigger beams bridging cleanly from hatch edge over south parapet lip
+  [-0.55, 0.55].forEach((ox) => {
+    const beam = B.MeshBuilder.CreateBox(`rjOutrigger_${ox}`, { width: 0.14, height: 0.14, depth: 3.1 }, scene);
+    beam.position.set(ox, hatchY + 0.16, hatchZ - 1.15);
+    beam.material = mats.steel; beam.isPickable = false; beam.parent = hatchRig;
+  });
 
   [
     [0, -1.2, 2.7, 0.24], [0, 1.2, 2.7, 0.24],
@@ -712,9 +562,10 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
     jaliBolts.push(bolt);
   });
 
-  // ONE single articulated 14-segment braided rope ("rassi") hooked DIRECTLY onto the anchor bar!
+  // ONE single articulated 14-segment braided rope ("rassi") dropping CLEANLY outside the south facade!
+  const ropeDropZ = -SHELL_R - 1.75;
   const ropeRoot = new B.TransformNode("singleRassiRoot", scene);
-  ropeRoot.position.set(0, hatchY + 0.22, hatchZ + anchorZOff);
+  ropeRoot.position.set(0, hatchY + 0.20, ropeDropZ);
   ropeRoot.parent = hatchRig;
   ropeRoot.setEnabled(false);
 
@@ -743,7 +594,7 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
   }
 
   const breachPack = {
-    hatchRig, hatchZ, hatchY, jaliPivot, jaliFrame, jaliHome, jaliBolts, ropeRoot, ropeSegments, ropeTotalLen,
+    hatchRig, hatchZ, hatchY, ropeDropZ, jaliPivot, jaliFrame, jaliHome, jaliBolts, ropeRoot, ropeSegments, ropeTotalLen,
     reset() {
       jaliPivot.position.copyFrom(jaliHome);
       jaliPivot.rotation.set(0, 0, 0);
@@ -758,9 +609,23 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
     },
   };
 
-  // 6. Central CIRCULAR Architectural Service Core (lifted obsidian-titanium w/ fluted cladding per floor!)
-  const core = B.MeshBuilder.CreateCylinder("hqRoundCore", { diameter: CORE_R * 2, height: ROOF_Y + 0.6, tessellation: 40 }, scene);
-  core.position.y = (ROOF_Y + 0.6) / 2; core.material = mats.wallDark; core.receiveShadows = true; core.parent = hqRoot;
+  // 6. Central CIRCULAR Architectural Service Core (open North shaft arc tucked behind ±2.2m elevator jambs!)
+  const coreArc = 0.85;
+  const coreWallMat = typeof mats.wallDark.clone === "function" ? mats.wallDark.clone("hqCoreWallMat") : mats.wallDark;
+  if (coreWallMat) coreWallMat.backFaceCulling = false;
+  const core = B.MeshBuilder.CreateCylinder("hqRoundCore", {
+    diameter: CORE_R * 2,
+    height: ROOF_Y + 0.6,
+    tessellation: 48,
+    arc: coreArc,
+    openEnded: true,
+    sideOrientation: B.Mesh.DOUBLESIDE,
+  }, scene);
+  core.position.y = (ROOF_Y + 0.6) / 2;
+  core.rotation.y = (1 - coreArc) * Math.PI;
+  core.material = coreWallMat;
+  core.receiveShadows = true;
+  core.parent = hqRoot;
 
   // Freeze static exterior building meshes cleanly
   const dynamicRoots = new Set([hatchRig, jaliPivot, jaliFrame, ropeRoot, heliShadow, extLiftCab, revDrum, radarPivot, spireLight, ...rooftopBeacons]);
@@ -790,7 +655,9 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
       rooftopBeacons[i].scaling.setAll(wrap < 1.35 ? 1.60 : 0.78);
     }
     for (let i = 0; i < fountainJets.length; i++) {
-      fountainJets[i].scaling.y = 0.88 + Math.sin(t * 4.4 + i * 2.0) * 0.16;
+      const rp = ((t * 0.65 + i * 0.5) % 1.0);
+      const s = 0.6 + rp * 1.45;
+      fountainJets[i].scaling.set(s, 1, s);
     }
     // Living subtle distant crossroad headlight/taillight streaks
     for (let i = 0; i < trafficNodes.length; i++) {
@@ -802,7 +669,7 @@ export function buildCircularHQAndCity(scene, mats, shadowGen) {
     }
   };
 
-  return { skyMat, hqRoot, terrainRoot, terrain: null, density: null, caustics: null, rooftopBeacons, heliShadow, heliShadowMat: hsMat, rappelRopes: [ropeRoot], breachPack, updateExterior, OUTER_R, ROOF_Y };
+  return { skyMat, hqRoot, terrainRoot, exteriorPlacements, terrain: null, density: null, caustics: null, rooftopBeacons, heliShadow, heliShadowMat: hsMat, rappelRopes: [ropeRoot], breachPack, updateExterior, OUTER_R, ROOF_Y };
 }
 
 // ── AAA Twin-Engine Stealth Executive Helicopter (BlackVault BV-01 / Airbus H145) ──
@@ -975,13 +842,21 @@ export function buildHelicopter(scene, mats, shadowGen = null) {
   washRing.rotation.x = Math.PI / 2; washRing.position.set(0, 0.25, 0); washRing.material = washMat; washRing.isPickable = false; washRing.parent = root;
 
   void shadowGen;
+  let blMainRotor = null;
+  let blTailRotor = null;
   return {
     root, beam: beamPivot, beamMat, washRing, washMat,
+    attachBlenderRotors(mr, tr) {
+      blMainRotor = mr;
+      blTailRotor = tr;
+    },
     spin(dt, power = 1.0) {
       mainRotor.rotation.y += dt * 26.0 * power;
       tailRotor.rotation.x += dt * 44.0 * power;
+      if (blMainRotor) blMainRotor.rotation.y += dt * 26.0 * power;
+      if (blTailRotor) blTailRotor.rotation.x += dt * 44.0 * power;
       blurDisc.rotation.y += dt * 10.0 * power;
-      blurMat.alpha = power > 0.45 ? 0.58 : 0.14;
+      blurMat.alpha = power > 0.45 ? 0.52 : 0.10;
     },
   };
 }
@@ -1083,5 +958,14 @@ export function buildExtractionSUV(scene, mats) {
   const marker = B.MeshBuilder.CreatePolyhedron("suvMarker", { type: 1, size: 0.42 }, scene);
   marker.position.set(0, 3.35, 0); marker.material = mats.greenGlow; marker.parent = root;
 
-  return { root, marker, roll(dt, spd) { wheels.forEach((w) => { w.rotation.x -= dt * spd * 1.4; }); } };
+  let blWheels = [];
+  return {
+    root,
+    marker,
+    attachBlenderWheels(ws) { blWheels = ws || []; },
+    roll(dt, spd) {
+      wheels.forEach((w) => { w.rotation.x -= dt * spd * 1.4; });
+      blWheels.forEach((w) => { w.rotation.x -= dt * spd * 1.4; });
+    },
+  };
 }

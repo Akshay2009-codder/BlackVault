@@ -354,6 +354,21 @@ export const FLOOR_DEFS = {
       },
     ],
   },
+  5: {
+    id: 5,
+    code: "R",
+    name: "Rooftop Helipad & Sky-Deck",
+    theme: "rooftop",
+    accent: "#D6BC7C",
+    dataTarget: 0,
+    doorType: null,
+    challengeId: null,
+    spawn: { x: 0, z: 11.4, yaw: Math.PI },
+    elevatorPos: { x: 0, z: 13.6 },
+    brief: "Panoramic rooftop deck. Explore or return via the north stairwell pavilion.",
+    dataNodes: [],
+    guards: [],
+  },
 };
 
 export const FLOOR_ORDER = [4, 3, 2, 1]; // Start at TOP Floor (04) and descend!
