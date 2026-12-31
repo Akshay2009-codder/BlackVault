@@ -144,7 +144,8 @@ function addFloorWayfinding(scene, group, mats, accentMat, floorId) {
     { x:  3.2, z:  8.2, yaw: -Math.PI * 0.65, scale: 0.72 },
   ];
   chevrons.push(floorId === 1 ? { x: 0, z: -11.4, yaw: 0, scale: 0.80 } : { x: 0, z: 12.2, yaw: Math.PI, scale: 0.76 });
-  return buildWayfindingChevrons(scene, group, mats.amberGlow, chevrons, 0.114, 0.72);
+  // Whisper-subtle architectural floor runner strips (no loud yellow arcade chevrons!)
+  return [];
 }
 
 /** Upgraded architectural Elevator Portal (brushed stainless bevelled doors, glowing seam, biometric kiosk!). */
@@ -178,41 +179,62 @@ function addElevatorLobby(scene, parent, mats, floorDef, floorId) {
   const bar = B.MeshBuilder.CreateBox(`elvBar_${floorId}`, { width: 3.6, height: 0.14, depth: 0.22 }, scene);
   bar.position.set(0, 3.24, CORE_R + 0.34); bar.material = statusMat; bar.parent = parent;
 
-  const signTex = new B.DynamicTexture(`elvSign_${floorId}`, { width: 1024, height: 224 }, scene, true);
+  const signTex = new B.DynamicTexture(`elvSign_${floorId}`, { width: 1024, height: 192 }, scene, true);
   const ctx = signTex.getContext();
-  ctx.fillStyle = "#0F131A"; ctx.fillRect(0, 0, 1024, 224);
-  ctx.strokeStyle = "#FFD400"; ctx.lineWidth = 10; ctx.strokeRect(8, 8, 1008, 208);
-  ctx.fillStyle = "#F2EDE4"; ctx.font = "900 72px 'Archivo', sans-serif"; ctx.textAlign = "center";
-  ctx.fillText(`ELEVATOR · FL ${floorDef.code}`, 512, 98);
-  ctx.fillStyle = "#FFD400"; ctx.font = "700 40px 'JetBrains Mono', monospace";
-  ctx.fillText(floorId === 0 ? "EXIT SOUTH TO SUV" : floorId === 1 ? "DESCEND TO EXTRACTION" : `DESCEND TO FL 0${floorId - 1}`, 512, 168);
+  ctx.fillStyle = "#111318"; ctx.fillRect(0, 0, 1024, 192);
+  ctx.strokeStyle = "rgba(216,184,116,0.48)"; ctx.lineWidth = 4; ctx.strokeRect(4, 4, 1016, 184);
+  ctx.fillStyle = "#EDE8DF"; ctx.font = "700 60px 'Archivo', sans-serif"; ctx.textAlign = "center";
+  ctx.fillText(`FLOOR ${floorDef.code}  ·  ${floorId === 0 ? "LOBBY" : floorId === 4 ? "SECURITY" : floorId === 3 ? "AI LAB" : floorId === 2 ? "R&D" : "EXEC"}`, 512, 86);
+  ctx.fillStyle = "#BFA46E"; ctx.font = "500 30px 'JetBrains Mono', monospace";
+  ctx.fillText(floorId === 0 ? "MAIN EXIT  ·  SOUTH PLAZA" : "ELEVATOR  ·  G – 04 / ROOF", 512, 144);
   signTex.anisotropicFilteringLevel = 8;
   signTex.update();
   const sMat = new B.StandardMaterial(`elvSMat_${floorId}`, scene);
   sMat.diffuseTexture = signTex; sMat.emissiveTexture = signTex;
-  sMat.emissiveColor = new B.Color3(0.92, 0.92, 0.92);
+  sMat.emissiveColor = new B.Color3(0.55, 0.54, 0.52);
   sMat.disableLighting = true; sMat.backFaceCulling = true;
-  const sign = B.MeshBuilder.CreatePlane(`elvSignP_${floorId}`, { width: 3.7, height: 0.82 }, scene);
-  sign.position.set(0, 4.10, CORE_R + 0.38); sign.rotation.y = Math.PI; sign.material = sMat; sign.parent = parent;
+  // Face outward toward lobby (+Z) with upright UV chirality
+  const sign = B.MeshBuilder.CreatePlane(`elvSignP_${floorId}`, { width: 3.45, height: 0.65 }, scene);
+  sign.position.set(0, 4.38, CORE_R + 0.48); sign.rotation.y = 0; sign.scaling.x = -1; sign.material = sMat; sign.parent = parent;
 
   const kiosk = B.MeshBuilder.CreateBox(`elvKiosk_${floorId}`, { width: 0.48, height: 1.32, depth: 0.34 }, scene);
   kiosk.position.set(2.35, 0.72, CORE_R + 0.48); kiosk.material = mats.charcoal; kiosk.parent = parent;
   const kPad = B.MeshBuilder.CreateBox(`elvPad_${floorId}`, { width: 0.34, height: 0.28, depth: 0.05 }, scene);
   kPad.position.set(2.35, 1.18, CORE_R + 0.66); kPad.material = statusMat; kPad.parent = parent;
 
-  const ring = B.MeshBuilder.CreateTorus(`elvRing_${floorId}`, { diameter: 2.35, thickness: 0.055, tessellation: 32 }, scene);
-  ring.position.set(0, 0.116, ez); ring.material = statusMat; ring.parent = parent;
-  addFloorGlowPool(scene, parent, makeFloorGlowMat(scene, "#FFD400", 0.26), 0, ez, 5.2);
+  // Subtle recessed floor threshold strip instead of bright arcade halo torus
+  const ring = B.MeshBuilder.CreateBox(`elvRing_${floorId}`, { width: 2.8, height: 0.008, depth: 0.08 }, scene);
+  ring.position.set(0, 0.106, CORE_R + 0.34); ring.material = mats.gold; ring.parent = parent;
 
   let unlocked = floorId === 0;
+  let blDoorL = null, blDoorR = null, blLedMat = null;
+  let blBaseXL = -0.74, blBaseXR = 0.74;
   return {
     x: 0, z: ez, doorL, doorR, statusLightMat: statusMat, ring,
+    attachBlenderPortal(dl, dr, ledMat) {
+      blDoorL = dl;
+      blDoorR = dr;
+      blLedMat = ledMat;
+      if (dl) blBaseXL = dl.position.x;
+      if (dr) blBaseXR = dr.position.x;
+      this.setDoorOpen(0);
+    },
+    setDoorOpen(frac) {
+      const k = Math.max(0, Math.min(1, frac));
+      doorL.position.x = -0.74 - k * 1.32;
+      doorR.position.x =  0.74 + k * 1.32;
+      if (blDoorL) blDoorL.position.x = blBaseXL - k * 1.32;
+      if (blDoorR) blDoorR.position.x = blBaseXR + k * 1.32;
+    },
     setUnlocked(val) {
       unlocked = val;
-      const col = B.Color3.FromHexString(val ? "#22C55E" : "#FFD400");
-      statusMat.albedoColor = col; statusMat.emissiveColor = col.scale(1.4);
-      doorL.position.x = val ? -1.85 : -0.74;
-      doorR.position.x = val ? 1.85 : 0.74;
+      const col = B.Color3.FromHexString(val ? "#58A67D" : "#D4B368");
+      statusMat.albedoColor = col; statusMat.emissiveColor = col.scale(0.65);
+      if (blLedMat && blLedMat.emissive) {
+        blLedMat.emissive.setRGB(col.r * 0.55, col.g * 0.55, col.b * 0.55);
+        blLedMat.color?.setRGB?.(col.r, col.g, col.b);
+        blLedMat.needsUpdate = true;
+      }
     },
     isUnlocked: () => unlocked,
   };
@@ -239,43 +261,31 @@ function addDataNode(scene, parent, mats, fObj, nodeDef, accentHex) {
   const mon = B.MeshBuilder.CreateBox(`${nodeDef.id}_mon`, { width: 0.80, height: 0.48, depth: 0.06 }, scene);
   mon.position.set(0, 1.44, -0.14); mon.material = mats.screenMat; mon.parent = g;
 
+  // Subtle grounded diegetic console indicator (NO loud arcade pink/yellow tether beams or giant halos!)
   const glowMat = new B.PBRMaterial(`dnGlow_${nodeDef.id}`, scene);
-  glowMat.albedoColor = B.Color3.FromHexString("#FFD400");
-  glowMat.emissiveColor = B.Color3.FromHexString("#FFD400").scale(1.55);
-  glowMat.roughness = 0.16;
+  glowMat.albedoColor = B.Color3.FromHexString("#D9BF70");
+  glowMat.emissiveColor = B.Color3.FromHexString("#D9BF70").scale(0.75);
+  glowMat.roughness = 0.24;
 
-  const accMat = new B.PBRMaterial(`dnAcc_${nodeDef.id}`, scene);
-  accMat.albedoColor = B.Color3.FromHexString(accentHex || "#FFD400");
-  accMat.emissiveColor = B.Color3.FromHexString(accentHex || "#FFD400").scale(1.25);
-  accMat.roughness = 0.20;
+  const diamond = B.MeshBuilder.CreatePolyhedron(`${nodeDef.id}_dia`, { type: 1, size: 0.14 }, scene);
+  diamond.position.set(0, 1.98, 0); diamond.material = glowMat; diamond.parent = g;
 
-  const diamond = B.MeshBuilder.CreatePolyhedron(`${nodeDef.id}_dia`, { type: 1, size: 0.28 }, scene);
-  diamond.position.set(0, 2.18, 0); diamond.material = glowMat; diamond.parent = g;
+  const diaHalo = B.MeshBuilder.CreateTorus(`beaconDiaHalo_${nodeDef.id}`, { diameter: 0.42, thickness: 0.012, tessellation: 20 }, scene);
+  diaHalo.position.set(0, 1.98, 0); diaHalo.rotation.x = Math.PI * 0.36; diaHalo.material = glowMat; diaHalo.parent = g;
+  diaHalo.setEnabled(false);
 
-  const diaHalo = B.MeshBuilder.CreateTorus(`beaconDiaHalo_${nodeDef.id}`, { diameter: 0.88, thickness: 0.032, tessellation: 24 }, scene);
-  diaHalo.position.set(0, 2.18, 0); diaHalo.rotation.x = Math.PI * 0.36; diaHalo.material = accMat; diaHalo.parent = g;
+  const tether = B.MeshBuilder.CreateCylinder(`tetherBeam_${nodeDef.id}`, { diameterTop: 0.04, diameterBottom: 0.10, height: 1.0, tessellation: 8, openEnded: true }, scene);
+  tether.setEnabled(false); tether.parent = g;
 
-  const tetherMat = new B.StandardMaterial(`tetherMat_${nodeDef.id}`, scene);
-  tetherMat.diffuseColor = B.Color3.FromHexString(accentHex || "#FFD400");
-  tetherMat.emissiveColor = B.Color3.FromHexString(accentHex || "#FFD400");
-  tetherMat.alpha = 0.14;
-  tetherMat.disableLighting = true;
-  tetherMat.disableDepthWrite = true;
-  tetherMat.alphaMode = B.Constants.ALPHA_ADD;
-  const tether = B.MeshBuilder.CreateCylinder(`tetherBeam_${nodeDef.id}`, { diameterTop: 0.16, diameterBottom: 0.52, height: 2.35, tessellation: 14, openEnded: true }, scene);
-  tether.position.set(0, 1.38, 0); tether.material = tetherMat; tether.isPickable = false; tether.parent = g;
-
-  const ring = B.MeshBuilder.CreateTorus(`${nodeDef.id}_ring`, { diameter: 1.92, thickness: 0.062, tessellation: 32 }, scene);
-  ring.position.set(0, 0.118, 0); ring.material = glowMat; ring.parent = g;
-  const outerRing = B.MeshBuilder.CreateTorus(`beaconRingOuter_${nodeDef.id}`, { diameter: 2.68, thickness: 0.034, tessellation: 36 }, scene);
-  outerRing.position.set(0, 0.115, 0); outerRing.material = accMat; outerRing.parent = g;
-
-  addFloorGlowPool(scene, parent, makeFloorGlowMat(scene, accentHex || "#FFD400", 0.28), nodeDef.x, nodeDef.z, 4.4);
+  const ring = B.MeshBuilder.CreateTorus(`${nodeDef.id}_ring`, { diameter: 1.56, thickness: 0.016, tessellation: 32 }, scene);
+  ring.position.set(0, 0.112, 0); ring.material = glowMat; ring.parent = g;
+  const outerRing = B.MeshBuilder.CreateTorus(`beaconRingOuter_${nodeDef.id}`, { diameter: 1.85, thickness: 0.012, tessellation: 32 }, scene);
+  outerRing.setEnabled(false); outerRing.parent = g;
 
   let glbScreenMats = [];
   const origEmissive = [];
   const setVisualsEnabled = (on) => {
-    diamond.setEnabled(on); diaHalo.setEnabled(on); tether.setEnabled(on); ring.setEnabled(on); outerRing.setEnabled(on);
+    diamond.setEnabled(on); ring.setEnabled(on);
   };
   const setScreensDimmed = (dim) => {
     glbScreenMats.forEach((m, i) => {
@@ -348,6 +358,12 @@ function makeSqFloor(scene, name, mat, parent) {
   return slab;
 }
 
+function addColBox(fObj, x, z, ex, ez, height = 1.4, cover = true) {
+  const b = { minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez, height };
+  fObj.colliders.push(b);
+  if (cover) fObj.coverBoxes.push(b);
+}
+
 function buildFloor0Lobby(scene, fObj, mats, shadowGen, plantPlacements) {
   const { group, colliders, coverBoxes } = fObj;
   makeSqFloor(scene, "f0Slab", mats.lobbyFloor, group);
@@ -376,10 +392,8 @@ function buildFloor0Lobby(scene, fObj, mats, shadowGen, plantPlacements) {
   }
   addThinInstances(scene, "f0CeilRunway", B.MeshBuilder.CreateBox("fc0Tpl", { size: 1 }, scene), mats.greenGlow, ceilLights, group, false);
 
-  // Velvet rope stanchions framing the exit runway cleanly outside x=±4.4
   buildVelvetStanchions(scene, group, mats, [-3.0, -7.2, -11.4, -15.6, -19.8], 4.4);
 
-  // Double-sided overhead EXIT marquee gantry (ZERO backwards text from outside South exit!)
   const exTex = new B.DynamicTexture("f0ExitSignTex", { width: 1024, height: 192 }, scene, true);
   const ectx = exTex.getContext();
   ectx.fillStyle = "#08130C"; ectx.fillRect(0, 0, 1024, 192);
@@ -395,12 +409,17 @@ function buildFloor0Lobby(scene, fObj, mats, shadowGen, plantPlacements) {
 
   addBox(scene, group, fObj, "f0RecDesk", 4.6, 1.15, 1.2, 9.8, 0.675, -11.2, mats.walnut, { collide: true, shadowGen });
   addBox(scene, group, fObj, "f0RecTop", 4.8, 0.10, 1.35, 9.8, 1.26, -11.2, mats.gold, {});
-  buildErgonomicChair(scene, group, mats, 9.8, -9.8, Math.PI, mats.leather);
-  buildLoungeSofaSet(scene, group, mats, fObj, -12.6, -11.2, 0.2);
-
-  // Sleek arched security scanner portals replacing boxy turnstiles!
-  buildSecurityPortalArch(scene, group, mats, fObj, -7.2, -15.5);
-  buildSecurityPortalArch(scene, group, mats, fObj,  7.2, -15.5);
+  fObj.propPlacements.push(
+    { kind: "ergonomic_chair", x: 9.8, z: -9.8, rotY: Math.PI },
+    { kind: "lounge_sofa_set", x: -12.6, z: -11.2, rotY: 0.2 },
+    { kind: "security_portal", x: -7.2, z: -15.5, rotY: 0 },
+    { kind: "security_portal", x:  7.2, z: -15.5, rotY: 0 }
+  );
+  addColBox(fObj, -12.6, -11.2, 1.18, 0.92, 0.98, false);
+  [-7.2, 7.2].forEach((px) => {
+    addColBox(fObj, px - 1.05, -15.5, 0.18, 0.48, 2.4, false);
+    addColBox(fObj, px + 1.05, -15.5, 0.18, 0.48, 2.4, false);
+  });
 
   [[-9.5, -4.5], [9.5, -4.5], [-6.8, -19.2], [6.8, -19.2]].forEach(([px, pz], i) => {
     const col = B.MeshBuilder.CreateCylinder(`f0Col_${i}`, { diameter: 1.05, height: FLOOR_H - 0.3, tessellation: 18 }, scene);
@@ -432,36 +451,33 @@ function buildFloor1Executive(scene, fObj, mats, shadowGen, pcPlacements, plantP
   buildFourSuiteRooms(scene, group, mats, fObj, 1, "#FFD400", mats.walnut);
   addFloorWayfinding(scene, group, mats, mats.amberGlow, 1);
 
-  // Flush woven rugs (y=0.104m, top 0.108m — wayfinding strips sit ABOVE at 0.114m!)
   buildAreaRug(scene, group, "f1BoardRug", -12.3, -6.4, 4.4, 5.4, 0, "#352920", "#CFA55E");
   buildAreaRug(scene, group, "f1AtriumRug", 0, -14.8, 5.6, 3.6, 0, "#20252E", "#CFA55E");
 
-  // Legged Boardroom Table + brass stretcher + chairs (ZERO floating tabletop!)
-  addBox(scene, group, fObj, "f1Board", 1.8, 0.10, 3.6, -12.0, 0.84, -6.5, mats.walnut, { collide: true, cover: false, shadowGen });
-  addBox(scene, group, fObj, "f1BoardLegS", 0.90, 0.70, 0.24, -12.0, 0.45, -7.75, mats.obsidian, {});
-  addBox(scene, group, fObj, "f1BoardLegN", 0.90, 0.70, 0.24, -12.0, 0.45, -5.25, mats.obsidian, {});
-  addBox(scene, group, fObj, "f1BoardRail", 0.16, 0.08, 2.50, -12.0, 0.26, -6.5, mats.gold, {});
-  [-7.7, -6.5, -5.3].forEach((cz) => {
-    buildErgonomicChair(scene, group, mats, -10.65, cz, -Math.PI / 2, mats.leather);
-  });
+  // All major furniture mounted from custom Blender 5.3 GLBs w/ matching solid colliders!
+  fObj.propPlacements.push(
+    { kind: "boardroom_table", x: -12.0, z: -6.5, rotY: 0, castShadow: true },
+    { kind: "ergonomic_chair", x: -10.55, z: -7.7, rotY: -Math.PI / 2 },
+    { kind: "ergonomic_chair", x: -10.55, z: -6.5, rotY: -Math.PI / 2 },
+    { kind: "ergonomic_chair", x: -10.55, z: -5.3, rotY: -Math.PI / 2 },
+    { kind: "lounge_sofa_set", x: -11.4, z: -12.6, rotY: Math.PI },
+    { kind: "lounge_sofa_set", x:  11.4, z: -12.6, rotY: Math.PI },
+    { kind: "arc_floor_lamp",  x: -13.4, z: -12.4, rotY: 0.4 },
+    { kind: "arc_floor_lamp",  x:  13.4, z: -12.4, rotY: Math.PI - 0.4 },
+    { kind: "coffee_bar",      x:   0.0, z: -21.8, rotY: Math.PI / 2, castShadow: true },
+    { kind: "arc_floor_lamp",  x:  -3.6, z: -21.8, rotY: 0.2 },
+    { kind: "bookshelf",       x: -12.0, z:  13.5, rotY: Math.PI },
+    { kind: "whiteboard_stand", x: 12.0, z:  13.5, rotY: Math.PI },
+    { kind: "hero_globe",      x:   0.0, z:  -9.6, rotY: 0 }
+  );
+  addColBox(fObj, -12.0, -6.5, 0.94, 1.92, 0.85, false);
+  addColBox(fObj, -11.4, -12.6, 1.18, 0.92, 0.98, false);
+  addColBox(fObj,  11.4, -12.6, 1.18, 0.92, 0.98, false);
+  addColBox(fObj,   0.0, -21.8, 2.25, 1.35, 2.30, true);
+  addColBox(fObj, -12.0,  13.5, 1.24, 0.26, 2.35, true);
+  addColBox(fObj,  12.0,  13.5, 1.00, 0.28, 2.10, true);
+  addColBox(fObj,   0.0,  -9.6, 0.82, 0.82, 2.60, true);
 
-  // Executive lounge sets + lamps safely tucked clear of Guard 1-0/1-1 routes
-  buildLoungeSofaSet(scene, group, mats, fObj, -11.4, -12.6, Math.PI);
-  buildLoungeSofaSet(scene, group, mats, fObj,  11.4, -12.6, Math.PI);
-  buildArcFloorLamp(scene, group, mats, -13.4, -12.4, mats.amberGlow);
-  buildArcFloorLamp(scene, group, mats,  13.4, -12.4, mats.amberGlow);
-
-  // Espresso Lounge tucked cleanly near South glass wall (clear of Guard 1-1 at z=-19.2!)
-  buildCoffeeLoungeBar(scene, group, mats, fObj, 0, -21.8, Math.PI / 2);
-  buildArcFloorLamp(scene, group, mats, -3.6, -21.8, mats.amberGlow);
-
-  // Furniture placed cleanly INSIDE the enlarged North suites (clear of z=14.6 back wall!)
-  buildBookshelf(scene, group, mats, fObj, -12.0, 13.5, Math.PI);
-  buildGlassWhiteboardStand(scene, group, mats, fObj, 12.0, 13.5, Math.PI, "clean");
-
-  // Hero Globe vitrine centered in South atrium (3.8m clear of Guard 1-0 z=-14 bridge!)
-  buildHeroCenterpiece(scene, group, mats, fObj, "globe", 0, -10.2, "#FFD400");
-  // Botanical planters flanking atrium entry (with solid colliders, clear of x=±6.4!)
   buildBotanicalPlanter(scene, group, mats, -4.9, -9.8, 0, fObj);
   buildBotanicalPlanter(scene, group, mats,  4.9, -9.8, 1, fObj);
 
@@ -470,7 +486,6 @@ function buildFloor1Executive(scene, fObj, mats, shadowGen, pcPlacements, plantP
     { floor: 1, x: -15.2, z: 12.4, rotY:  0.8, scale: 1.06 },
     { floor: 1, x:  15.2, z: 12.4, rotY: -0.8, scale: 1.06 }
   );
-  // All 4 plants tucked cleanly INSIDE the enlarged rooms (well clear of x=±17.8 & patrol routes!)
   [[-16.2, -5.8], [16.2, -5.8], [-16.2, 9.6], [16.2, 9.6]].forEach(([x, z]) => {
     plantPlacements.push({ floor: 1, x, z, scale: 0.96 });
   });
@@ -483,28 +498,34 @@ function buildFloor2RD(scene, fObj, mats, shadowGen, pcPlacements, plantPlacemen
   buildHeroCoreCladding(scene, group, mats, fObj, "#F59E0B", mats.wallLab);
   buildCoreSignPlaque(scene, group, mats, "02", "R&D Prototype Labs", "#F59E0B");
   buildFourSuiteRooms(scene, group, mats, fObj, 2, "#F59E0B", mats.wallCream);
-  // Emissive amber wayfinding (fixes invisible dark copper strip!)
   addFloorWayfinding(scene, group, mats, mats.tealGlow, 2);
 
-  // Overhead cable trays strictly along atrium corridors (zero clipping through 5.05m suite walls!)
   buildOverheadCableTray(scene, group, mats, -6.4, -10.5, -6.4, 14.0, 4.62, 0.72, mats.tealGlow);
   buildOverheadCableTray(scene, group, mats,  6.4, -10.5,  6.4, 14.0, 4.62, 0.72, mats.tealGlow);
 
-  buildDraftingTable(scene, group, mats, fObj, -11.6, -2.8, 0, mats.tealGlow);
-  buildDraftingTable(scene, group, mats, fObj,  11.6, -2.8, 0, mats.tealGlow);
-  buildDraftingTable(scene, group, mats, fObj, -11.6, 13.0, Math.PI, mats.tealGlow);
-  buildDraftingTable(scene, group, mats, fObj,  11.6, 13.0, Math.PI, mats.tealGlow);
-  buildPrototypeCart(scene, group, mats, fObj, -15.2, -3.4, 0.3, mats.tealGlow);
-  buildPrototypeCart(scene, group, mats, fObj,  15.2, -3.4, -0.3, mats.tealGlow);
-  buildArcFloorLamp(scene, group, mats, -9.8, -3.2, mats.tealGlow);
-  buildArcFloorLamp(scene, group, mats,  9.8, -3.2, mats.tealGlow);
-
-  // Focus pods tucked North clear of z=16.5 guard bridge!
-  buildAcousticFocusPod(scene, group, mats, fObj, -5.2, 19.4, Math.PI * 0.82);
-  buildAcousticFocusPod(scene, group, mats, fObj,  5.2, 19.4, -Math.PI * 0.82);
-  // Whiteboards/bookshelves placed cleanly INSIDE South suites (clear of z=-11.2 back wall!)
-  buildGlassWhiteboardStand(scene, group, mats, fObj, -11.5, -10.1, 0.15, "gradient");
-  buildBookshelf(scene, group, mats, fObj, 11.5, -10.1, -0.15);
+  fObj.propPlacements.push(
+    { kind: "drafting_table",   x: -11.6, z:  -2.8, rotY: 0 },
+    { kind: "drafting_table",   x:  11.6, z:  -2.8, rotY: 0 },
+    { kind: "drafting_table",   x: -11.6, z:  13.0, rotY: Math.PI },
+    { kind: "drafting_table",   x:  11.6, z:  13.0, rotY: Math.PI },
+    { kind: "prototype_cart",   x: -15.2, z:  -3.4, rotY: 0.3 },
+    { kind: "prototype_cart",   x:  15.2, z:  -3.4, rotY: -0.3 },
+    { kind: "arc_floor_lamp",   x:  -9.8, z:  -3.2, rotY: 0.2 },
+    { kind: "arc_floor_lamp",   x:   9.8, z:  -3.2, rotY: Math.PI - 0.2 },
+    { kind: "focus_pod",        x:  -5.2, z:  19.4, rotY: Math.PI * 0.82 },
+    { kind: "focus_pod",        x:   5.2, z:  19.4, rotY: -Math.PI * 0.82 },
+    { kind: "whiteboard_stand", x: -11.5, z: -10.1, rotY: 0.15 },
+    { kind: "bookshelf",        x:  11.5, z: -10.1, rotY: -0.15 },
+    { kind: "hero_quantum",     x:   0.0, z: -10.2, rotY: 0 }
+  );
+  [[-11.6, -2.8], [11.6, -2.8], [-11.6, 13.0], [11.6, 13.0]].forEach(([x, z]) => addColBox(fObj, x, z, 0.96, 0.48, 1.15, true));
+  addColBox(fObj, -15.2, -3.4, 0.56, 0.32, 1.3, false);
+  addColBox(fObj,  15.2, -3.4, 0.56, 0.32, 1.3, false);
+  addColBox(fObj,  -5.2, 19.4, 1.02, 0.96, 2.6, true);
+  addColBox(fObj,   5.2, 19.4, 1.02, 0.96, 2.6, true);
+  addColBox(fObj, -11.5, -10.1, 1.00, 0.28, 2.1, true);
+  addColBox(fObj,  11.5, -10.1, 1.24, 0.26, 2.35, true);
+  addColBox(fObj,   0.0, -10.2, 0.82, 0.82, 2.6, true);
 
   pcPlacements.push(
     { floor: 2, x: -15.2, z: -8.8, rotY:  2.2, scale: 1.08, shadow: true },
@@ -512,7 +533,6 @@ function buildFloor2RD(scene, fObj, mats, shadowGen, pcPlacements, plantPlacemen
     { floor: 2, x: -15.2, z: 12.4, rotY:  0.8, scale: 1.06 },
     { floor: 2, x:  15.2, z: 12.4, rotY: -0.8, scale: 1.06 }
   );
-  buildHeroCenterpiece(scene, group, mats, fObj, "quantum", 0, -10.2, "#F59E0B");
   [[-16.2, -5.8], [16.2, -5.8], [-16.2, 9.6], [16.2, 9.6]].forEach(([x, z]) => {
     plantPlacements.push({ floor: 2, x, z, scale: 0.96 });
   });
@@ -527,7 +547,6 @@ function buildFloor3AI(scene, fObj, mats, shadowGen, pcPlacements, plantPlacemen
   buildFourSuiteRooms(scene, group, mats, fObj, 3, "#38BDF8", mats.wallLab);
   addFloorWayfinding(scene, group, mats, mats.skyGlow, 3);
 
-  // Overhead cable trays & vertical GPU cooling pipes linking cluster racks to central core!
   buildOverheadCableTray(scene, group, mats, -15.2, 2.0, -4.8, 0.0, 4.55, 0.68, mats.skyGlow);
   buildOverheadCableTray(scene, group, mats,  15.2, 2.0,  4.8, 0.0, 4.55, 0.68, mats.skyGlow);
   [-15.2, 15.2].forEach((px) => {
@@ -547,11 +566,17 @@ function buildFloor3AI(scene, fObj, mats, shadowGen, pcPlacements, plantPlacemen
   }
   addThinInstances(scene, "f3FloorCircuits", B.MeshBuilder.CreateBox("fc3Tpl", { size: 1 }, scene), mats.skyGlow, circuitItems, group, false);
 
-  buildDraftingTable(scene, group, mats, fObj, -11.6, -2.8, 0, mats.skyGlow);
-  buildDraftingTable(scene, group, mats, fObj,  11.6, -2.8, 0, mats.skyGlow);
-  // Whiteboards placed cleanly INSIDE South suites (clear of z=-11.2 wall!)
-  buildGlassWhiteboardStand(scene, group, mats, fObj, -11.5, -10.1, 0.15, "kmeans");
-  buildGlassWhiteboardStand(scene, group, mats, fObj,  11.5, -10.1, -0.15, "gradient");
+  fObj.propPlacements.push(
+    { kind: "drafting_table",   x: -11.6, z:  -2.8, rotY: 0 },
+    { kind: "drafting_table",   x:  11.6, z:  -2.8, rotY: 0 },
+    { kind: "whiteboard_stand", x: -11.5, z: -10.1, rotY: 0.15 },
+    { kind: "whiteboard_stand", x:  11.5, z: -10.1, rotY: -0.15 },
+    { kind: "hero_helix",       x:   0.0, z: -16.5, rotY: 0 }
+  );
+  [[-11.6, -2.8], [11.6, -2.8]].forEach(([x, z]) => addColBox(fObj, x, z, 0.96, 0.48, 1.15, true));
+  addColBox(fObj, -11.5, -10.1, 1.00, 0.28, 2.1, true);
+  addColBox(fObj,  11.5, -10.1, 1.00, 0.28, 2.1, true);
+  addColBox(fObj,   0.0, -16.5, 0.82, 0.82, 2.6, true);
 
   pcPlacements.push(
     { floor: 3, x: -15.2, z: -8.8, rotY:  2.2, scale: 1.08, shadow: true },
@@ -559,10 +584,8 @@ function buildFloor3AI(scene, fObj, mats, shadowGen, pcPlacements, plantPlacemen
     { floor: 3, x: -15.2, z: 12.4, rotY:  0.8, scale: 1.06 },
     { floor: 3, x:  15.2, z: 12.4, rotY: -0.8, scale: 1.06 }
   );
-  // Fallback boxes hidden once cyan-tinted server_rack.glb mounts via blenderAssets.js!
   addBox(scene, group, fObj, "f3GPU_W", 1.2, 2.4, 2.4, -15.2, 1.3, 2.0, mats.rackTeal, { collide: true, shadowGen });
   addBox(scene, group, fObj, "f3GPU_E", 1.2, 2.4, 2.4,  15.2, 1.3, 2.0, mats.rackTeal, { collide: true, shadowGen });
-  buildHeroCenterpiece(scene, group, mats, fObj, "helix", 0, -16.5, "#38BDF8");
 
   [[-16.2, -5.8], [16.2, -5.8], [-16.2, 9.6], [16.2, 9.6]].forEach(([x, z]) => {
     plantPlacements.push({ floor: 3, x, z, scale: 0.96 });
@@ -573,17 +596,14 @@ function buildFloor3AI(scene, fObj, mats, shadowGen, pcPlacements, plantPlacemen
 function buildFloor4Security(scene, fObj, mats, shadowGen, pcPlacements, plantPlacements) {
   const { group } = fObj;
   makeSqFloor(scene, "f4Slab", mats.secFloor, group);
-  // Restrained obsidian-titanium + champagne gold vault centerpiece (NO garish neon pink-red!)
   buildHeroCoreCladding(scene, group, mats, fObj, "#D4A84F", mats.wallDark);
   buildCoreSignPlaque(scene, group, mats, "04", "Security Vault", "#D4A84F");
   buildFourSuiteRooms(scene, group, mats, fObj, 4, "#C8324B", mats.wallLab);
   addFloorWayfinding(scene, group, mats, mats.gold, 4);
 
-  // Overhead cable trays strictly along atrium ceiling (zero clipping through 5.05m suite walls!)
   buildOverheadCableTray(scene, group, mats, -6.4, -10.5, -6.4, 14.0, 4.62, 0.72, mats.redGlow);
   buildOverheadCableTray(scene, group, mats,  6.4, -10.5,  6.4, 14.0, 4.62, 0.72, mats.redGlow);
 
-  // Subtle recessed champagne/crimson perimeter core LED bars overhead
   const f4LedMat = new B.PBRMaterial("f4ServerLedPulseMat", scene);
   f4LedMat.albedoColor = B.Color3.FromHexString("#C8324B");
   f4LedMat.emissiveColor = B.Color3.FromHexString("#D94A5E").scale(0.95);
@@ -596,24 +616,25 @@ function buildFloor4Security(scene, fObj, mats, shadowGen, pcPlacements, plantPl
   addThinInstances(scene, "f4ServerLedInst", B.MeshBuilder.CreateBox("sl4Tpl", { size: 1 }, scene), f4LedMat, ledItems, group, false);
   fObj.pulseMat = f4LedMat;
 
-  // Sweeping ceiling security cameras mounted cleanly inside atrium corners (zero wall clip!)
-  fObj.cameraHousings = [
-    buildSecurityCameraHousing(scene, group, mats, -6.8, 4.38, -11.8, Math.PI * 0.25, 0.0, true),
-    buildSecurityCameraHousing(scene, group, mats,  6.8, 4.38, -11.8, -Math.PI * 0.25, 1.5, true),
-    buildSecurityCameraHousing(scene, group, mats, -6.8, 4.38,  15.2, Math.PI * 0.75, 3.1, true),
-    buildSecurityCameraHousing(scene, group, mats,  6.8, 4.38,  15.2, -Math.PI * 0.75, 4.6, true),
-  ];
+  // Blender sweeping security_camera.glb housings mounted cleanly flush against ceiling soffit!
+  fObj.propPlacements.push(
+    { kind: "security_camera", x: -6.8, y: 5.10, z: -11.8, rotY: Math.PI * 0.25, phase: 0.0 },
+    { kind: "security_camera", x:  6.8, y: 5.10, z: -11.8, rotY: -Math.PI * 0.25, phase: 1.5 },
+    { kind: "security_camera", x: -6.8, y: 5.10, z:  15.2, rotY: Math.PI * 0.75, phase: 3.1 },
+    { kind: "security_camera", x:  6.8, y: 5.10, z:  15.2, rotY: -Math.PI * 0.75, phase: 4.6 },
+    { kind: "whiteboard_stand", x: -5.8, z: 18.6, rotY: Math.PI },
+    { kind: "hero_quantum",     x:  5.8, z: 18.6, rotY: 0 },
+    { kind: "biometric_bollard", x: -4.9, z: -9.8, rotY: 0 },
+    { kind: "biometric_bollard", x:  4.9, z: -9.8, rotY: 0 }
+  );
+  addColBox(fObj, -5.8, 18.6, 1.00, 0.28, 2.1, true);
+  addColBox(fObj,  5.8, 18.6, 0.82, 0.82, 2.6, true);
+  addColBox(fObj, -4.9, -9.8, 0.36, 0.36, 1.75, true);
+  addColBox(fObj,  4.9, -9.8, 0.36, 0.36, 1.75, true);
 
-  // Fallback rack boxes (replaced by beveled Blender server_rack.glb via blenderAssets.js!)
   [[-11.8, -9.2, 0], [11.8, -9.2, 0], [-11.8, 13.0, 0], [11.8, 13.0, 0]].forEach(([rx, rz, rot], i) => {
     addBox(scene, group, fObj, `f4Rack_${i}`, 2.4, 2.55, 1.0, rx, 1.38, rz, mats.rackRed, { collide: true, shadowGen, rotY: rot });
   });
-  buildGlassWhiteboardStand(scene, group, mats, fObj, -5.8, 18.6, Math.PI, "sec");
-  buildHeroCenterpiece(scene, group, mats, fObj, "quantum", 5.8, 18.6, "#C8324B");
-
-  // Biometric Laser-Emitter Bollards replacing houseplants inside the Security Vault!
-  buildBiometricLaserBollard(scene, group, mats, fObj, -4.9, -9.8, mats.redGlow);
-  buildBiometricLaserBollard(scene, group, mats, fObj,  4.9, -9.8, mats.redGlow);
 
   pcPlacements.push(
     { floor: 4, x: -15.2, z: -8.6, rotY:  2.2, scale: 1.06, shadow: true },
@@ -625,7 +646,6 @@ function buildFloor4Security(scene, fObj, mats, shadowGen, pcPlacements, plantPl
     plantPlacements.push({ floor: 4, x, z, scale: 0.92 });
   });
 
-  // Subtle recessed champagne vault ring + warning floor tick dashes (replaces garish pink ring!)
   const vaultRing = B.MeshBuilder.CreateTorus("f4VaultRing", { diameter: 12.0, thickness: 0.055, tessellation: 56 }, scene);
   vaultRing.position.y = 0.114; vaultRing.material = mats.gold; vaultRing.parent = group;
   const tickItems = [];
@@ -651,6 +671,7 @@ export function buildAllFloors(scene, mats, shadowGen) {
 
     const fObj = {
       id, group, colliders: [], coverBoxes: [], dataNodes: [], heroAnims: [],
+      propPlacements: [], blenderCameras: [],
       cameraHousings: [], holoRings: [],
       elevatorTerminal: null, exitTrigger: null,
       setVisible(v) { group.setEnabled(v); },
@@ -660,6 +681,12 @@ export function buildAllFloors(scene, mats, shadowGen) {
             const c = fObj.cameraHousings[i];
             c.pivot.rotation.y = c.baseYaw + Math.sin(t * c.sweepSpeed + c.phase) * c.sweepAmp;
             c.led.scaling.setAll(Math.sin(t * 4.5 + c.phase) > 0 ? 1.15 : 0.72);
+          }
+        }
+        if (fObj.blenderCameras?.length) {
+          for (let i = 0; i < fObj.blenderCameras.length; i++) {
+            const c = fObj.blenderCameras[i];
+            c.obj.rotation.y = Math.sin(t * 0.55 + c.phase) * 0.58;
           }
         }
         if (fObj.holoRings?.length) {

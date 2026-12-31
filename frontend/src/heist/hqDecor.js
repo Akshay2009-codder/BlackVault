@@ -71,17 +71,18 @@ export function makeAccentGlowMat(scene, name, hex, power = 1.05) {
   return m;
 }
 
-export function makeFloorGlowMat(scene, hex, alpha = 0.24) {
+export function makeFloorGlowMat(scene, hex, alpha = 0.08) {
+  const effAlpha = Math.min(0.11, alpha * 0.36);
   const cache = _getCache(scene);
-  const key = `fGlow_${hex}_${Math.round(alpha * 100)}`;
+  const key = `fGlow_${hex}_${Math.round(effAlpha * 1000)}`;
   if (cache.has(key)) return cache.get(key);
   const tex = new B.DynamicTexture(key, { width: 128, height: 128 }, scene, true);
   const ctx = tex.getContext();
   const c = B.Color3.FromHexString(hex);
   const r = Math.round(c.r * 255), g = Math.round(c.g * 255), b = Math.round(c.b * 255);
   const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
-  grad.addColorStop(0.0, `rgba(${r},${g},${b},${alpha})`);
-  grad.addColorStop(0.42, `rgba(${r},${g},${b},${alpha * 0.36})`);
+  grad.addColorStop(0.0, `rgba(${r},${g},${b},${effAlpha})`);
+  grad.addColorStop(0.45, `rgba(${r},${g},${b},${effAlpha * 0.30})`);
   grad.addColorStop(1.0, `rgba(${r},${g},${b},0.0)`);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 128, 128);
@@ -91,7 +92,7 @@ export function makeFloorGlowMat(scene, hex, alpha = 0.24) {
   mat.diffuseTexture = tex;
   mat.emissiveTexture = tex;
   mat.opacityTexture = tex;
-  mat.emissiveColor = c.scale(0.85);
+  mat.emissiveColor = c.scale(0.32);
   mat.disableLighting = true;
   mat.backFaceCulling = false;
   mat.alphaMode = B.Constants.ALPHA_ADD;
@@ -282,11 +283,12 @@ export function buildHeroCoreCladding(scene, parent, mats, fObj, accentHex, wall
   addThinInstances(scene, `coreSconces_${fObj.id}`, B.MeshBuilder.CreateBox("csTpl", { size: 1 }, scene), mats.gold, sconceItems, parent, false);
   addThinInstances(scene, `coreSconceGlow_${fObj.id}`, B.MeshBuilder.CreateBox("csgTpl", { size: 1 }, scene), makeAccentGlowMat(scene, `csg_${accentHex}`, accentHex, 0.95), sconceGlowItems, parent, false);
 
-  // Chamfered architectural brass-lit base plinth & cornice halo ring wrapping the core
-  const plinth = B.MeshBuilder.CreateCylinder(`corePlinth_${fObj.id}`, { diameter: (CORE_R + 0.28) * 2, height: 0.22, tessellation: 40 }, scene);
-  plinth.position.y = 0.21; plinth.material = mats.obsidian; plinth.receiveShadows = true; plinth.isPickable = false; plinth.parent = parent;
-  const baseGlow = B.MeshBuilder.CreateTorus(`coreBaseGlow_${fObj.id}`, { diameter: (CORE_R + 0.30) * 2, thickness: 0.045, tessellation: 44 }, scene);
-  baseGlow.position.y = 0.12; baseGlow.material = makeAccentGlowMat(scene, `cbg_${accentHex}`, accentHex, 0.92); baseGlow.isPickable = false; baseGlow.parent = parent;
+  // Chamfered architectural base plinth open at the North elevator doorway (flush threshold!)
+  const pArc = 0.85;
+  const plinth = B.MeshBuilder.CreateCylinder(`corePlinth_${fObj.id}`, { diameter: (CORE_R + 0.14) * 2, height: 0.12, tessellation: 48, arc: pArc, openEnded: true, sideOrientation: B.Mesh.DOUBLESIDE }, scene);
+  plinth.position.y = 0.16; plinth.rotation.y = (1 - pArc) * Math.PI; plinth.material = mats.obsidian; plinth.receiveShadows = true; plinth.isPickable = false; plinth.parent = parent;
+  const baseGlow = B.MeshBuilder.CreateTorus(`coreBaseGlow_${fObj.id}`, { diameter: (CORE_R + 0.16) * 2, thickness: 0.040, tessellation: 44 }, scene);
+  baseGlow.position.y = 0.116; baseGlow.material = makeAccentGlowMat(scene, `cbg_${accentHex}`, accentHex, 0.90); baseGlow.isPickable = false; baseGlow.parent = parent;
   const crown = B.MeshBuilder.CreateTorus(`coreCrown_${fObj.id}`, { diameter: (CORE_R + 0.24) * 2, thickness: 0.10, tessellation: 44 }, scene);
   crown.position.y = FLOOR_H - 0.40; crown.material = mats.gold; crown.isPickable = false; crown.parent = parent;
 }

@@ -9,27 +9,27 @@ import { buildHumanCharacter, createGuardVisionCone } from "./characters.js";
 
 const B = window.BABYLON;
 
-// Pre-allocated cone colors (zero per-frame GC allocations!)
+// Pre-allocated subtle architectural vision cones (no loud cartoon neon!)
 const CONE_PATROL = {
-  fill: B.Color3.FromHexString("#2DD4BF"),
-  em: B.Color3.FromHexString("#0D9488"),
-  alpha: 0.17,
-  edge: B.Color3.FromHexString("#5EEAD4"),
-  edgeAlpha: 0.52,
+  fill: B.Color3.FromHexString("#3F9992"),
+  em: B.Color3.FromHexString("#205A56"),
+  alpha: 0.11,
+  edge: B.Color3.FromHexString("#5EB5AD"),
+  edgeAlpha: 0.30,
 };
 const CONE_SUSP = {
-  fill: B.Color3.FromHexString("#FDE68A"),
-  em: B.Color3.FromHexString("#F59E0B"),
-  alpha: 0.25,
-  edge: B.Color3.FromHexString("#FBBF24"),
-  edgeAlpha: 0.72,
+  fill: B.Color3.FromHexString("#D9B25A"),
+  em: B.Color3.FromHexString("#9A7426"),
+  alpha: 0.19,
+  edge: B.Color3.FromHexString("#E8C46D"),
+  edgeAlpha: 0.52,
 };
 const CONE_CHASE = {
-  fill: B.Color3.FromHexString("#FCA5A5"),
-  em: B.Color3.FromHexString("#EF4444"),
-  alpha: 0.34,
-  edge: B.Color3.FromHexString("#F87171"),
-  edgeAlpha: 0.85,
+  fill: B.Color3.FromHexString("#C8525E"),
+  em: B.Color3.FromHexString("#8A2430"),
+  alpha: 0.25,
+  edge: B.Color3.FromHexString("#DF6672"),
+  edgeAlpha: 0.68,
 };
 
 function segIntersectsAABB(x1, z1, x2, z2, b) {
@@ -183,6 +183,8 @@ export function createFloorGuards(scene, floorDef, floorGroup, shadowGen = null)
     const start = gd.route[0];
     const rig = buildHumanCharacter(scene, {
       name: `guard_${floorDef.id}_${i}`,
+      memberId: `guard_${(floorDef.id + i) % 3}`,
+      guardVariant: (floorDef.id + i) % 3,
       coatHex: "#1E3A5F",
       pantsHex: "#1E293B",
       trimHex: "#2DD4BF",
@@ -191,7 +193,7 @@ export function createFloorGuards(scene, floorDef, floorGroup, shadowGen = null)
       isGuard: true,
     }, shadowGen);
 
-    rig.root.position.set(start.x, 0.08, start.z);
+    rig.root.position.set(start.x, 0.10, start.z);
     rig.root.rotation.y = start.look || 0;
     rig.root.parent = floorGroup;
 
@@ -378,7 +380,7 @@ export function createFloorGuards(scene, floorDef, floorGroup, shadowGen = null)
         g.stunTimer = Math.max(0, g.stunTimer - dt);
         g.aiState = "SUSPICIOUS";
         g.suspicion = Math.max(0.35, g.suspicion - dt * 0.15);
-        g.rig.root.position.set(g.x, 0.08, g.z);
+        g.rig.root.position.set(g.x, 0.10, g.z);
         g.rig.root.rotation.y = g.yaw;
         g.rig.animate(dt, "fight_player", 0, 0);
         applyConeVisual(g, "SUSPICIOUS");
@@ -526,7 +528,7 @@ export function createFloorGuards(scene, floorDef, floorGroup, shadowGen = null)
         }
       }
 
-      g.rig.root.position.set(g.x, 0.08, g.z);
+      g.rig.root.position.set(g.x, 0.10, g.z);
       g.rig.root.rotation.y = g.yaw;
       g.rig.animate(dt, animMode, moveSpd, turnRate);
       applyConeVisual(g, g.aiState);
@@ -535,6 +537,26 @@ export function createFloorGuards(scene, floorDef, floorGroup, shadowGen = null)
         g.cone.clipToObstacles(g.x, g.z, g.yaw, coverBoxes, colliders);
       }
       g.badge.pulse(simClock, Math.max(0.4, g.suspicion), g.x, g.z, g.yaw, playerFlags.camPos || null);
+    }
+
+    // NPC-to-NPC separation repulsion so guards never walk through or overlap each other!
+    if (list.length >= 2) {
+      for (let a = 0; a < list.length; a++) {
+        for (let b = a + 1; b < list.length; b++) {
+          const ga = list[a], gb = list[b];
+          const sdx = gb.x - ga.x, sdz = gb.z - ga.z;
+          const sd = Math.hypot(sdx, sdz);
+          const minSep = 1.28;
+          if (sd > 0.001 && sd < minSep) {
+            const push = (minSep - sd) * 0.5;
+            const nx = sdx / sd, nz = sdz / sd;
+            [ga.x, ga.z] = clampGuardPos(ga.x - nx * push, ga.z - nz * push, colliders);
+            [gb.x, gb.z] = clampGuardPos(gb.x + nx * push, gb.z + nz * push, colliders);
+            ga.rig.root.position.set(ga.x, 0.10, ga.z);
+            gb.rig.root.position.set(gb.x, 0.10, gb.z);
+          }
+        }
+      }
     }
 
     // Direction & spatial pan/gain to highest-threat guard relative to camera yaw
@@ -586,7 +608,7 @@ export function createFloorGuards(scene, floorDef, floorGroup, shadowGen = null)
       g.stuckTimer = 0;
       g.stunTimer = 0;
       g._coneX = -999; g._coneZ = -999; g._coneYaw = -999;
-      g.rig.root.position.set(g.x, 0.08, g.z);
+      g.rig.root.position.set(g.x, 0.10, g.z);
       g.rig.root.rotation.y = g.yaw;
       g._visualState = "";
       applyConeVisual(g, "PATROL");
@@ -610,6 +632,8 @@ export function createEscapeChaseGuards(scene, floorGroup, shadowGen = null) {
   const guards = spawns.map((sp, i) => {
     const rig = buildHumanCharacter(scene, {
       name: `escGuard_${i}`,
+      memberId: `guard_${i % 3}`,
+      guardVariant: i % 3,
       coatHex: "#1E3A5F",
       pantsHex: "#1E293B",
       trimHex: "#EF4444",
@@ -617,7 +641,7 @@ export function createEscapeChaseGuards(scene, floorGroup, shadowGen = null) {
       hairHex: "#141010",
       isGuard: true,
     }, shadowGen);
-    rig.root.position.set(sp.x, 0.08, sp.z);
+    rig.root.position.set(sp.x, 0.10, sp.z);
     rig.root.parent = floorGroup;
     rig.setRingMode?.("alert");
     const cone = createGuardVisionCone(scene, rig.root, 10, 52);
@@ -682,7 +706,7 @@ export function createEscapeChaseGuards(scene, floorGroup, shadowGen = null) {
         g.lastX = g.x; g.lastZ = g.z;
         g.yaw = Math.PI;
         g.stuckTimer = 0; g.stunTimer = 0;
-        g.rig.root.position.set(g.x, 0.08, g.z);
+        g.rig.root.position.set(g.x, 0.10, g.z);
         g.badge.setMode("alert");
       });
     },
@@ -732,7 +756,7 @@ export function createEscapeChaseGuards(scene, floorGroup, shadowGen = null) {
           g.lastX = g.x; g.lastZ = g.z;
           g.x = nx; g.z = nz;
         }
-        g.rig.root.position.set(g.x, 0.08, g.z);
+        g.rig.root.position.set(g.x, 0.10, g.z);
         g.rig.root.rotation.y = g.yaw;
         g.rig.animate(dt, "chase", g.speed, 0);
         g.badge.pulse(simClock, 1, g.x, g.z, g.yaw, camPos);
