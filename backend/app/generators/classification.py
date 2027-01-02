@@ -12,7 +12,6 @@ from ..corruption import corrupt
 
 
 def generate(rows: int, noise_level: float, target_metric: float, seed: int = 42) -> Dict[str, Any]:
-    rng = np.random.RandomState(seed)
     n_features = 6
 
     X, y = make_classification(
