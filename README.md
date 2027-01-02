@@ -201,6 +201,7 @@ uvicorn main:app --reload --port 8000
 - Health check: `http://localhost:8000/api/health` → `{"status": "ok"}`
 - Swagger UI: `http://localhost:8000/docs`
 - SQLite DB (`backend/blackvault.db`) initializes automatically on startup.
+- Run backend unit and API tests with `pytest tests` (uses isolated temporary SQLite databases).
 
 ### 3. Run the Frontend *(Terminal 2)*
 
@@ -378,7 +379,8 @@ BlackVault/
 - [ ] Wire live terminals to `POST /api/door/open` + `POST /api/door/submit_code` behind an offline-fallback toggle
 - [ ] Sync `levelManager.js` with SQLite progress endpoint
 - [ ] Lock down `backend/app/sandbox.py` & reconcile regression `R²` vs `RMSE` thresholds
-- [ ] Deduplicate root texture/GLB assets & add pytest coverage for backend modules
+- [x] Add pytest coverage for backend modules (`backend/tests/`)
+- [ ] Deduplicate root texture/GLB assets
 - [ ] Add intro/boss cutscenes (`narrative.js`) & optional desktop packaging (Tauri / Electron)
 
 ---
