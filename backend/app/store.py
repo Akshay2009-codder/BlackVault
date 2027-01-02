@@ -5,7 +5,6 @@ mission-based progression system in Phase 6).
 """
 
 import sqlite3
-import os
 from .config import DB_PATH
 
 
